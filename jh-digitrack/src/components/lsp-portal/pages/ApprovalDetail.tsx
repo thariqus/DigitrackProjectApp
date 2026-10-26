@@ -1,0 +1,155 @@
+import { useState } from "react";
+import { Navigate, useNavigate, useParams } from "react-router";
+import { ArrowLeft, Check, Undo2 } from "lucide-react";
+import { toast } from "sonner";
+
+import ConfirmationDialog from "@/components/ConfirmationDialog";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+
+import { LSP_BASE_PATH } from "../constants";
+import { useLspStore } from "../store";
+import { fmt, roleLandingPath, summaryComputed } from "../utils";
+import {
+  Accordion,
+  DisplaySummaryTable,
+  IncentiveSummaryReadOnly,
+  Notice,
+  PageHeader,
+  SectionCard,
+  StatusBadge,
+  TradeOverviewTable,
+} from "../components/shared";
+
+export default function ApprovalDetail() {
+  const { lspId } = useParams();
+  const navigate = useNavigate();
+  const { getLsp, role, approveLsp, returnLsp } = useLspStore();
+  const lsp = getLsp(lspId);
+  const [comment, setComment] = useState(lsp?.approvalComment ?? "");
+  const [confirmApprove, setConfirmApprove] = useState(false);
+
+  if (role !== "DGM") return <Navigate to={roleLandingPath(role)} replace />;
+
+  const backToList = () => navigate(`${LSP_BASE_PATH}/approvals`);
+
+  if (!lsp) {
+    return (
+      <SectionCard>
+        <div className="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
+          This LSP could not be found.
+          <Button onClick={backToList}>Back to approvals</Button>
+        </div>
+      </SectionCard>
+    );
+  }
+
+  const pending = lsp.status === "Submitted";
+  const c = summaryComputed(lsp);
+
+  const onReturn = () => {
+    if (!comment.trim()) {
+      toast.error("Enter a comment explaining what needs to change.");
+      return;
+    }
+    returnLsp(lsp.id, comment.trim());
+    toast.success("LSP returned to the Brand Manager for revision.");
+    backToList();
+  };
+
+  const details: [string, React.ReactNode][] = [
+    ["Month", lsp.month],
+    ["Country", lsp.country],
+    ["Brand", lsp.brand],
+    ["Status", <StatusBadge status={lsp.status} />],
+    ["Submitted By", lsp.createdBy],
+    ["LSP Spend", fmt(c.lspSpend)],
+  ];
+
+  return (
+    <div>
+      <PageHeader
+        title="LSP for Approval"
+        description={`${lsp.month} · ${lsp.country} · ${lsp.brand}`}
+        actions={
+          <>
+            <Button variant="outline" onClick={backToList}>
+              <ArrowLeft /> Back to list
+            </Button>
+            {pending && (
+              <>
+                <Button variant="destructive" onClick={onReturn}>
+                  <Undo2 /> Return for revision
+                </Button>
+                <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={() => setConfirmApprove(true)}>
+                  <Check /> Approve
+                </Button>
+              </>
+            )}
+          </>
+        }
+      />
+
+      {!pending && (
+        <div className="mb-4">
+          <Notice>This LSP is {lsp.status} and is no longer waiting for approval.</Notice>
+        </div>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <SectionCard title="LSP details">
+          <dl className="grid grid-cols-[120px_1fr] gap-y-2 text-sm">
+            {details.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="font-medium text-gray-600">{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </SectionCard>
+        <SectionCard title="Comments (required when returning)">
+          <Textarea
+            value={comment}
+            disabled={!pending}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="Enter comments for the Brand Manager..."
+            className="min-h-28"
+          />
+        </SectionCard>
+      </div>
+
+      <Accordion title="1. Trade expense" defaultOpen>
+        <TradeOverviewTable lsp={lsp} />
+      </Accordion>
+      <Accordion title="2. Display" defaultOpen>
+        <DisplaySummaryTable outlets={lsp.display.selected} />
+      </Accordion>
+      <Accordion title="3. Incentive" defaultOpen>
+        <IncentiveSummaryReadOnly rows={lsp.incentive.summary} />
+      </Accordion>
+      <Accordion title="4. Summary" defaultOpen>
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          <span><b>Sales Budget:</b> {fmt(lsp.summaryInputs.salesBudget)}</span>
+          <span><b>Sales Planned:</b> {fmt(lsp.summaryInputs.salesPlanned)}</span>
+          <span><b>LSP Spend:</b> {fmt(c.lspSpend)}</span>
+          <span><b>Difference:</b> {fmt(c.difference)}</span>
+        </div>
+        <Button variant="link" className="mt-2 h-auto p-0" onClick={() => navigate(`${LSP_BASE_PATH}/lsp/${lsp.id}/summary`)}>
+          Open the full LSP (read-only)
+        </Button>
+      </Accordion>
+
+      <ConfirmationDialog
+        open={confirmApprove}
+        onOpenChange={setConfirmApprove}
+        title="Approve this LSP?"
+        message="The approved LSP is locked as historical data."
+        onConfirm={() => {
+          approveLsp(lsp.id, comment.trim());
+          toast.success("LSP approved.");
+          backToList();
+        }}
+      />
+    </div>
+  );
+}

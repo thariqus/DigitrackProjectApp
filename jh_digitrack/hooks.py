@@ -314,3 +314,8 @@ website_route_rules = [
     {"from_route": "/PMS/<path:app_path>", "to_route": "PMS"},
 
 ]
+
+website_redirects = [
+    # LSP Portal used to be linked as a standalone page; it now lives inside the SPA
+    {"source": r"/lsp-portal(/.*)?", "target": "/jh-digitrack/lsp-portal"},
+]
