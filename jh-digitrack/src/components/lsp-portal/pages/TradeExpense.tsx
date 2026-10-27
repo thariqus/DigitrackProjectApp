@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import { TRADE_CONFIG, TRADE_TYPES } from "../constants";
+import { useLspStore } from "../store";
 import { calcTradeField, fmt } from "../utils";
 import { CellInput, CellSelect, EmptyRow, PageHeader, SectionCard, gridClass, headClass } from "../components/shared";
 import { SaveDraftButton, StepFooter, useLspEditor } from "../components/editor";
@@ -14,6 +15,7 @@ import type { TradeType } from "../types";
 
 export default function TradeExpense() {
   const { lsp, editable, update } = useLspEditor();
+  const { context } = useLspStore();
   const [active, setActive] = useState<TradeType>("sellIn");
 
   const cfg = TRADE_CONFIG[active];
@@ -93,7 +95,7 @@ export default function TradeExpense() {
                     if (c.kind === "select") {
                       return (
                         <TableCell key={c.key}>
-                          <CellSelect value={String(row[c.key] ?? "")} options={c.options ?? []} disabled={!editable} onChange={(v) => setCell(i, c.key, v)} />
+                          <CellSelect value={String(row[c.key] ?? "")} options={c.source ? context[c.source] : []} disabled={!editable} onChange={(v) => setCell(i, c.key, v)} />
                         </TableCell>
                       );
                     }

@@ -1,5 +1,5 @@
 import { LSP_BASE_PATH, TRADE_CONFIG } from "./constants";
-import type { DisplayOutlet, Lsp, LspRole, SummaryInputs, TradeRow, TradeType } from "./types";
+import type { DisplayOutlet, Lsp, LspRole, LspSummary, SummaryInputs, TradeRow, TradeType } from "./types";
 
 export const num = (v: unknown) => Number(v) || 0;
 
@@ -11,18 +11,41 @@ export const pct = (a: unknown, b: unknown) => (num(b) ? (num(a) / num(b)) * 100
 export const formatDate = (iso: string) =>
   iso ? new Date(iso).toLocaleDateString("en-GB") : "-";
 
-export const newLspId = () =>
-  "LSP-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7).toUpperCase();
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export const isEditable = (lsp: Lsp, role: LspRole) =>
-  role === "Brand Manager" && (lsp.status === "Draft" || lsp.status === "Returned for Revision");
+export interface MonthOption {
+  /** "2026-10-01", as saved in the record's Month field */
+  value: string;
+  /** "Oct 2026" */
+  label: string;
+}
+
+/** The month starting `offset` months from `from` (default: this month). */
+export function monthOption(offset = 0, from = new Date()): MonthOption {
+  const d = new Date(from.getFullYear(), from.getMonth() + offset, 1);
+  const m = d.getMonth();
+  return {
+    value: `${d.getFullYear()}-${String(m + 1).padStart(2, "0")}-01`,
+    label: `${MONTH_NAMES[m]} ${d.getFullYear()}`,
+  };
+}
+
+/** Months an LSP can be planned for: the last 3 months to a year ahead. */
+export const planningMonths = () => Array.from({ length: 16 }, (_, i) => monthOption(i - 3));
+
+/** The month after an LSP's month (default for Duplicate). */
+export const nextMonth = (monthDate: string) =>
+  monthDate ? monthOption(1, new Date(`${monthDate}T00:00:00`)) : monthOption(1);
+
+/** Only the Brand Manager holding the open Prepare task edits the LSP. */
+export const isEditable = (lsp: LspSummary, role: LspRole) => role === "Brand Manager" && Boolean(lsp.task?.canEdit);
 
 export const roleLandingPath = (role: LspRole) =>
   `${LSP_BASE_PATH}/${role === "DGM" ? "approvals" : "home"}`;
 
 /** Where "Open" takes a user: DGMs review submitted LSPs, everyone else gets the editor. */
-export const lspOpenPath = (lsp: Lsp, role: LspRole) =>
-  role === "DGM" && lsp.status === "Submitted"
+export const lspOpenPath = (lsp: LspSummary, role: LspRole) =>
+  role === "DGM" && lsp.task?.step === "dgm_review"
     ? `${LSP_BASE_PATH}/approvals/${lsp.id}`
     : `${LSP_BASE_PATH}/lsp/${lsp.id}/summary`;
 
@@ -36,34 +59,6 @@ export const defaultSummaryInputs = (): SummaryInputs => ({
   others: 0,
   focSupport: 0,
 });
-
-export function emptyLsp({
-  month = "Oct 2026",
-  country = "UAE",
-  brand = "RKG",
-  createdBy = "",
-}: Partial<Pick<Lsp, "month" | "country" | "brand" | "createdBy">> = {}): Lsp {
-  const now = new Date().toISOString();
-  return {
-    id: newLspId(),
-    month,
-    country,
-    brand,
-    status: "Draft",
-    createdBy,
-    createdAt: now,
-    updatedAt: now,
-    approvedBy: "",
-    approvedAt: "",
-    approvalComment: "",
-    tradeExpense: { sellIn: [], invoiceDiscount: [], foc: [], qps: [], sellOut: [], marginSupport: [] },
-    tradeNotes: "",
-    display: { selected: [] },
-    incentive: { summary: [], details: [] },
-    summaryInputs: defaultSummaryInputs(),
-    internalComments: "",
-  };
-}
 
 /** Value of a trade cell, deriving the calculated columns. */
 export function calcTradeField(type: TradeType, row: TradeRow, key: string) {

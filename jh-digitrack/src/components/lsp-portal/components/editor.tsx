@@ -37,21 +37,24 @@ export function StepFooter({ current, children }: { current: StepPath; children?
 }
 
 /**
- * Edits already persist as you type; Save Draft stamps the record and confirms it,
- * matching the explicit save step users know from the Excel/prototype flow.
+ * Edits are saved automatically as a draft of the flow's Prepare task (the record itself
+ * changes on submit); Save Draft saves right away and confirms it.
  */
 export function SaveDraftButton({ section, variant = "default" }: { section: string; variant?: "default" | "outline" }) {
-  const { editable, update } = useLspEditor();
+  const { editable, save, saving, dirty } = useLspEditor();
   if (!editable) return null;
   return (
-    <Button
-      variant={variant}
-      onClick={() => {
-        update(() => {});
-        toast.success(`${section} saved.`);
-      }}
-    >
-      <Save /> Save Draft
-    </Button>
+    <div className="flex items-center gap-2">
+      <span className="text-xs text-muted-foreground">{saving ? "Saving..." : dirty ? "Unsaved changes" : "All changes saved"}</span>
+      <Button
+        variant={variant}
+        disabled={saving}
+        onClick={async () => {
+          if (await save()) toast.success(`${section} saved.`);
+        }}
+      >
+        <Save /> Save Draft
+      </Button>
+    </div>
   );
 }

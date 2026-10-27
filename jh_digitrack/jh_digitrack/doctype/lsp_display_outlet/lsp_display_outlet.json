@@ -1,0 +1,106 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-10-16 15:44:18.761342",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "customer_code",
+  "customer_name",
+  "customer_group",
+  "hierarchy",
+  "channel",
+  "remark",
+  "start_date",
+  "tentative_date",
+  "sales_value",
+  "display_amount",
+  "actual_sales"
+ ],
+ "fields": [
+  {
+   "fieldname": "customer_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer Code",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "outlet.customer_name",
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer Name",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "outlet.customer_group",
+   "fieldname": "customer_group",
+   "fieldtype": "Data",
+   "label": "Group"
+  },
+  {
+   "fetch_from": "outlet.hierarchy",
+   "fieldname": "hierarchy",
+   "fieldtype": "Data",
+   "label": "Hierarchy"
+  },
+  {
+   "fetch_from": "outlet.channel",
+   "fieldname": "channel",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Channel",
+   "options": "\nHyper Market\nSuper Market\nMini Market\nVan Sales\nHORECA"
+  },
+  {
+   "fieldname": "remark",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Display Type / Remark"
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Start Date"
+  },
+  {
+   "fieldname": "tentative_date",
+   "fieldtype": "Date",
+   "label": "Tentative Date"
+  },
+  {
+   "fieldname": "sales_value",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Sales Value"
+  },
+  {
+   "fieldname": "display_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Display Amount"
+  },
+  {
+   "fieldname": "actual_sales",
+   "fieldtype": "Currency",
+   "label": "Actual Sales"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-10-26 17:49:54.186446",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "LSP Display Outlet",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

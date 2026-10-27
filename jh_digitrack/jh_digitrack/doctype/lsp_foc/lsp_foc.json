@@ -1,0 +1,139 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-10-16 15:44:18.421346",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "channel",
+  "customer_group",
+  "hierarchy",
+  "customer",
+  "customer_count",
+  "article",
+  "foc_article",
+  "uom",
+  "original_ptt",
+  "cost",
+  "suggested_qty",
+  "foc_qty",
+  "foc_scheme",
+  "total_qty",
+  "sales_exp",
+  "total_spend",
+  "spend_pct"
+ ],
+ "fields": [
+  {
+   "fieldname": "channel",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Channel",
+   "options": "\nHyper Market\nSuper Market\nMini Market\nVan Sales\nHORECA"
+  },
+  {
+   "fieldname": "customer_group",
+   "fieldtype": "Data",
+   "label": "Group"
+  },
+  {
+   "fieldname": "hierarchy",
+   "fieldtype": "Data",
+   "label": "Hierarchy"
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer"
+  },
+  {
+   "fieldname": "customer_count",
+   "fieldtype": "Int",
+   "label": "Count of Customer"
+  },
+  {
+   "fieldname": "article",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Article Details"
+  },
+  {
+   "fieldname": "foc_article",
+   "fieldtype": "Data",
+   "label": "FOC Article"
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Select",
+   "label": "UOM",
+   "options": "\nPCS\nCTN\nKG\nL\nEA"
+  },
+  {
+   "fieldname": "original_ptt",
+   "fieldtype": "Currency",
+   "label": "Original PTT"
+  },
+  {
+   "fieldname": "cost",
+   "fieldtype": "Currency",
+   "label": "Cost"
+  },
+  {
+   "fieldname": "suggested_qty",
+   "fieldtype": "Float",
+   "label": "Suggested Qty"
+  },
+  {
+   "fieldname": "foc_qty",
+   "fieldtype": "Float",
+   "label": "FOC Qty"
+  },
+  {
+   "fieldname": "foc_scheme",
+   "fieldtype": "Data",
+   "label": "FOC Scheme"
+  },
+  {
+   "fieldname": "total_qty",
+   "fieldtype": "Float",
+   "label": "Total Qty",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sales_exp",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Sales Exp"
+  },
+  {
+   "fieldname": "total_spend",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Spend"
+  },
+  {
+   "fieldname": "spend_pct",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "% Spend",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-10-26 17:49:54.656500",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "LSP FOC",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

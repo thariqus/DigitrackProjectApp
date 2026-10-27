@@ -1,8 +1,10 @@
-import { Plus, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Paperclip, Plus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
+import { lspApi, notifyError } from "../api";
 import { INCENTIVE_DETAIL_TYPES } from "../constants";
 import { fmt, pct } from "../utils";
 import { CellInput, CellSelect, EmptyRow, PageHeader, SectionCard, gridClass, headClass } from "../components/shared";
@@ -14,6 +16,52 @@ function DeleteButton({ onClick }: { onClick: () => void }) {
     <Button variant="ghost" size="icon" className="h-7 w-7 text-red-600 hover:bg-red-50 hover:text-red-700" title="Delete row" onClick={onClick}>
       <X />
     </Button>
+  );
+}
+
+const fileName = (url: string) => decodeURIComponent(url.split("/").pop() ?? url);
+
+/** Uploads the file to the LSP record (private) and keeps its URL in the row. */
+function AttachmentCell({ lspId, value, editable, onChange }: { lspId: string; value: string; editable: boolean; onChange: (url: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploading(true);
+    try {
+      onChange(await lspApi.uploadAttachment(lspId, file));
+    } catch (error) {
+      notifyError(error, "The file could not be uploaded.");
+    } finally {
+      setUploading(false);
+      if (input.current) input.current.value = "";
+    }
+  };
+
+  return (
+    <div className="flex min-w-40 items-center gap-1.5 text-xs">
+      {value ? (
+        <a href={value} target="_blank" rel="noreferrer" className="max-w-40 truncate text-primary underline" title={fileName(value)}>
+          {fileName(value)}
+        </a>
+      ) : (
+        !editable && <span className="text-muted-foreground">-</span>
+      )}
+      {editable && (
+        <>
+          <input ref={input} type="file" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
+          <Button variant="outline" size="sm" className="h-7" disabled={uploading} onClick={() => input.current?.click()}>
+            <Paperclip /> {uploading ? "Uploading..." : value ? "Replace" : "Attach"}
+          </Button>
+          {value && (
+            <Button variant="ghost" size="icon" className="h-7 w-7" title="Remove attachment" onClick={() => onChange("")}>
+              <X />
+            </Button>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -70,7 +118,7 @@ export default function Incentive() {
                   <TableCell><CellInput value={r.incentiveType} readOnly={!editable} onChange={(e) => setSummary(i, "incentiveType", e.target.value)} /></TableCell>
                   <TableCell><CellInput numeric value={r.value} readOnly={!editable} onChange={(e) => setSummary(i, "value", e.target.value)} /></TableCell>
                   <TableCell className="text-xs font-medium tabular-nums">{fmt(pct(r.value, r.plannedSale))}%</TableCell>
-                  <TableCell><CellInput value={r.attachment} placeholder="File name / reference" readOnly={!editable} onChange={(e) => setSummary(i, "attachment", e.target.value)} /></TableCell>
+                  <TableCell><AttachmentCell lspId={lsp.id} value={r.attachment} editable={editable} onChange={(url) => setSummary(i, "attachment", url)} /></TableCell>
                   {editable && <TableCell><DeleteButton onClick={() => update((d) => void d.incentive.summary.splice(i, 1))} /></TableCell>}
                 </TableRow>
               ))

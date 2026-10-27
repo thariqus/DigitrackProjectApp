@@ -1,8 +1,11 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import { buildDisplaySummary, fmt, pct, tradeOverview } from "../utils";
@@ -13,6 +16,7 @@ const STATUS_STYLES: Record<LspStatus, string> = {
   Submitted: "bg-amber-50 text-amber-700 border-amber-200",
   "Returned for Revision": "bg-red-50 text-red-700 border-red-200",
   Approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  Cancelled: "bg-gray-100 text-gray-500 border-gray-200",
 };
 
 export function StatusBadge({ status }: { status: LspStatus }) {
@@ -225,5 +229,54 @@ export function Accordion({ title, defaultOpen, children }: { title: string; def
       </summary>
       <div className="p-4">{children}</div>
     </details>
+  );
+}
+
+/** Asks for a required comment before a flow action (Cancel LSP). */
+export function CommentDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  onConfirm: (comment: string) => Promise<void>;
+}) {
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <Textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Reason (required)" className="min-h-24" />
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Back</Button>
+          <Button
+            variant="destructive"
+            disabled={busy || !comment.trim()}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await onConfirm(comment.trim());
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {confirmLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

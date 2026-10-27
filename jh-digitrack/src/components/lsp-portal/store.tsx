@@ -1,194 +1,182 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useCurrentJhUser } from "@/hooks/auth";
-
-import { emptyLsp, newLspId } from "./utils";
-import type { Lsp, LspRole } from "./types";
+import { lspApi } from "./api";
+import type { Lsp, LspRole, LspSummary, PortalContext } from "./types";
 
 /**
- * Client-side store for the LSP Portal.
- *
- * Records live in this browser's localStorage until LSP DocTypes and APIs exist
- * on the Frappe side. Pages only talk to `useLspStore()`, so swapping this
- * provider for React Query hooks later does not touch the pages.
+ * Server state of the LSP Portal: the portal context (roles, dropdown values) and the
+ * LSP list come from `jh_digitrack.api.lsp_portal`, which runs every change through the
+ * Flow Engine flow `jh_lsp_approval`. Pages only talk to `useLspStore()` / `useLspDoc()`.
  */
 
-const STORAGE_KEY = "jh_lsp_portal_records_v1";
-const CURRENT_KEY = "jh_lsp_portal_current_v1";
+const CURRENT_KEY = "jh_lsp_portal_current_v2";
+const ROLE_KEY = "jh_lsp_portal_role_v1";
 
-function seedLsps(): Lsp[] {
-  const sep = emptyLsp({ month: "Sep 2026", country: "UAE", brand: "RKG", createdBy: "BM-01" });
-  Object.assign(sep, {
-    id: "LSP-SEP26-UAE-RKG",
-    status: "Approved",
-    approvedBy: "DGM",
-    approvedAt: "2026-09-08T10:00:00.000Z",
-    createdAt: "2026-09-03T08:00:00.000Z",
-    updatedAt: "2026-09-08T10:00:00.000Z",
-  });
-  sep.tradeExpense.sellIn = [
-    { channel: "Hyper Market", hierarchy: "A", customer: "Carrefour", article: "RKG Ghee 1L", originalPtt: 25, discountPtt: 22, uom: "PCS", suggestedQty: 1000, totalSpend: 3000, salesExp: 25000 },
-    { channel: "Super Market", hierarchy: "B", customer: "Lulu", article: "RKG Ghee 500ml", originalPtt: 15, discountPtt: 13.5, uom: "PCS", suggestedQty: 500, totalSpend: 750, salesExp: 10000 },
-  ];
-  sep.display.selected = [
-    { group: "Hyper Market", hierarchy: "National", code: "100001", name: "Lulu Hypermarket", channel: "Hyper Market", remark: "End Cap", startDate: "2026-09-01", tentativeDate: "2026-09-30", salesValue: 50000, displayAmount: 10000, actualSales: 0 },
-    { group: "Hyper Market", hierarchy: "National", code: "100002", name: "Carrefour", channel: "Hyper Market", remark: "Standalone", startDate: "2026-09-01", tentativeDate: "2026-09-30", salesValue: 45000, displayAmount: 8000, actualSales: 0 },
-  ];
-  sep.incentive.summary = [{ customerCount: 5, plannedSale: 100000, incentiveType: "Customer Scheme", value: 10000, attachment: "" }];
-  sep.incentive.details = [{ type: "Customer", summary: "Top Retailers", no: 5, incentiveType: "Customer Scheme", names: "Carrefour, Lulu" }];
-  sep.summaryInputs = { salesBudget: 500000, salesPlanned: 420000, budgetEligibility: 70000, spendsEligibility: 65000, rebates: 5000, damages: 1000, others: 0, focSupport: 5000 };
+export const lspKeys = {
+  context: ["lsp-portal", "context"] as const,
+  list: ["lsp-portal", "list"] as const,
+  doc: (id: string) => ["lsp-portal", "doc", id] as const,
+};
 
-  const aug: Lsp = structuredClone(sep);
-  Object.assign(aug, { id: "LSP-AUG26-UAE-RKG", month: "Aug 2026", createdAt: "2026-08-03T08:00:00.000Z", approvedAt: "2026-08-09T10:00:00.000Z", updatedAt: "2026-08-09T10:00:00.000Z" });
-  const jul: Lsp = structuredClone(sep);
-  Object.assign(jul, { id: "LSP-JUL26-KSA-RKG", month: "Jul 2026", country: "KSA", createdAt: "2026-07-04T08:00:00.000Z", approvedAt: "2026-07-07T10:00:00.000Z", updatedAt: "2026-07-07T10:00:00.000Z" });
-  const draft = emptyLsp({ month: "Oct 2026", country: "UAE", brand: "RKG", createdBy: "Brand Manager" });
-  draft.id = "LSP-OCT26-UAE-RKG";
-
-  return [draft, sep, aug, jul];
-}
-
-function loadLsps(): Lsp[] {
+function readStorage(key: string) {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
-    if (Array.isArray(saved) && saved.length) return saved;
-  } catch {
-    // fall through to seed data
-  }
-  return seedLsps();
-}
-
-function loadCurrentId(): string | null {
-  try {
-    return localStorage.getItem(CURRENT_KEY);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
+function writeStorage(key: string, value: string | null) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    // storage unavailable; the choice only lasts for this visit
+  }
+}
+
 interface LspStore {
-  lsps: Lsp[];
+  context: PortalContext;
+  lsps: LspSummary[];
+  /** Portal views the user may switch between (both for users with both LSP roles). */
+  roles: LspRole[];
   role: LspRole;
+  setRole: (role: LspRole) => void;
   userName: string;
   /** The LSP the Trade Expense / Display / Incentive / Summary menu items open. */
   currentLspId: string | null;
   setCurrentLspId: (id: string | null) => void;
-  getLsp: (id: string | undefined) => Lsp | undefined;
-  createLsp: (fields: Pick<Lsp, "month" | "country" | "brand">) => Lsp;
-  duplicateLsp: (source: Lsp, fields: Pick<Lsp, "month" | "country" | "brand">) => Lsp;
-  updateLsp: (id: string, updater: (draft: Lsp) => void) => void;
-  submitLsp: (id: string) => void;
-  approveLsp: (id: string, comment: string) => void;
-  returnLsp: (id: string, comment: string) => void;
-  resetDemo: () => void;
+  getLsp: (id: string | undefined) => LspSummary | undefined;
+  /** Starts the flow (optionally copying `source`); returns the new LSP's name. */
+  createLsp: (fields: { monthDate: string; country: string; brand: string }, source?: string) => Promise<string>;
+  saveLsp: (lsp: Lsp) => Promise<void>;
+  submitLsp: (lsp: Lsp) => Promise<string | undefined>;
+  cancelLsp: (id: string, comment: string) => Promise<string | undefined>;
+  approveLsp: (id: string, comment: string) => Promise<string | undefined>;
+  returnLsp: (id: string, comment: string) => Promise<string | undefined>;
+  refresh: () => Promise<void>;
 }
 
 const LspStoreContext = createContext<LspStore | null>(null);
 
-export function LspStoreProvider({ children }: { children: ReactNode }) {
-  const [lsps, setLsps] = useState<Lsp[]>(loadLsps);
-  // Fixed until LSP roles exist in Frappe; the DGM approval screens are wired up but not reachable yet
-  const role: LspRole = "Brand Manager";
-  const [currentLspId, setCurrentLspIdState] = useState<string | null>(loadCurrentId);
-  const { data: jhUser } = useCurrentJhUser();
+function rolesOf(context: PortalContext): LspRole[] {
+  const roles: LspRole[] = [];
+  if (context.isBrandManager) roles.push("Brand Manager");
+  if (context.isDgm) roles.push("DGM");
+  return roles;
+}
 
-  const userName =
-    [jhUser?.first_name, jhUser?.last_name].filter(Boolean).join(" ") || "Brand Manager";
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(lsps));
-    } catch {
-      // storage unavailable; keep working in memory
-    }
-  }, [lsps]);
+function StoreProvider({ context, lsps, children }: { context: PortalContext; lsps: LspSummary[]; children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const roles = useMemo(() => rolesOf(context), [context]);
+  const [preferredRole, setPreferredRole] = useState(() => readStorage(ROLE_KEY) as LspRole | null);
+  const role: LspRole = preferredRole && roles.includes(preferredRole) ? preferredRole : roles[0] ?? "Brand Manager";
+  const [currentLspId, setCurrentLspIdState] = useState<string | null>(() => readStorage(CURRENT_KEY));
 
   const setCurrentLspId = useCallback((id: string | null) => {
     setCurrentLspIdState(id);
-    try {
-      if (id) localStorage.setItem(CURRENT_KEY, id);
-      else localStorage.removeItem(CURRENT_KEY);
-    } catch {
-      // ignore
-    }
+    writeStorage(CURRENT_KEY, id);
   }, []);
 
-  const updateLsp = useCallback((id: string, updater: (draft: Lsp) => void) => {
-    setLsps((prev) =>
-      prev.map((x) => {
-        if (x.id !== id) return x;
-        const draft = structuredClone(x);
-        updater(draft);
-        draft.updatedAt = new Date().toISOString();
-        return draft;
-      })
-    );
+  const setRole = useCallback((next: LspRole) => {
+    setPreferredRole(next);
+    writeStorage(ROLE_KEY, next);
   }, []);
+
+  /** After a flow action: the list and that LSP changed on the server. */
+  const invalidate = useCallback(
+    async (id?: string) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: lspKeys.list }),
+        id ? queryClient.invalidateQueries({ queryKey: lspKeys.doc(id) }) : undefined,
+      ]);
+    },
+    [queryClient]
+  );
 
   const store = useMemo<LspStore>(
     () => ({
+      context,
       lsps,
+      roles,
       role,
-      userName,
+      setRole,
+      userName: context.fullName,
       currentLspId,
       setCurrentLspId,
       getLsp: (id) => lsps.find((x) => x.id === id),
-      createLsp: (fields) => {
-        const lsp = emptyLsp({ ...fields, createdBy: userName });
-        setLsps((prev) => [lsp, ...prev]);
-        setCurrentLspId(lsp.id);
-        return lsp;
+      createLsp: async (fields, source) => {
+        const name = await lspApi.createLsp(fields, source);
+        await invalidate();
+        setCurrentLspId(name);
+        return name;
       },
-      duplicateLsp: (source, fields) => {
-        const now = new Date().toISOString();
-        const copy: Lsp = {
-          ...structuredClone(source),
-          ...fields,
-          id: newLspId(),
-          status: "Draft",
-          createdBy: userName,
-          createdAt: now,
-          updatedAt: now,
-          approvedBy: "",
-          approvedAt: "",
-          approvalComment: "",
-        };
-        setLsps((prev) => [copy, ...prev]);
-        setCurrentLspId(copy.id);
-        return copy;
+      saveLsp: async (lsp) => {
+        await lspApi.saveLsp(lsp);
       },
-      updateLsp,
-      submitLsp: (id) =>
-        updateLsp(id, (d) => {
-          d.status = "Submitted";
-          d.approvalComment = "";
-        }),
-      approveLsp: (id, comment) =>
-        updateLsp(id, (d) => {
-          d.status = "Approved";
-          d.approvedBy = userName;
-          d.approvedAt = new Date().toISOString();
-          d.approvalComment = comment;
-        }),
-      returnLsp: (id, comment) =>
-        updateLsp(id, (d) => {
-          d.status = "Returned for Revision";
-          d.approvalComment = comment;
-        }),
-      resetDemo: () => {
-        const seeded = seedLsps();
-        setLsps(seeded);
-        setCurrentLspId(seeded[0].id);
+      submitLsp: async (lsp) => {
+        const res = await lspApi.submitLsp(lsp);
+        await invalidate(lsp.id);
+        return res.message;
       },
+      cancelLsp: async (id, comment) => {
+        const res = await lspApi.cancelLsp(id, comment);
+        await invalidate(id);
+        return res.message;
+      },
+      approveLsp: async (id, comment) => {
+        const res = await lspApi.approveLsp(id, comment);
+        await invalidate(id);
+        return res.message;
+      },
+      returnLsp: async (id, comment) => {
+        const res = await lspApi.returnLsp(id, comment);
+        await invalidate(id);
+        return res.message;
+      },
+      refresh: () => invalidate(),
     }),
-    [lsps, role, userName, currentLspId, setCurrentLspId, updateLsp]
+    [context, lsps, roles, role, setRole, currentLspId, setCurrentLspId, invalidate]
   );
 
   return <LspStoreContext.Provider value={store}>{children}</LspStoreContext.Provider>;
+}
+
+/** Loads the portal context and the LSP list, then provides the store. */
+export function LspStoreProvider({ children }: { children: ReactNode }) {
+  const contextQuery = useQuery({ queryKey: lspKeys.context, queryFn: lspApi.getContext, staleTime: 5 * 60_000 });
+  const listQuery = useQuery({ queryKey: lspKeys.list, queryFn: lspApi.listLsps, refetchOnWindowFocus: true });
+
+  if (contextQuery.isLoading || listQuery.isLoading) {
+    return <div className="p-8 text-center text-sm text-muted-foreground">Loading LSP Portal...</div>;
+  }
+  if (!contextQuery.data || !listQuery.data) {
+    return (
+      <div className="p-8 text-center text-sm text-muted-foreground">
+        The LSP Portal could not be loaded. The LSP approval flow may not be set up on this site.
+      </div>
+    );
+  }
+  return (
+    <StoreProvider context={contextQuery.data} lsps={listQuery.data}>
+      {children}
+    </StoreProvider>
+  );
 }
 
 export function useLspStore() {
   const ctx = useContext(LspStoreContext);
   if (!ctx) throw new Error("useLspStore must be used inside LspStoreProvider");
   return ctx;
+}
+
+/** One LSP with all its tables (the Brand Manager's saved draft included). */
+export function useLspDoc(id: string | undefined) {
+  return useQuery({
+    queryKey: lspKeys.doc(id ?? ""),
+    queryFn: () => lspApi.getLsp(id as string),
+    enabled: Boolean(id) && id !== "none",
+    retry: false,
+  });
 }

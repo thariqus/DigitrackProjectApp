@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { LSP_BASE_PATH } from "../constants";
 import { useLspStore } from "../store";
-import { fmt, formatDate, roleLandingPath, totalLspSpend } from "../utils";
+import { fmt, formatDate, roleLandingPath } from "../utils";
 import { EmptyRow, PageHeader, SectionCard, headClass, numClass } from "../components/shared";
 
 export default function Approvals() {
@@ -15,7 +15,10 @@ export default function Approvals() {
 
   if (role !== "DGM") return <Navigate to={roleLandingPath(role)} replace />;
 
-  const rows = lsps.filter((x) => x.status === "Submitted").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  // Waiting on the flow's DGM Approval step (the shared DGM queue, or claimed by a DGM)
+  const rows = lsps
+    .filter((x) => x.task?.step === "dgm_review")
+    .sort((a, b) => (a.task?.dueOn ?? "").localeCompare(b.task?.dueOn ?? ""));
 
   return (
     <div>
@@ -27,8 +30,8 @@ export default function Approvals() {
         <Table>
           <TableHeader>
             <TableRow>
-              {["Month", "Country", "Brand", "Submitted By", "Submitted", "Total LSP Spend", ""].map((h, i) => (
-                <TableHead key={h} className={cn(headClass, i === 5 && "text-right")}>{h}</TableHead>
+              {["Month", "Country", "Brand", "Submitted By", "Submitted", "Due", "With", "Total LSP Spend", ""].map((h, i) => (
+                <TableHead key={h} className={cn(headClass, i === 7 && "text-right")}>{h}</TableHead>
               ))}
             </TableRow>
           </TableHeader>
@@ -40,15 +43,21 @@ export default function Approvals() {
                   <TableCell>{x.country}</TableCell>
                   <TableCell>{x.brand}</TableCell>
                   <TableCell>{x.createdBy}</TableCell>
-                  <TableCell>{formatDate(x.updatedAt)}</TableCell>
-                  <TableCell className={numClass}>{fmt(totalLspSpend(x))}</TableCell>
+                  <TableCell>{formatDate(x.submittedAt)}</TableCell>
+                  <TableCell className={cn(x.task?.slaStatus === "Breached" && "font-semibold text-red-600")}>
+                    {x.task?.dueOn ? formatDate(x.task.dueOn) : "-"}
+                  </TableCell>
+                  <TableCell>{x.task?.assignedToName ?? "DGM queue"}</TableCell>
+                  <TableCell className={numClass}>{fmt(x.lspSpend)}</TableCell>
                   <TableCell className="text-right">
-                    <Button size="sm" onClick={() => navigate(`${LSP_BASE_PATH}/approvals/${x.id}`)}>Review</Button>
+                    <Button size="sm" variant={x.task?.canReview ? "default" : "outline"} onClick={() => navigate(`${LSP_BASE_PATH}/approvals/${x.id}`)}>
+                      {x.task?.canReview ? "Review" : "View"}
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))
             ) : (
-              <EmptyRow colSpan={7}>No LSPs are waiting for approval.</EmptyRow>
+              <EmptyRow colSpan={9}>No LSPs are waiting for approval.</EmptyRow>
             )}
           </TableBody>
         </Table>

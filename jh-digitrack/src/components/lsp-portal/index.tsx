@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ComponentType } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router";
+import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import {
   CircleCheckBig,
   ClipboardList,
@@ -8,12 +8,11 @@ import {
   House,
   Plus,
   Presentation,
-  RotateCcw,
+  RefreshCw,
   Table2,
 } from "lucide-react";
-import { toast } from "sonner";
 
-import ConfirmationDialog from "@/components/ConfirmationDialog";
+import { useHasLspPortalRole } from "@/hooks/userrole";
 import { cn } from "@/lib/utils";
 
 import stratexLogo from "./assets/stratex-logo.jpg";
@@ -100,10 +99,10 @@ function useViewportFill() {
 }
 
 function LspShell() {
-  const { lsps, role, resetDemo, currentLspId, getLsp } = useLspStore();
+  const { lsps, role, roles, setRole, refresh, currentLspId, getLsp } = useLspStore();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const { ref: shellRef, height } = useViewportFill();
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -117,12 +116,9 @@ function LspShell() {
     contentRef.current?.scrollTo({ top: 0 });
   }, [pathname]);
 
-  // Fall back to the latest open draft so the step items work on the first visit
+  // Fall back to the latest LSP waiting on this user's Prepare task so the step items work on the first visit
   const currentLsp =
-    getLsp(currentLspId ?? undefined) ??
-    lsps.find(
-      (x) => x.status === "Draft" || x.status === "Returned for Revision",
-    );
+    getLsp(currentLspId ?? undefined) ?? lsps.find((x) => x.task?.canEdit);
 
   const routeLsp =
     section === "lsp" || section === "approvals" ? getLsp(routeId) : undefined;
@@ -188,10 +184,14 @@ function LspShell() {
           <div className="mt-auto hidden border-t border-rose-100 px-4 py-4 md:block">
             <button
               type="button"
-              onClick={() => setConfirmReset(true)}
+              disabled={refreshing}
+              onClick={async () => {
+                setRefreshing(true);
+                await refresh().finally(() => setRefreshing(false));
+              }}
               className="flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-primary"
             >
-              <RotateCcw className="h-3.5 w-3.5" /> Reset demo data
+              <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} /> Refresh
             </button>
           </div>
         </div>
@@ -210,6 +210,26 @@ function LspShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {roles.length > 1 && (
+              <div className="flex rounded-lg border border-rose-100 bg-rose-50/60 p-0.5 text-xs font-semibold">
+                {roles.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => {
+                      setRole(r);
+                      navigate(roleLandingPath(r));
+                    }}
+                    className={cn(
+                      "rounded-md px-3 py-1.5 transition-colors",
+                      r === role ? "bg-white text-primary shadow-sm" : "text-gray-600 hover:text-gray-900",
+                    )}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            )}
             {routeLsp && (
               <div className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs font-bold text-primary">
                 {routeLsp.month} | {routeLsp.country} | {routeLsp.brand}
@@ -223,23 +243,21 @@ function LspShell() {
           <Outlet />
         </div>
       </div>
-
-      <ConfirmationDialog
-        open={confirmReset}
-        onOpenChange={setConfirmReset}
-        title="Reset demo data?"
-        message="All LSP records in this browser will be replaced with the original demo records."
-        onConfirm={() => {
-          resetDemo();
-          navigate(roleLandingPath(role));
-          toast.success("Demo data reset.");
-        }}
-      />
     </div>
   );
 }
 
 export default function LspPortal() {
+  const { data: lspPortalRole, isLoading } = useHasLspPortalRole();
+
+  if (isLoading) {
+    return <div>Loading...</div>;
+  }
+
+  if (!lspPortalRole?.message?.has_access) {
+    return <Navigate to="/jh-digitrack/dashboard" replace />;
+  }
+
   return (
     <LspStoreProvider>
       <LspShell />

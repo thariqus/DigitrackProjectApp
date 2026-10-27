@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { FileSpreadsheet, Send } from "lucide-react";
+import { Ban, FileSpreadsheet, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import ConfirmationDialog from "@/components/ConfirmationDialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
+import { notifyError } from "../api";
 import { LSP_BASE_PATH } from "../constants";
 import { exportLspToExcel } from "../export";
 import { useLspStore } from "../store";
 import { fmt, summaryComputed } from "../utils";
-import { Accordion, CellInput, DisplaySummaryTable, IncentiveSummaryReadOnly, PageHeader, SectionCard, TradeOverviewTable } from "../components/shared";
+import { Accordion, CellInput, CommentDialog, DisplaySummaryTable, IncentiveSummaryReadOnly, PageHeader, SectionCard, TradeOverviewTable } from "../components/shared";
 import { SaveDraftButton, StepFooter, useLspEditor } from "../components/editor";
 import type { SummaryInputs } from "../types";
 
@@ -30,9 +31,11 @@ const SectionTitle = ({ children }: { children: string }) => (
 
 export default function Summary() {
   const navigate = useNavigate();
-  const { lsp, editable, update } = useLspEditor();
-  const { submitLsp } = useLspStore();
+  const { lsp, editable, update, save, dirty } = useLspEditor();
+  const { submitLsp, cancelLsp } = useLspStore();
   const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const i = lsp.summaryInputs;
   const c = summaryComputed(lsp);
@@ -56,6 +59,38 @@ export default function Summary() {
     </SummaryBox>
   );
 
+  const onSubmit = async () => {
+    const incomplete = lsp.display.selected.findIndex((r) => !r.code.trim() || !r.name.trim());
+    if (incomplete >= 0) {
+      toast.error(`Display outlet row ${incomplete + 1} needs a customer code and name.`);
+      return;
+    }
+    setSubmitting(true);
+    try {
+      // Save first so no autosave of the draft runs after the Prepare task is done
+      if (dirty && !(await save())) return;
+      const message = await submitLsp(lsp);
+      toast.success(message || "LSP submitted for DGM approval.");
+      navigate(`${LSP_BASE_PATH}/history`);
+    } catch (error) {
+      notifyError(error, "The LSP could not be submitted.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const onCancel = async (comment: string) => {
+    try {
+      if (dirty) await save();
+      const message = await cancelLsp(lsp.id, comment);
+      toast.success(message || "LSP cancelled.");
+      setConfirmCancel(false);
+      navigate(`${LSP_BASE_PATH}/history`);
+    } catch (error) {
+      notifyError(error, "The LSP could not be cancelled.");
+    }
+  };
+
   const onExport = () => {
     try {
       exportLspToExcel(lsp);
@@ -77,9 +112,14 @@ export default function Summary() {
               <FileSpreadsheet /> Export to Excel
             </Button>
             {editable && (
-              <Button onClick={() => setConfirmSubmit(true)}>
-                <Send /> Submit for approval
-              </Button>
+              <>
+                <Button variant="outline" className="text-red-600 hover:text-red-700" onClick={() => setConfirmCancel(true)}>
+                  <Ban /> Cancel LSP
+                </Button>
+                <Button disabled={submitting} onClick={() => setConfirmSubmit(true)}>
+                  <Send /> {submitting ? "Submitting..." : "Submit for approval"}
+                </Button>
+              </>
             )}
           </>
         }
@@ -143,11 +183,15 @@ export default function Summary() {
         onOpenChange={setConfirmSubmit}
         title="Submit for DGM approval?"
         message="Editing is locked until the DGM approves the LSP or returns it for revision."
-        onConfirm={() => {
-          submitLsp(lsp.id);
-          toast.success("LSP submitted for DGM approval.");
-          navigate(`${LSP_BASE_PATH}/history`);
-        }}
+        onConfirm={onSubmit}
+      />
+      <CommentDialog
+        open={confirmCancel}
+        onOpenChange={setConfirmCancel}
+        title="Cancel this LSP?"
+        description="The LSP is closed for good and its month, country and brand are free for a new LSP."
+        confirmLabel="Cancel LSP"
+        onConfirm={onCancel}
       />
     </div>
   );

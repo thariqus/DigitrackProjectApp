@@ -7,9 +7,10 @@ import ConfirmationDialog from "@/components/ConfirmationDialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
+import { notifyError } from "../api";
 import { LSP_BASE_PATH } from "../constants";
-import { useLspStore } from "../store";
-import { fmt, roleLandingPath, summaryComputed } from "../utils";
+import { useLspDoc, useLspStore } from "../store";
+import { fmt, formatDate, roleLandingPath, summaryComputed } from "../utils";
 import {
   Accordion,
   DisplaySummaryTable,
@@ -24,14 +25,19 @@ import {
 export default function ApprovalDetail() {
   const { lspId } = useParams();
   const navigate = useNavigate();
-  const { getLsp, role, approveLsp, returnLsp } = useLspStore();
-  const lsp = getLsp(lspId);
-  const [comment, setComment] = useState(lsp?.approvalComment ?? "");
+  const { role, approveLsp, returnLsp } = useLspStore();
+  const { data: lsp, isLoading } = useLspDoc(lspId);
+  const [comment, setComment] = useState("");
   const [confirmApprove, setConfirmApprove] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   if (role !== "DGM") return <Navigate to={roleLandingPath(role)} replace />;
 
   const backToList = () => navigate(`${LSP_BASE_PATH}/approvals`);
+
+  if (isLoading) {
+    return <div className="py-8 text-center text-sm text-muted-foreground">Loading LSP...</div>;
+  }
 
   if (!lsp) {
     return (
@@ -44,17 +50,30 @@ export default function ApprovalDetail() {
     );
   }
 
-  const pending = lsp.status === "Submitted";
+  const task = lsp.task?.step === "dgm_review" ? lsp.task : null;
+  // The DGM queue's task is claimed by whoever acts first; another DGM's claimed task is read-only
+  const pending = Boolean(task?.canReview);
   const c = summaryComputed(lsp);
+
+  const act = async (run: () => Promise<string | undefined>, done: string) => {
+    setBusy(true);
+    try {
+      const message = await run();
+      toast.success(message || done);
+      backToList();
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const onReturn = () => {
     if (!comment.trim()) {
       toast.error("Enter a comment explaining what needs to change.");
       return;
     }
-    returnLsp(lsp.id, comment.trim());
-    toast.success("LSP returned to the Brand Manager for revision.");
-    backToList();
+    void act(() => returnLsp(lsp.id, comment.trim()), "LSP returned to the Brand Manager for revision.");
   };
 
   const details: [string, React.ReactNode][] = [
@@ -63,6 +82,8 @@ export default function ApprovalDetail() {
     ["Brand", lsp.brand],
     ["Status", <StatusBadge status={lsp.status} />],
     ["Submitted By", lsp.createdBy],
+    ["Submitted On", formatDate(lsp.submittedAt)],
+    ...(task ? ([["With", task.assignedToName ?? "DGM queue (unclaimed)"], ["Due", task.dueOn ? formatDate(task.dueOn) : "-"]] as [string, string][]) : []),
     ["LSP Spend", fmt(c.lspSpend)],
   ];
 
@@ -78,10 +99,10 @@ export default function ApprovalDetail() {
             </Button>
             {pending && (
               <>
-                <Button variant="destructive" onClick={onReturn}>
+                <Button variant="destructive" disabled={busy} onClick={onReturn}>
                   <Undo2 /> Return for revision
                 </Button>
-                <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={() => setConfirmApprove(true)}>
+                <Button className="bg-emerald-600 hover:bg-emerald-700" disabled={busy} onClick={() => setConfirmApprove(true)}>
                   <Check /> Approve
                 </Button>
               </>
@@ -92,7 +113,17 @@ export default function ApprovalDetail() {
 
       {!pending && (
         <div className="mb-4">
-          <Notice>This LSP is {lsp.status} and is no longer waiting for approval.</Notice>
+          <Notice>
+            {task
+              ? `This LSP is with ${task.assignedToName ?? "another DGM"} for approval.`
+              : `This LSP is ${lsp.status} and is not waiting for approval.`}
+            {lsp.approvalComment && (
+              <>
+                {" "}
+                <b>DGM comment:</b> {lsp.approvalComment}
+              </>
+            )}
+          </Notice>
         </div>
       )}
 
@@ -144,11 +175,7 @@ export default function ApprovalDetail() {
         onOpenChange={setConfirmApprove}
         title="Approve this LSP?"
         message="The approved LSP is locked as historical data."
-        onConfirm={() => {
-          approveLsp(lsp.id, comment.trim());
-          toast.success("LSP approved.");
-          backToList();
-        }}
+        onConfirm={() => act(() => approveLsp(lsp.id, comment.trim()), "LSP approved.")}
       />
     </div>
   );

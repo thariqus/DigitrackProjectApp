@@ -32,7 +32,7 @@ import { useCurrentJhUser, useLogout } from "@/hooks/auth";
 import { useAppVersion } from "@/hooks/system";
 import { JHDigitrackSettings } from "@/types/JHDigitrack/JHDigitrackSettings";
 import { useDocDetail } from "@/hooks/doc";
-import { useHasPmsAccess, useHasPropertyAccess, useHasCustomerRegistrationRole } from "@/hooks/userrole";
+import { useHasPmsAccess, useHasPropertyAccess, useHasCustomerRegistrationRole, useHasLspPortalRole } from "@/hooks/userrole";
 import { useDelegationPanel } from "@/context/DelegationPanelContext";
 
 export function MainNav() {
@@ -68,6 +68,7 @@ export function MainNav() {
   const { data: pmsRole } = useHasPmsAccess();
   const { data: propertyRole, isLoading: isPropertyRoleLoading, isFetching: isPropertyRoleFetching } = useHasPropertyAccess();
   const { data: customerRegRole } = useHasCustomerRegistrationRole();
+  const { data: lspPortalRole } = useHasLspPortalRole();
 
   return (
     <header className="border-b">
@@ -187,6 +188,10 @@ export function MainNav() {
                 </button>
                   <button
                     onClick={() => {
+                      if (!lspPortalRole?.message?.has_access) {
+                        alert("You have no access to LSP Portal. Please contact admin.");
+                        return;
+                      }
                       setIsAppsOpen(false);
                       navigate("lsp-portal");
                     }}

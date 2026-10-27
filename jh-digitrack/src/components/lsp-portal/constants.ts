@@ -1,30 +1,13 @@
-import type { LspStatus, Outlet, TradeConfig, TradeType } from "./types";
+import type { LspStatus, TradeConfig, TradeType } from "./types";
 
 export const LSP_BASE_PATH = "/jh-digitrack/lsp-portal";
 
-export const MONTHS = [
-  "Jan 2026", "Feb 2026", "Mar 2026", "Apr 2026", "May 2026", "Jun 2026",
-  "Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026", "Nov 2026", "Dec 2026",
-];
-export const COUNTRIES = ["UAE", "KSA", "Oman", "Qatar", "Bahrain", "Kuwait"];
-export const BRANDS = ["RKG", "Luna", "Sooper", "Durra", "Berry Hills", "Cocon", "Moods"];
-export const CHANNELS = ["Hyper Market", "Super Market", "Mini Market", "Van Sales", "HORECA"];
-export const UOMS = ["PCS", "CTN", "KG", "L", "EA"];
-export const STATUSES: LspStatus[] = ["Draft", "Submitted", "Returned for Revision", "Approved"];
 export const INCENTIVE_DETAIL_TYPES = ["Distributor", "Sales Team", "Customer"] as const;
 
-export const OUTLETS: Outlet[] = [
-  { group: "Hyper Market", hierarchy: "National", code: "100001", name: "Lulu Hypermarket", channel: "Hyper Market" },
-  { group: "Hyper Market", hierarchy: "National", code: "100002", name: "Carrefour", channel: "Hyper Market" },
-  { group: "Super Market", hierarchy: "Local", code: "100101", name: "Union Coop", channel: "Super Market" },
-  { group: "Super Market", hierarchy: "Regional", code: "100201", name: "Spinneys", channel: "Super Market" },
-  { group: "Mini Market", hierarchy: "Local", code: "100301", name: "West Zone", channel: "Mini Market" },
-  { group: "Mini Market", hierarchy: "Local", code: "100302", name: "Choithrams", channel: "Mini Market" },
-  { group: "Hyper Market", hierarchy: "National", code: "100003", name: "Nesto", channel: "Hyper Market" },
-  { group: "Super Market", hierarchy: "Regional", code: "100202", name: "Al Maya", channel: "Super Market" },
-];
+/** Open (not finished) LSPs: one per Month / Country / Brand, the flow refuses a second. */
+export const OPEN_STATUSES: LspStatus[] = ["Draft", "Submitted", "Returned for Revision"];
 
-const channel = { key: "channel", label: "Channel", kind: "select", options: CHANNELS } as const;
+const channel = { key: "channel", label: "Channel", kind: "select", source: "channels" } as const;
 const group = { key: "group", label: "Group", kind: "text" } as const;
 const hierarchy = { key: "hierarchy", label: "Hierarchy", kind: "text" } as const;
 const customer = { key: "customer", label: "Customer", kind: "text" } as const;
@@ -33,7 +16,7 @@ const article = { key: "article", label: "Article Details", kind: "text" } as co
 const originalPtt = { key: "originalPtt", label: "Original PTT", kind: "number" } as const;
 const discountPtt = { key: "discountPtt", label: "Discount PTT", kind: "number" } as const;
 const difference = { key: "difference", label: "Difference", kind: "calc" } as const;
-const uom = { key: "uom", label: "UOM", kind: "select", options: UOMS } as const;
+const uom = { key: "uom", label: "UOM", kind: "select", source: "uoms" } as const;
 const suggestedQty = { key: "suggestedQty", label: "Suggested Qty", kind: "number" } as const;
 const totalSpend = { key: "totalSpend", label: "Total Spend", kind: "number" } as const;
 const salesExp = { key: "salesExp", label: "Sales Exp", kind: "number" } as const;
