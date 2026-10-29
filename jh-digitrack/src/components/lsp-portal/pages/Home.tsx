@@ -12,7 +12,7 @@ import { EmptyRow, PageHeader, SectionCard, StatusBadge, headClass } from "../co
 
 function QuickCard({ icon, title, text, action }: { icon: ReactNode; title: string; text: string; action: ReactNode }) {
   return (
-    <div className="flex flex-col justify-between gap-4 rounded-xl border border-rose-100 bg-white p-5 shadow-sm">
+    <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#dce5e7] bg-white p-5 shadow-sm">
       <div>
         <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-primary/20 bg-primary/15 text-primary ring-1 ring-primary/25">
           {icon}
@@ -54,7 +54,7 @@ export default function LspHome() {
           icon={<History className="h-5 w-5" />}
           title="History"
           text="Search, view, duplicate and export previous LSPs."
-          action={<Button variant="outline" onClick={() => navigate(`${LSP_BASE_PATH}/history`)}>View History</Button>}
+          action={<Button className="bg-(--lsp-gold) text-(--lsp-teal-2) hover:bg-(--lsp-gold)/85" onClick={() => navigate(`${LSP_BASE_PATH}/history`)}>View History</Button>}
         />
         <QuickCard
           icon={<CheckCircle2 className="h-5 w-5" />}

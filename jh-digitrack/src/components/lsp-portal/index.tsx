@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ComponentType } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ComponentType,
+} from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import {
   CircleCheckBig,
@@ -6,6 +13,8 @@ import {
   Gift,
   History,
   House,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Presentation,
   RefreshCw,
@@ -98,11 +107,33 @@ function useViewportFill() {
   return { ref, height };
 }
 
+const SIDEBAR_KEY = "jh_lsp_portal_sidebar_collapsed_v1";
+
+function loadCollapsed() {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function LspShell() {
-  const { lsps, role, roles, setRole, refresh, currentLspId, getLsp } = useLspStore();
+  const { lsps, role, roles, setRole, refresh, currentLspId, getLsp } =
+    useLspStore();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [refreshing, setRefreshing] = useState(false);
+  const [collapsed, setCollapsed] = useState(loadCollapsed);
+
+  const toggleSidebar = () =>
+    setCollapsed((prev) => {
+      try {
+        localStorage.setItem(SIDEBAR_KEY, prev ? "0" : "1");
+      } catch {
+        // ignore; the toggle still works for this visit
+      }
+      return !prev;
+    });
   const { ref: shellRef, height } = useViewportFill();
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -145,8 +176,8 @@ function LspShell() {
         className={cn(
           "relative flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-colors",
           active
-            ? "bg-primary/10 font-semibold text-primary before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r before:bg-primary"
-            : "text-gray-600 hover:bg-rose-50 hover:text-gray-900",
+            ? "bg-(--lsp-gold) font-semibold text-(--lsp-teal-2) shadow-sm"
+            : "text-white/85 hover:bg-white/10 hover:text-white",
           !compact && "w-full",
         )}
       >
@@ -159,19 +190,37 @@ function LspShell() {
   return (
     <div
       ref={shellRef}
-      style={{ "--lsp-height": height ? `${height}px` : "100vh" } as CSSProperties}
-      className="-mx-4 flex flex-col bg-rose-50/40 md:h-(--lsp-height) md:flex-row md:overflow-hidden lg:-mx-8"
+      style={
+        {
+          "--lsp-height": height ? `${height}px` : "100vh",
+          // Jaleel Stratex palette, scoped to the portal
+          "--primary": "#174b57",
+          "--primary-foreground": "#ffffff",
+          "--ring": "#2e6975",
+          "--lsp-teal-2": "#0f3540",
+          "--lsp-gold": "#b8ae7c",
+          "--lsp-gold-soft": "#eee9d8",
+        } as CSSProperties
+      }
+      className="-mx-4 flex flex-col bg-[#f5f8f9] md:h-(--lsp-height) md:flex-row md:overflow-hidden lg:-mx-8"
     >
       {/* Sidebar */}
       {/* The aside stretches with the content; the inner panel stays pinned while the page scrolls */}
-      <aside className="border-rose-100 bg-white md:w-60 md:shrink-0 md:border-r">
-        <div className="flex flex-col md:h-full">
-          <div className="border-b border-rose-100 px-4 py-5">
-            <img
-              src={stratexLogo}
-              alt="Jaleel Stratex"
-              className="mx-auto h-12 w-auto object-contain"
-            />
+      <aside
+        className={cn(
+          "bg-linear-to-b from-[#174b57] to-(--lsp-teal-2) transition-[width] duration-300 ease-out md:shrink-0 md:overflow-hidden",
+          collapsed ? "md:w-0" : "md:w-60",
+        )}
+      >
+        <div className="flex flex-col md:h-full md:w-60">
+          <div className="border-b border-white/10 px-4 py-5">
+            <div className="rounded-xl bg-white px-4 py-3 shadow-sm">
+              <img
+                src={stratexLogo}
+                alt="Jaleel Stratex"
+                className="mx-auto h-10 w-auto object-contain"
+              />
+            </div>
           </div>
 
           <nav className="hidden flex-col gap-1.5 p-3 md:flex">
@@ -181,7 +230,7 @@ function LspShell() {
             {items.map((i) => navButton(i, true))}
           </nav>
 
-          <div className="mt-auto hidden border-t border-rose-100 px-4 py-4 md:block">
+          <div className="mt-auto hidden border-t border-white/10 px-4 py-4 md:block">
             <button
               type="button"
               disabled={refreshing}
@@ -189,9 +238,12 @@ function LspShell() {
                 setRefreshing(true);
                 await refresh().finally(() => setRefreshing(false));
               }}
-              className="flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-primary"
+              className="flex items-center gap-2 text-sm text-white/75 transition-colors hover:text-white"
             >
-              <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} /> Refresh
+              <RefreshCw
+                className={cn("h-3.5 w-3.5", refreshing && "animate-spin")}
+              />{" "}
+              Refresh
             </button>
           </div>
         </div>
@@ -199,19 +251,34 @@ function LspShell() {
 
       {/* Main area */}
       <div ref={contentRef} className="min-w-0 flex-1 md:overflow-y-auto">
-        <header className="flex flex-col gap-3 border-b border-rose-100 bg-white px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="text-xs font-bold tracking-wider text-primary/70 uppercase">
-              Local Sales Promotion
+        <header className="flex flex-col gap-3 border-b border-[#dce5e7] bg-white px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              title={collapsed ? "Show menu" : "Hide menu"}
+              aria-label={collapsed ? "Show menu" : "Hide menu"}
+              className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#dce5e7] text-gray-600 transition-colors hover:bg-[#eaf3f6] hover:text-primary md:flex"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-5 w-5" />
+              ) : (
+                <PanelLeftClose className="h-5 w-5" />
+              )}
+            </button>
+            <div>
+              <div className="text-xs font-bold tracking-wider text-[#6c7b80] uppercase">
+                Local Sales Promotion
+              </div>
+              <h1 className="mt-1 text-2xl font-bold text-(--lsp-teal-2)">
+                {pageTitle}
+              </h1>
             </div>
-            <h1 className="mt-1 text-2xl font-bold text-gray-900">
-              {pageTitle}
-            </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             {roles.length > 1 && (
-              <div className="flex rounded-lg border border-rose-100 bg-rose-50/60 p-0.5 text-xs font-semibold">
+              <div className="flex rounded-lg border border-[#dce5e7] bg-[#eef3f4] p-0.5 text-xs font-semibold">
                 {roles.map((r) => (
                   <button
                     key={r}
@@ -222,7 +289,9 @@ function LspShell() {
                     }}
                     className={cn(
                       "rounded-md px-3 py-1.5 transition-colors",
-                      r === role ? "bg-white text-primary shadow-sm" : "text-gray-600 hover:text-gray-900",
+                      r === role
+                        ? "bg-white text-primary shadow-sm"
+                        : "text-gray-600 hover:text-gray-900",
                     )}
                   >
                     {r}

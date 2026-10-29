@@ -18,8 +18,8 @@ import type { SummaryInputs } from "../types";
 
 function SummaryBox({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[1.2fr_0.8fr] overflow-hidden rounded-lg border border-rose-100 bg-white">
-      <div className="flex items-center bg-rose-50/70 px-3 py-2.5 text-sm font-medium text-gray-700">{label}</div>
+    <div className="grid grid-cols-[1.2fr_0.8fr] overflow-hidden rounded-lg border border-[#dce5e7] bg-white">
+      <div className="flex items-center bg-[#eef3f4] px-3 py-2.5 text-sm font-medium text-gray-700">{label}</div>
       <div className="flex items-center justify-end px-2 py-1.5">{children}</div>
     </div>
   );

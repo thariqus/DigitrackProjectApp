@@ -41,9 +41,9 @@ export function PageHeader({ title, description, actions }: { title: string; des
 
 export function SectionCard({ title, actions, children, className }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-xl border border-rose-100 bg-white shadow-sm", className)}>
+    <section className={cn("rounded-xl border border-[#dce5e7] bg-white shadow-sm", className)}>
       {(title || actions) && (
-        <div className="flex items-center justify-between gap-3 border-b border-rose-100 px-4 py-3">
+        <div className="flex items-center justify-between gap-3 border-b border-[#dce5e7] px-4 py-3">
           <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
           {actions}
         </div>
@@ -123,12 +123,12 @@ export function EmptyRow({ colSpan, children }: { colSpan: number; children: Rea
   );
 }
 
-export const headClass = "bg-rose-50/70 text-xs font-semibold text-gray-600 whitespace-nowrap";
+export const headClass = "bg-[#eef3f4] text-xs font-semibold text-gray-600 whitespace-nowrap";
 export const numClass = "text-right tabular-nums";
 
 /** Excel-style grid lines for the editable tables, as in the original LSP sheets. */
 export const gridClass =
-  "border-separate border-spacing-0 [&_td]:border-r [&_td]:border-b [&_td]:border-rose-100 [&_th]:border-r [&_th]:border-b [&_th]:border-rose-100 [&_tr>*:first-child]:border-l [&_thead_th]:border-t";
+  "border-separate border-spacing-0 [&_td]:border-r [&_td]:border-b [&_td]:border-[#dce5e7] [&_th]:border-r [&_th]:border-b [&_th]:border-[#dce5e7] [&_tr>*:first-child]:border-l [&_thead_th]:border-t";
 
 export function TradeOverviewTable({ lsp }: { lsp: Lsp }) {
   return (
@@ -222,8 +222,8 @@ export function IncentiveSummaryReadOnly({ rows }: { rows: IncentiveSummaryRow[]
 /** Collapsible section used on the summary and approval screens. */
 export function Accordion({ title, defaultOpen, children }: { title: string; defaultOpen?: boolean; children: ReactNode }) {
   return (
-    <details open={defaultOpen} className="group mt-3 overflow-hidden rounded-xl border border-rose-100 bg-white shadow-sm">
-      <summary className="cursor-pointer list-none bg-rose-50/70 px-4 py-3 text-sm font-semibold text-gray-800 marker:hidden">
+    <details open={defaultOpen} className="group mt-3 overflow-hidden rounded-xl border border-[#dce5e7] bg-white shadow-sm">
+      <summary className="cursor-pointer list-none bg-[#eef3f4] px-4 py-3 text-sm font-semibold text-gray-800 marker:hidden">
         <span className="mr-2 inline-block transition-transform group-open:rotate-90">›</span>
         {title}
       </summary>
