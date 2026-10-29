@@ -307,6 +307,15 @@ fixtures = [
         "doctype": "Print Format",
         "filters": [["name", "in", ["Property Template"]]],
     },
+    # Jaleel Stratex LSP Approval: the flow itself is synced by setup/lsp_flow.py on migrate
+    {
+        "doctype": "Server Script",
+        "filters": [["name", "in", ["Local Sales Promotion - Calculations and Checks"]]],
+    },
+    {
+        "doctype": "Flow Category",
+        "filters": [["name", "in", ["Sales"]]],
+    },
 ]
 
 website_route_rules = [
