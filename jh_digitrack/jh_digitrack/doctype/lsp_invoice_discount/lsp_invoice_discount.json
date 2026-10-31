@@ -70,7 +70,7 @@
    "fieldname": "uom",
    "fieldtype": "Select",
    "label": "UOM",
-   "options": "\nPCS\nCTN\nKG\nL\nEA"
+   "options": "\nEA\nCTN"
   },
   {
    "fieldname": "suggested_qty",
@@ -112,7 +112,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-10-30 12:23:34.123896",
+ "modified": "2026-10-31 15:21:14.269282",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "LSP Invoice Discount",

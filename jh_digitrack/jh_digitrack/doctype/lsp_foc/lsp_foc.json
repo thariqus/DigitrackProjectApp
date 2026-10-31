@@ -48,7 +48,7 @@
    "fieldname": "uom",
    "fieldtype": "Select",
    "label": "UOM",
-   "options": "\nPCS\nCTN\nKG\nL\nEA"
+   "options": "\nEA\nCTN"
   },
   {
    "fieldname": "original_ptt",
@@ -142,7 +142,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-10-30 12:25:04.642968",
+ "modified": "2026-10-31 15:21:14.072799",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "LSP FOC",
