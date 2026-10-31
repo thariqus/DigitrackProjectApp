@@ -72,6 +72,9 @@ export default function NewLsp() {
           {!context.brands.length && (
             <Notice tone="warning">No brands are set up yet. Ask an administrator to add them to the LSP Brand master.</Notice>
           )}
+          {!context.countries.length && (
+            <Notice tone="warning">No countries are set up yet. Ask an administrator to import customers into the LSP Customer master.</Notice>
+          )}
           <Notice>
             For a recurring promotion, use <b>History → ⋮ → Duplicate LSP</b>. The original approved LSP stays unchanged.
           </Notice>

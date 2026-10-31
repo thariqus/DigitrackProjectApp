@@ -17,6 +17,8 @@ export const lspKeys = {
   context: ["lsp-portal", "context"] as const,
   list: ["lsp-portal", "list"] as const,
   doc: (id: string) => ["lsp-portal", "doc", id] as const,
+  customers: (country: string) => ["lsp-portal", "customers", country] as const,
+  articles: (country: string) => ["lsp-portal", "articles", country] as const,
 };
 
 function readStorage(key: string) {
@@ -169,6 +171,26 @@ export function useLspStore() {
   const ctx = useContext(LspStoreContext);
   if (!ctx) throw new Error("useLspStore must be used inside LspStoreProvider");
   return ctx;
+}
+
+/** The LSP Customer master for one country (Channel / Hierarchy / Customer dropdowns). */
+export function useLspCustomers(country: string) {
+  return useQuery({
+    queryKey: lspKeys.customers(country),
+    queryFn: () => lspApi.getCustomers(country),
+    enabled: Boolean(country),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** The LSP PTT Cost master for one country (Article dropdowns and Original PTT / Cost). */
+export function useLspArticles(country: string) {
+  return useQuery({
+    queryKey: lspKeys.articles(country),
+    queryFn: () => lspApi.getArticles(country),
+    enabled: Boolean(country),
+    staleTime: 5 * 60_000,
+  });
 }
 
 /** One LSP with all its tables (the Brand Manager's saved draft included). */

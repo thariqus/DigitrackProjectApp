@@ -7,8 +7,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import { TRADE_CONFIG, TRADE_TYPES } from "../constants";
-import { useLspStore } from "../store";
-import { calcTradeField, fmt } from "../utils";
+import { useLspArticles, useLspCustomers, useLspStore } from "../store";
+import {
+  applyPrices,
+  articleChoices,
+  calcTradeField,
+  customerChoices,
+  fmt,
+  setArticleCell,
+  setCustomerCell,
+  withSaved,
+} from "../utils";
 import { CellInput, CellSelect, EmptyRow, PageHeader, SectionCard, gridClass, headClass } from "../components/shared";
 import { SaveDraftButton, StepFooter, useLspEditor } from "../components/editor";
 import type { TradeType } from "../types";
@@ -17,14 +26,34 @@ export default function TradeExpense() {
   const { lsp, editable, update } = useLspEditor();
   const { context } = useLspStore();
   const [active, setActive] = useState<TradeType>("sellIn");
+  const { data: customers = [], isLoading: customersLoading } = useLspCustomers(lsp.country);
+  const { data: articles = [], isLoading: articlesLoading } = useLspArticles(lsp.country);
 
   const cfg = TRADE_CONFIG[active];
   const rows = lsp.tradeExpense[active];
+  const hasArticles = cfg.columns.some((c) => c.kind === "article");
 
   const setCell = (index: number, key: string, value: string) =>
     update((d) => {
       d.tradeExpense[active][index][key] = value;
     });
+
+  /** Channel -> Hierarchy -> Customer; the articles and their prices depend on the channel. */
+  const setCustomer = (index: number, key: string, value: string) =>
+    update((d) => {
+      const row = d.tradeExpense[active][index];
+      setCustomerCell(row, key, value, customers);
+      if (key === "channel" && hasArticles) {
+        // Articles are priced per channel: keep the ones the new channel has
+        const choices = articleChoices(articles, row);
+        if (!choices.articleCode.includes(String(row.articleCode ?? ""))) row.articleCode = row.articleName = "";
+        if (!choices.focArticleCode.includes(String(row.focArticleCode ?? ""))) row.focArticleCode = row.focArticleName = "";
+        applyPrices(row, articles);
+      }
+    });
+
+  const setArticle = (index: number, key: string, value: string) =>
+    update((d) => void setArticleCell(d.tradeExpense[active][index], key, value, articles));
 
   return (
     <div>
@@ -57,6 +86,18 @@ export default function TradeExpense() {
           })}
         </div>
 
+        {editable && !customersLoading && !customers.length && (
+          <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            No customers for {lsp.country || "this country"} in the LSP Customer master. Ask an administrator to add them to pick Channel, Hierarchy and Customer.
+          </p>
+        )}
+
+        {editable && hasArticles && !articlesLoading && !articles.length && (
+          <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            No articles for {lsp.country || "this country"} in the LSP PTT Cost master. Ask an administrator to add them to pick articles and their PTT / Cost.
+          </p>
+        )}
+
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-gray-900">{cfg.label} expenses</h3>
           {editable && (
@@ -80,51 +121,75 @@ export default function TradeExpense() {
           </TableHeader>
           <TableBody>
             {rows.length ? (
-              rows.map((row, i) => (
-                <TableRow key={i}>
-                  <TableCell className="text-xs text-muted-foreground">{i + 1}</TableCell>
-                  {cfg.columns.map((c) => {
-                    if (c.kind === "calc") {
-                      const v = calcTradeField(active, row, c.key);
-                      return (
-                        <TableCell key={c.key} className="text-xs font-medium tabular-nums">
-                          {fmt(v)}{c.key === "spendPct" && "%"}
-                        </TableCell>
-                      );
-                    }
-                    if (c.kind === "select") {
+              rows.map((row, i) => {
+                // Narrowed per row once; the dropdowns of the row share them
+                const choices = { customer: customerChoices(customers, row), article: hasArticles ? articleChoices(articles, row) : {} };
+                return (
+                  <TableRow key={i}>
+                    <TableCell className="text-xs text-muted-foreground">{i + 1}</TableCell>
+                    {cfg.columns.map((c) => {
+                      if (c.kind === "calc") {
+                        const v = calcTradeField(active, row, c.key);
+                        return (
+                          <TableCell key={c.key} className="text-xs font-medium tabular-nums">
+                            {typeof v === "string" ? v : fmt(v)}{c.key === "spendPct" && "%"}
+                          </TableCell>
+                        );
+                      }
+                      if (c.kind === "price") {
+                        return (
+                          <TableCell key={c.key} className="bg-gray-50 text-xs tabular-nums text-gray-700" title="From the LSP PTT Cost master">
+                            {fmt(row[c.key])}
+                          </TableCell>
+                        );
+                      }
+                      if (c.kind === "customer" || c.kind === "article") {
+                        const value = String(row[c.key] ?? "");
+                        return (
+                          <TableCell key={c.key}>
+                            <CellSelect
+                              value={value}
+                              options={withSaved(choices[c.kind][c.key] ?? [], value)}
+                              disabled={!editable}
+                              onChange={(v) => (c.kind === "customer" ? setCustomer : setArticle)(i, c.key, v)}
+                            />
+                          </TableCell>
+                        );
+                      }
+                      if (c.kind === "select") {
+                        return (
+                          <TableCell key={c.key}>
+                            <CellSelect value={String(row[c.key] ?? "")} options={c.source ? context[c.source] : []} disabled={!editable} onChange={(v) => setCell(i, c.key, v)} />
+                          </TableCell>
+                        );
+                      }
                       return (
                         <TableCell key={c.key}>
-                          <CellSelect value={String(row[c.key] ?? "")} options={c.source ? context[c.source] : []} disabled={!editable} onChange={(v) => setCell(i, c.key, v)} />
+                          <CellInput
+                            numeric={c.kind === "number"}
+                            value={row[c.key] ?? ""}
+                            readOnly={!editable}
+                            onChange={(e) => setCell(i, c.key, e.target.value)}
+                          />
                         </TableCell>
                       );
-                    }
-                    return (
-                      <TableCell key={c.key}>
-                        <CellInput
-                          numeric={c.kind === "number"}
-                          value={row[c.key] ?? ""}
-                          readOnly={!editable}
-                          onChange={(e) => setCell(i, c.key, e.target.value)}
-                        />
+                    })}
+                    {editable && (
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-red-600 hover:bg-red-50 hover:text-red-700"
+                          title="Delete row"
+                          onClick={() => update((d) => void d.tradeExpense[active].splice(i, 1))}
+                        >
+                          <X />
+                        </Button>
                       </TableCell>
-                    );
-                  })}
-                  {editable && (
-                    <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 text-red-600 hover:bg-red-50 hover:text-red-700"
-                        title="Delete row"
-                        onClick={() => update((d) => void d.tradeExpense[active].splice(i, 1))}
-                      >
-                        <X />
-                      </Button>
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))
+                    )}
+                  </TableRow>
+                );
+              })
             ) : (
               <EmptyRow colSpan={cfg.columns.length + 2}>No rows added for {cfg.label}.</EmptyRow>
             )}

@@ -40,12 +40,15 @@ export default function Summary() {
   const i = lsp.summaryInputs;
   const c = summaryComputed(lsp);
 
+  // Sales Budget and Budget Eligibility come from the LSP Target master when it has one
+  const fromTarget = (key: keyof SummaryInputs) => Boolean(lsp.target) && (key === "salesBudget" || key === "budgetEligibility");
+
   const input = (label: string, key: keyof SummaryInputs) => (
-    <SummaryBox label={label}>
+    <SummaryBox label={fromTarget(key) ? `${label} (target)` : label}>
       <CellInput
         numeric
         value={i[key]}
-        readOnly={!editable}
+        readOnly={!editable || fromTarget(key)}
         className="h-8 border-0 text-right text-sm font-semibold tabular-nums shadow-none md:text-sm"
         onChange={(e) => update((d) => void (d.summaryInputs[key] = e.target.value))}
       />
@@ -126,6 +129,11 @@ export default function Summary() {
       />
 
       <SectionCard title={`Monthly summary – ${lsp.month} / ${lsp.country} / ${lsp.brand}`}>
+        <p className="mb-3 text-xs text-muted-foreground">
+          {lsp.target
+            ? `Sales Budget and Budget Eligibility come from the LSP Target for ${lsp.month} / ${lsp.country} / ${lsp.brand} (Budget Qty ${fmt(lsp.target.budgetQty)}).`
+            : `No LSP Target for ${lsp.month} / ${lsp.country} / ${lsp.brand}; enter Sales Budget and Budget Eligibility.`}
+        </p>
         <div className="grid gap-3 md:grid-cols-2">
           <SectionTitle>Planning</SectionTitle>
           {input("Sales Budget", "salesBudget")}

@@ -17,7 +17,7 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import get_fullname
+from frappe.utils import cint, flt, get_fullname, getdate
 
 DOCTYPE = "Local Sales Promotion"
 FLOW_CODE = "jh_lsp_approval"
@@ -67,9 +67,106 @@ def _parse(values) -> dict:
     return values or {}
 
 
-def _clean_values(values) -> dict:
-    """Only the Prepare step's editable fields; child rows keep their ``name`` (an existing row)."""
+def _master_countries() -> list[str]:
+    """Countries that have enabled customers in the LSP Customer master."""
+    if not frappe.db.exists("DocType", "LSP Customer"):
+        return []
+    return frappe.get_all(
+        "LSP Customer", filters={"disabled": 0}, pluck="country", distinct=True, order_by="country asc"
+    )
+
+
+def _validate_country(country: str):
+    if country not in _master_countries():
+        frappe.throw(_("Country {0} has no customers in the LSP Customer master.").format(country))
+
+
+def _get_target(country: str | None, brand: str | None, lsp_month) -> dict | None:
+    """The LSP Target of Country / Brand / Month, if the target master has one."""
+    if not (country and brand and lsp_month) or not frappe.db.exists("DocType", "LSP Target"):
+        return None
+    return frappe.db.get_value(
+        "LSP Target",
+        {"country": country, "brand": brand, "target_month": getdate(lsp_month)},
+        ["budget_value", "budget_qty", "budget_eligibility"],
+        as_dict=True,
+    )
+
+
+def _apply_target(values: dict, target: dict | None):
+    """Sales Budget and Budget Eligibility come from the target when there is one."""
+    if target:
+        values["sales_budget"] = target.budget_value
+        values["budget_eligibility"] = target.budget_eligibility
+
+
+def _articles(country: str | None) -> list[dict]:
+    """Enabled articles of a country from the LSP PTT Cost master, with their price per channel."""
+    if not country or not frappe.db.exists("DocType", "LSP PTT Cost"):
+        return []
+    return frappe.get_all(
+        "LSP PTT Cost",
+        filters={"country": country, "disabled": 0},
+        fields=["channel", "article_code", "article_name", "ptt", "cost"],
+        order_by="article_name asc",
+        limit_page_length=0,
+    )
+
+
+def _apply_prices(values: dict, country: str | None):
+    """Original PTT and Cost are "From System": the LSP PTT Cost price of the row's channel and
+    article (code and name: a code can also have a promotional line). FOC Cost is the price of the
+    free (FOC) article, the bought article when none is chosen."""
+    if not (values.get("sell_in") or values.get("foc")):
+        return
+    prices = {(a.channel, a.article_code, a.article_name): a for a in _articles(country)}
+
+    def price(row, prefix=""):
+        return prices.get((row.get("channel"), row.get(f"{prefix}article_code"), row.get(f"{prefix}article_name")))
+
+    for row in values.get("sell_in") or []:
+        row["original_ptt"] = flt((price(row) or {}).get("ptt"))
+    for row in values.get("foc") or []:
+        row["original_ptt"] = flt((price(row) or {}).get("ptt"))
+        free = price(row, "foc_") if row.get("foc_article_code") else price(row)
+        row["cost"] = flt((free or {}).get("cost"))
+
+
+def _qty_text(value) -> str:
+    """6 -> "6", 1.5 -> "1.5" (for the FOC scheme "6+1")."""
+    value = flt(value)
+    return str(cint(value)) if value == cint(value) else str(value)
+
+
+def _pct(part, whole) -> float:
+    return round(flt(part) / flt(whole) * 100, 2) if flt(whole) else 0
+
+
+def _calc_trade_rows(values: dict):
+    """Sell In and FOC row calculations, the same as the record's server script. The flow's
+    calculated fields (trade_spend) are evaluated before that script runs, so they are set here."""
+    for row in values.get("sell_in") or []:
+        qty, ptt = flt(row.get("suggested_qty")), flt(row.get("original_ptt"))
+        row["difference"] = ptt - flt(row.get("discount_ptt"))
+        row["total_spend"] = qty * row["difference"]
+        row["sales_exp"] = qty * ptt
+        row["spend_pct"] = _pct(row["total_spend"], row["sales_exp"])
+    for row in values.get("foc") or []:
+        qty, foc_qty, total_qty = flt(row.get("suggested_qty")), flt(row.get("foc_qty")), flt(row.get("total_qty"))
+        row["foc_scheme"] = f"{_qty_text(qty)}+{_qty_text(foc_qty)}" if qty or foc_qty else ""
+        row["foc_units"] = total_qty / (qty * foc_qty) if qty * foc_qty else 0
+        row["sales_exp"] = total_qty * flt(row.get("original_ptt"))
+        row["total_spend"] = row["foc_units"] * flt(row.get("cost"))
+        row["spend_pct"] = _pct(row["total_spend"], row["sales_exp"])
+
+
+def _clean_values(name: str, values) -> dict:
+    """Only the Prepare step's editable fields; child rows keep their ``name`` (an existing row).
+    A changed country must be in the LSP Customer master; the target's budget overrides the client's."""
     values = _parse(values)
+    record = frappe.db.get_value(DOCTYPE, name, ["country", "brand", "lsp_month"], as_dict=True) or {}
+    if "country" in values and values["country"] != record.get("country"):
+        _validate_country(values["country"])
     out = {}
     for key in EDITABLE_FIELDS:
         if key not in values:
@@ -78,6 +175,10 @@ def _clean_values(values) -> dict:
         if key in INPUT_TABLES:
             value = [{k: v for k, v in (row or {}).items() if not k.startswith("__")} for row in value or []]
         out[key] = value
+    header = {**record, **{k: out[k] for k in ("country", "brand", "lsp_month") if k in out}}
+    _apply_target(out, _get_target(header.get("country"), header.get("brand"), header.get("lsp_month")))
+    _apply_prices(out, header.get("country"))
+    _calc_trade_rows(out)
     return out
 
 
@@ -153,10 +254,9 @@ def _get_open_task(name: str, step: str) -> str:
 @frappe.whitelist(methods=["GET"])
 def get_portal_context():
     """Who the user is in the portal, and the dropdown values (brands from the LSP Brand master,
-    the rest from the record type's Select options)."""
+    countries from the LSP Customer master, the rest from the record type's Select options)."""
     roles = _require_portal_user()
     meta = frappe.get_meta(DOCTYPE)
-    child_meta = frappe.get_meta("LSP Display Outlet")
 
     def options(m, fieldname):
         df = m.get_field(fieldname)
@@ -172,11 +272,34 @@ def get_portal_context():
         "brands": frappe.get_all("LSP Brand", pluck="name", order_by="name asc")
         if frappe.db.exists("DocType", "LSP Brand")
         else [],
-        "countries": options(meta, "country") if meta else [],
+        "countries": _master_countries(),
         "statuses": options(meta, "lsp_status") if meta else [],
-        "channels": options(child_meta, "channel") if child_meta else [],
         "uoms": options(frappe.get_meta("LSP Sell In"), "uom") if frappe.db.exists("DocType", "LSP Sell In") else [],
     }
+
+
+@frappe.whitelist(methods=["GET"])
+def get_customers(country: str):
+    """Enabled customers of one country from the LSP Customer master, for the Channel /
+    Hierarchy / Customer dropdowns of the LSP's Trade Expense and Display rows."""
+    _require_portal_user()
+    if not frappe.db.exists("DocType", "LSP Customer"):
+        return []
+    return frappe.get_all(
+        "LSP Customer",
+        filters={"country": country, "disabled": 0},
+        fields=["customer_code", "customer_name", "channel", "hierarchy"],
+        order_by="customer_name asc",
+        limit_page_length=0,
+    )
+
+
+@frappe.whitelist(methods=["GET"])
+def get_articles(country: str):
+    """Enabled articles of a country from the LSP PTT Cost master, for the Article dropdowns and
+    the Original PTT / Cost of the LSP's Sell In and FOC rows."""
+    _require_portal_user()
+    return _articles(country)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -213,6 +336,12 @@ def get_lsp(name: str):
     if task and task.node_key == STEP_PREPARE and task.assigned_to == frappe.session.user and task.draft_data:
         out.update({k: v for k, v in _parse(task.draft_data).items() if k in EDITABLE_FIELDS})
         out["has_draft"] = True
+
+    # An approved LSP keeps the budget it was approved with
+    out["target"] = None
+    if out.get("lsp_status") not in ("Approved", "Cancelled"):
+        out["target"] = _get_target(out.get("country"), out.get("brand"), out.get("lsp_month"))
+        _apply_target(out, out["target"])
     return out
 
 
@@ -224,6 +353,7 @@ def create_lsp(lsp_month: str, country: str, brand: str, source: str | None = No
     if ROLE_BM not in roles and "System Manager" not in roles:
         frappe.throw(_("Only LSP Brand Managers can create an LSP."), frappe.PermissionError)
     flows = _flow_api("flows")
+    _validate_country(country)
 
     values = {"lsp_month": lsp_month, "country": country, "brand": brand}
     if source:
@@ -237,6 +367,9 @@ def create_lsp(lsp_month: str, country: str, brand: str, source: str | None = No
             ]
         for key in ("trade_notes", *SUMMARY_INPUTS):
             values[key] = src.get(key)
+    _apply_target(values, _get_target(country, brand, lsp_month))
+    _apply_prices(values, country)
+    _calc_trade_rows(values)
 
     result = flows.start_flow(flow_code=FLOW_CODE, values=values)
     return {"name": result.get("case_name"), "instance": result.get("instance"), "task": result.get("first_task")}
@@ -248,7 +381,7 @@ def save_lsp(name: str, values=None):
     _require_portal_user()
     tasks = _flow_api("tasks")
     task = _get_open_task(name, STEP_PREPARE)
-    tasks.save_draft(task=task, values=_clean_values(values))
+    tasks.save_draft(task=task, values=_clean_values(name, values))
     return {"ok": True}
 
 
@@ -258,7 +391,7 @@ def submit_lsp(name: str, values=None):
     _require_portal_user()
     tasks = _flow_api("tasks")
     task = _get_open_task(name, STEP_PREPARE)
-    result = tasks.complete_task(task=task, action="submit", values=_clean_values(values))
+    result = tasks.complete_task(task=task, action="submit", values=_clean_values(name, values))
     return {"ok": True, "message": result.get("message")}
 
 

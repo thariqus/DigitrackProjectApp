@@ -22,7 +22,7 @@ function buildSheets(lsp: Lsp): { name: string; rows: Cell[][] }[] {
     lsp.tradeExpense[type].forEach((r) =>
       trade.push(
         cfg.columns.map((c) =>
-          c.kind === "calc" ? num(calcTradeField(type, r, c.key)) : cell(r[c.key], c.kind === "number")
+          c.kind === "calc" ? calcTradeField(type, r, c.key) : cell(r[c.key], c.kind === "number" || c.kind === "price")
         )
       )
     );

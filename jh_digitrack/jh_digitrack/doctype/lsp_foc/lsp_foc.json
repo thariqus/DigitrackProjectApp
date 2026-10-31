@@ -1,18 +1,20 @@
 {
  "actions": [],
  "allow_rename": 1,
- "creation": "2026-10-16 15:44:18.421346",
+ "creation": "2026-10-30 10:34:35.348266",
  "doctype": "DocType",
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
   "channel",
-  "customer_group",
   "hierarchy",
-  "customer",
+  "customer_code",
+  "customer_name",
   "customer_count",
-  "article",
-  "foc_article",
+  "article_code",
+  "article_name",
+  "foc_article_code",
+  "foc_article_name",
   "uom",
   "original_ptt",
   "cost",
@@ -20,6 +22,7 @@
   "foc_qty",
   "foc_scheme",
   "total_qty",
+  "foc_units",
   "sales_exp",
   "total_spend",
   "spend_pct"
@@ -27,15 +30,9 @@
  "fields": [
   {
    "fieldname": "channel",
-   "fieldtype": "Select",
-   "in_list_view": 1,
-   "label": "Channel",
-   "options": "\nHyper Market\nSuper Market\nMini Market\nVan Sales\nHORECA"
-  },
-  {
-   "fieldname": "customer_group",
    "fieldtype": "Data",
-   "label": "Group"
+   "in_list_view": 1,
+   "label": "Channel"
   },
   {
    "fieldname": "hierarchy",
@@ -43,26 +40,9 @@
    "label": "Hierarchy"
   },
   {
-   "fieldname": "customer",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Customer"
-  },
-  {
    "fieldname": "customer_count",
    "fieldtype": "Int",
    "label": "Count of Customer"
-  },
-  {
-   "fieldname": "article",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Article Details"
-  },
-  {
-   "fieldname": "foc_article",
-   "fieldtype": "Data",
-   "label": "FOC Article"
   },
   {
    "fieldname": "uom",
@@ -119,13 +99,50 @@
    "in_list_view": 1,
    "label": "% Spend",
    "read_only": 1
+  },
+  {
+   "fieldname": "customer_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer Code"
+  },
+  {
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "label": "Customer Name"
+  },
+  {
+   "fieldname": "article_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Article Code"
+  },
+  {
+   "fieldname": "article_name",
+   "fieldtype": "Data",
+   "label": "Article Name"
+  },
+  {
+   "fieldname": "foc_article_code",
+   "fieldtype": "Data",
+   "label": "FOC Article Code"
+  },
+  {
+   "fieldname": "foc_article_name",
+   "fieldtype": "Data",
+   "label": "FOC Article Name"
+  },
+  {
+   "fieldname": "foc_units",
+   "fieldtype": "Float",
+   "label": "Total FOC Qty"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-10-26 17:49:54.656500",
+ "modified": "2026-10-30 12:25:04.642968",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "LSP FOC",

@@ -9,7 +9,8 @@
   "channel",
   "customer_group",
   "hierarchy",
-  "customer",
+  "customer_code",
+  "customer_name",
   "customer_count",
   "article",
   "original_ptt",
@@ -24,10 +25,9 @@
  "fields": [
   {
    "fieldname": "channel",
-   "fieldtype": "Select",
+   "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Channel",
-   "options": "\nHyper Market\nSuper Market\nMini Market\nVan Sales\nHORECA"
+   "label": "Channel"
   },
   {
    "fieldname": "customer_group",
@@ -38,12 +38,6 @@
    "fieldname": "hierarchy",
    "fieldtype": "Data",
    "label": "Hierarchy"
-  },
-  {
-   "fieldname": "customer",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Customer"
   },
   {
    "fieldname": "customer_count",
@@ -100,13 +94,24 @@
    "in_list_view": 1,
    "label": "% Spend",
    "read_only": 1
+  },
+  {
+   "fieldname": "customer_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer Code"
+  },
+  {
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "label": "Customer Name"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-10-26 17:49:55.319512",
+ "modified": "2026-10-30 12:23:34.696018",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "LSP Margin Support",

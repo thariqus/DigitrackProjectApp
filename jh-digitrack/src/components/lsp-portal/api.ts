@@ -10,11 +10,14 @@ import type {
   IncentiveDetailType,
   IncentiveSummaryRow,
   Lsp,
+  LspArticle,
+  LspCustomer,
   LspStatus,
   LspSummary,
   LspTask,
   PortalContext,
   SummaryInputs,
+  TradeColumn,
   TradeRow,
   TradeType,
 } from "./types";
@@ -96,8 +99,9 @@ const TRADE_TABLE: Record<TradeType, string> = {
 
 const SUMMARY_KEYS = Object.keys(defaultSummaryInputs()) as (keyof SummaryInputs)[];
 
-/** Calculated columns are set by the record's server script; they are never sent. */
+/** Calculated columns are set on the server (`_calc_trade_rows` and the record's server script); they are never sent. */
 const inputColumns = (type: TradeType) => TRADE_CONFIG[type].columns.filter((c) => c.kind !== "calc");
+const isNumeric = (c: TradeColumn) => c.kind === "number" || c.kind === "price";
 
 function mapTask(t: Row | null | undefined): LspTask | null {
   if (!t) return null;
@@ -142,7 +146,7 @@ function mapLsp(d: Doc): Lsp {
       rows(TRADE_TABLE[type]).map((r) => {
         const row: TradeRow = { rowName: (r.name as string) || undefined };
         TRADE_CONFIG[type].columns.forEach((c) => {
-          if (c.kind !== "calc") row[c.key] = c.kind === "number" ? cellValue(r[fieldOf(c.key)]) : str(r[fieldOf(c.key)]);
+          if (c.kind !== "calc") row[c.key] = isNumeric(c) ? cellValue(r[fieldOf(c.key)]) : str(r[fieldOf(c.key)]);
         });
         return row;
       }),
@@ -152,6 +156,13 @@ function mapLsp(d: Doc): Lsp {
   return {
     ...mapSummary(d),
     hasDraft: Boolean(d.has_draft),
+    target: d.target
+      ? {
+          budgetValue: Number((d.target as Row).budget_value) || 0,
+          budgetQty: Number((d.target as Row).budget_qty) || 0,
+          budgetEligibility: Number((d.target as Row).budget_eligibility) || 0,
+        }
+      : null,
     tradeExpense,
     tradeNotes: str(d.trade_notes),
     display: {
@@ -252,7 +263,7 @@ export function toRecordValues(lsp: Lsp): Row {
       withName(
         r.rowName as string | undefined,
         Object.fromEntries(
-          inputColumns(type).map((c) => [fieldOf(c.key), c.kind === "number" ? n(r[c.key]) : (r[c.key] ?? "")])
+          inputColumns(type).map((c) => [fieldOf(c.key), isNumeric(c) ? n(r[c.key]) : (r[c.key] ?? "")])
         )
       )
     );
@@ -278,10 +289,28 @@ export const lspApi = {
       brands: (c.brands as string[]) ?? [],
       countries: (c.countries as string[]) ?? [],
       statuses: ((c.statuses as LspStatus[]) ?? []),
-      channels: (c.channels as string[]) ?? [],
       uoms: (c.uoms as string[]) ?? [],
     };
   },
+
+  /** Enabled customers of one country from the `LSP Customer` master. */
+  getCustomers: async (country: string): Promise<LspCustomer[]> =>
+    (await get<Row[]>("get_customers", { country })).map((r) => ({
+      code: str(r.customer_code),
+      name: str(r.customer_name),
+      channel: str(r.channel),
+      hierarchy: str(r.hierarchy),
+    })),
+
+  /** Article prices of one country from the `LSP PTT Cost` master. */
+  getArticles: async (country: string): Promise<LspArticle[]> =>
+    (await get<Row[]>("get_articles", { country })).map((r) => ({
+      channel: str(r.channel),
+      code: str(r.article_code),
+      name: str(r.article_name),
+      ptt: Number(r.ptt) || 0,
+      cost: Number(r.cost) || 0,
+    })),
 
   listLsps: async (): Promise<LspSummary[]> => (await get<Doc[]>("get_lsps")).map(mapSummary),
 

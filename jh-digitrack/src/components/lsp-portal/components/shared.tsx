@@ -1,8 +1,12 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 
+import { Check, ChevronsUpDown } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
@@ -94,22 +98,76 @@ export function CellInput({ className, numeric, ...props }: ComponentProps<"inpu
   );
 }
 
-/** Native select keeps dense editable grids light compared to a portal-based dropdown. */
+/** Options a cell dropdown lists at a time; the search narrows the rest. */
+const SELECT_LIMIT = 50;
+
+/**
+ * Searchable cell dropdown, opening below the cell. The options render only while it is open, so grids with thousands of
+ * customers stay light, and the search finds a customer without scrolling the whole list.
+ */
 export function CellSelect({ value, options, onChange, disabled, allowEmpty = true }: { value: string; options: readonly string[]; onChange: (value: string) => void; disabled?: boolean; allowEmpty?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const q = search.trim().toLowerCase();
+  const matches = open ? (q ? options.filter((o) => o.toLowerCase().includes(q)) : options) : [];
+
+  const choose = (next: string) => {
+    if (next !== value) onChange(next);
+    setOpen(false);
+  };
+
   return (
-    <select
-      value={value}
-      disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
-      className="h-8 min-w-28 rounded-md border border-input bg-white px-2 text-xs shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:bg-gray-50 disabled:text-gray-600"
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        setSearch("");
+      }}
     >
-      {allowEmpty && <option value="" />}
-      {options.map((o) => (
-        <option key={o} value={o}>
-          {o}
-        </option>
-      ))}
-    </select>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          disabled={disabled}
+          title={value}
+          className="flex h-8 w-full min-w-28 max-w-56 items-center justify-between gap-1 rounded-md border border-input bg-white px-2 text-left text-xs shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:bg-gray-50 disabled:text-gray-600"
+        >
+          <span className="truncate">{value}</span>
+          {!disabled && <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />}
+        </button>
+      </PopoverTrigger>
+      {/* Always opens below the cell; the list shrinks to the space left under it */}
+      <PopoverContent
+        side="bottom"
+        align="start"
+        avoidCollisions={false}
+        className="flex max-h-(--radix-popover-content-available-height) w-auto min-w-(--radix-popover-trigger-width) max-w-96 flex-col p-0"
+      >
+        <Command shouldFilter={false} className="min-h-0">
+          <CommandInput value={search} onValueChange={setSearch} placeholder="Search..." className="h-9 text-xs" />
+          <CommandList className="min-h-0">
+            <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">No matches.</CommandEmpty>
+            <CommandGroup>
+              {allowEmpty && value && !q && (
+                <CommandItem value="__clear__" onSelect={() => choose("")} className="text-xs text-muted-foreground">
+                  Clear
+                </CommandItem>
+              )}
+              {matches.slice(0, SELECT_LIMIT).map((o) => (
+                <CommandItem key={o} value={o} onSelect={() => choose(o)} className="text-xs">
+                  <Check className={cn("h-3.5 w-3.5", o === value ? "opacity-100" : "opacity-0")} />
+                  {o}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+          {matches.length > SELECT_LIMIT && (
+            <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+              Showing {SELECT_LIMIT} of {matches.length.toLocaleString()}. Type to narrow.
+            </p>
+          )}
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 

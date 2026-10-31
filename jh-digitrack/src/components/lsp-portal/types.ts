@@ -15,10 +15,15 @@ export type CellValue = string | number;
 
 export type TradeRow = Record<string, CellValue | undefined>;
 
-export type TradeColumnKind = "text" | "number" | "select" | "calc";
+/**
+ * `customer`: Channel / Hierarchy / Customer Code / Customer Name, chosen from the LSP Customer master.
+ * `article`: Article / FOC Article code and name, chosen from the LSP PTT Cost master.
+ * `price`: Original PTT / Cost of the chosen article ("From System", read-only).
+ */
+export type TradeColumnKind = "text" | "number" | "select" | "customer" | "article" | "price" | "calc";
 
 /** Select columns take their choices from the portal context (the record type's Select options). */
-export type SelectSource = "channels" | "uoms";
+export type SelectSource = "uoms";
 
 export interface TradeColumn {
   key: string;
@@ -116,14 +121,39 @@ export interface LspSummary {
   task: LspTask | null;
 }
 
+/** The `LSP Target` of the LSP's Country / Brand / Month; it sets Sales Budget and Budget Eligibility. */
+export interface LspTarget {
+  budgetValue: number;
+  budgetQty: number;
+  budgetEligibility: number;
+}
+
 export interface Lsp extends LspSummary {
   hasDraft: boolean;
+  target: LspTarget | null;
   tradeExpense: Record<TradeType, TradeRow[]>;
   tradeNotes: string;
   display: { selected: DisplayOutlet[] };
   incentive: { summary: IncentiveSummaryRow[]; details: IncentiveDetailRow[] };
   summaryInputs: SummaryInputs;
   internalComments: string;
+}
+
+/** A customer from the `LSP Customer` master; rows pick Channel / Hierarchy / Customer from these. */
+export interface LspCustomer {
+  code: string;
+  name: string;
+  channel: string;
+  hierarchy: string;
+}
+
+/** An article price from the `LSP PTT Cost` master (per country and channel). */
+export interface LspArticle {
+  channel: string;
+  code: string;
+  name: string;
+  ptt: number;
+  cost: number;
 }
 
 export interface PortalContext {
@@ -134,7 +164,6 @@ export interface PortalContext {
   brands: string[];
   countries: string[];
   statuses: LspStatus[];
-  channels: string[];
   uoms: string[];
 }
 
