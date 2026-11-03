@@ -27,6 +27,8 @@ PORTAL_ROLES = {"System Manager", ROLE_BM, ROLE_DGM}
 
 STEP_PREPARE = "prepare"
 STEP_DGM = "dgm_review"
+# LSP PTT Cost prices are per EA: FOC rows in this UOM take a manually entered Original PTT and Cost
+MANUAL_PRICE_UOM = "CTN"
 
 TRADE_TABLES = ("sell_in", "invoice_discount", "foc", "qps", "sell_out", "margin_support")
 INPUT_TABLES = (*TRADE_TABLES, "display_outlets", "incentive_summary", "incentive_details")
@@ -116,7 +118,8 @@ def _articles(country: str | None) -> list[dict]:
 def _apply_prices(values: dict, country: str | None):
     """Original PTT and Cost are "From System": the LSP PTT Cost price of the row's channel and
     article (code and name: a code can also have a promotional line). FOC Cost is the price of the
-    free (FOC) article, the bought article when none is chosen."""
+    free (FOC) article, the bought article when none is chosen. The master prices are per EA, so
+    FOC rows in CTN keep the Original PTT and Cost the Brand Manager entered."""
     if not (values.get("sell_in") or values.get("foc")):
         return
     prices = {(a.channel, a.article_code, a.article_name): a for a in _articles(country)}
@@ -127,6 +130,8 @@ def _apply_prices(values: dict, country: str | None):
     for row in values.get("sell_in") or []:
         row["original_ptt"] = flt((price(row) or {}).get("ptt"))
     for row in values.get("foc") or []:
+        if row.get("uom") == MANUAL_PRICE_UOM:
+            continue
         row["original_ptt"] = flt((price(row) or {}).get("ptt"))
         free = price(row, "foc_") if row.get("foc_article_code") else price(row)
         row["cost"] = flt((free or {}).get("cost"))

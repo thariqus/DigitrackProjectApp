@@ -14,13 +14,14 @@ import {
   calcTradeField,
   customerChoices,
   fmt,
+  hasManualPrices,
   setArticleCell,
   setCustomerCell,
   withSaved,
 } from "../utils";
 import { CellInput, CellSelect, EmptyRow, PageHeader, SectionCard, gridClass, headClass } from "../components/shared";
 import { SaveDraftButton, StepFooter, useLspEditor } from "../components/editor";
-import type { TradeType } from "../types";
+import type { TradeRow, TradeType } from "../types";
 
 export default function TradeExpense() {
   const { lsp, editable, update } = useLspEditor();
@@ -38,6 +39,11 @@ export default function TradeExpense() {
       d.tradeExpense[active][index][key] = value;
     });
 
+  /** Original PTT / Cost from the LSP PTT Cost master, unless the row's prices are entered manually (FOC in CTN). */
+  const reprice = (row: TradeRow) => {
+    if (!hasManualPrices(active, row)) applyPrices(row, articles);
+  };
+
   /** Channel -> Hierarchy -> Customer; the articles and their prices depend on the channel. */
   const setCustomer = (index: number, key: string, value: string) =>
     update((d) => {
@@ -48,12 +54,29 @@ export default function TradeExpense() {
         const choices = articleChoices(articles, row);
         if (!choices.articleCode.includes(String(row.articleCode ?? ""))) row.articleCode = row.articleName = "";
         if (!choices.focArticleCode.includes(String(row.focArticleCode ?? ""))) row.focArticleCode = row.focArticleName = "";
-        applyPrices(row, articles);
+        reprice(row);
       }
     });
 
   const setArticle = (index: number, key: string, value: string) =>
-    update((d) => void setArticleCell(d.tradeExpense[active][index], key, value, articles));
+    update((d) => {
+      const row = d.tradeExpense[active][index];
+      setArticleCell(row, key, value, articles);
+      reprice(row);
+    });
+
+  /** FOC in CTN: the EA prices of the master do not apply, so they are cleared for manual entry; back to EA fetches them again. */
+  const setUom = (index: number, value: string) =>
+    update((d) => {
+      const row = d.tradeExpense[active][index];
+      const wasManual = hasManualPrices(active, row);
+      row.uom = value;
+      if (hasManualPrices(active, row)) {
+        if (!wasManual) row.originalPtt = row.cost = "";
+      } else if (wasManual) {
+        applyPrices(row, articles);
+      }
+    });
 
   return (
     <div>
@@ -137,8 +160,15 @@ export default function TradeExpense() {
                         );
                       }
                       if (c.kind === "price") {
+                        if (hasManualPrices(active, row)) {
+                          return (
+                            <TableCell key={c.key} title="UOM CTN: enter manually">
+                              <CellInput numeric value={row[c.key] ?? ""} readOnly={!editable} onChange={(e) => setCell(i, c.key, e.target.value)} />
+                            </TableCell>
+                          );
+                        }
                         return (
-                          <TableCell key={c.key} className="bg-gray-50 text-xs tabular-nums text-gray-700" title="From the LSP PTT Cost master">
+                          <TableCell key={c.key} className="bg-gray-50 text-xs tabular-nums text-gray-700" title="From the LSP PTT Cost master (EA price)">
                             {fmt(row[c.key])}
                           </TableCell>
                         );
@@ -159,7 +189,7 @@ export default function TradeExpense() {
                       if (c.kind === "select") {
                         return (
                           <TableCell key={c.key}>
-                            <CellSelect value={String(row[c.key] ?? "")} options={c.source ? context[c.source] : []} disabled={!editable} onChange={(v) => setCell(i, c.key, v)} />
+                            <CellSelect value={String(row[c.key] ?? "")} options={c.source ? context[c.source] : []} disabled={!editable} onChange={(v) => (c.key === "uom" ? setUom(i, v) : setCell(i, c.key, v))} />
                           </TableCell>
                         );
                       }
