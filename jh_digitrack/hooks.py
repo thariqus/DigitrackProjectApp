@@ -301,11 +301,20 @@ fixtures = [
     },
     {
         "doctype": "Role",
-        "filters": [["role_name", "in", ["JRC Permission","JH Property Department","JH Licensing Team","JH GL Team","idle asset","Customer Registration","PMS Manager"]]],
+        "filters": [["role_name", "in", ["JRC Permission","JH Property Department","JH Licensing Team","JH GL Team","idle asset","Customer Registration","PMS Manager","LSP Brand Manager","LSP DGM"]]],
     },
     {
         "doctype": "Print Format",
         "filters": [["name", "in", ["Property Template"]]],
+    },
+    # Jaleel Stratex LSP Approval: the flow itself is synced by setup/lsp_flow.py on migrate
+    {
+        "doctype": "Server Script",
+        "filters": [["name", "in", ["Local Sales Promotion - Calculations and Checks"]]],
+    },
+    {
+        "doctype": "Flow Category",
+        "filters": [["name", "in", ["Sales"]]],
     },
 ]
 
@@ -313,4 +322,9 @@ website_route_rules = [
     {"from_route": "/jh-digitrack/<path:app_path>", "to_route": "jh-digitrack"},
     {"from_route": "/PMS/<path:app_path>", "to_route": "PMS"},
 
+]
+
+website_redirects = [
+    # LSP Portal used to be linked as a standalone page; it now lives inside the SPA
+    {"source": r"/lsp-portal(/.*)?", "target": "/jh-digitrack/lsp-portal"},
 ]

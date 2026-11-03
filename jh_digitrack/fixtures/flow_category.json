@@ -1,0 +1,12 @@
+[
+ {
+  "category_name": "Sales",
+  "color": "#B8AE7C",
+  "docstatus": 0,
+  "doctype": "Flow Category",
+  "icon": "file",
+  "modified": "2026-10-16 15:44:28.922060",
+  "name": "Sales",
+  "sort_order": 40
+ }
+]

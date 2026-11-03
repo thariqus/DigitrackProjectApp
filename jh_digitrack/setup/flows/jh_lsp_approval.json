@@ -1,0 +1,1075 @@
+{
+ "flow": {
+  "case_doctype": "Local Sales Promotion",
+  "category": "Sales",
+  "code": "jh_lsp_approval",
+  "color": "#174B57",
+  "description": "Local Sales Promotion (LSP) for a Month, Country and Brand: the Brand Manager plans Trade Expense, Display, Incentive and the Summary, the DGM approves it or returns it for revision.",
+  "icon": "file",
+  "title": "Jaleel Stratex LSP Approval"
+ },
+ "format": "flow_engine",
+ "format_version": 1,
+ "graph": {
+  "case_doctype": "Local Sales Promotion",
+  "edges": [
+   {
+    "id": "e_start_out",
+    "source": "start",
+    "source_handle": "out",
+    "target": "prepare"
+   },
+   {
+    "id": "e_prepare_submit",
+    "source": "prepare",
+    "source_handle": "action:submit",
+    "target": "mark_submitted"
+   },
+   {
+    "id": "e_prepare_cancel",
+    "source": "prepare",
+    "source_handle": "action:cancel",
+    "target": "mark_cancelled"
+   },
+   {
+    "id": "e_mark_cancelled_out",
+    "source": "mark_cancelled",
+    "source_handle": "out",
+    "target": "end_cancelled"
+   },
+   {
+    "id": "e_mark_submitted_out",
+    "source": "mark_submitted",
+    "source_handle": "out",
+    "target": "dgm_review"
+   },
+   {
+    "id": "e_dgm_review_return",
+    "source": "dgm_review",
+    "source_handle": "action:return",
+    "target": "mark_returned"
+   },
+   {
+    "id": "e_mark_returned_out",
+    "source": "mark_returned",
+    "source_handle": "out",
+    "target": "notify_returned"
+   },
+   {
+    "id": "e_notify_returned_out",
+    "source": "notify_returned",
+    "source_handle": "out",
+    "target": "prepare"
+   },
+   {
+    "id": "e_dgm_review_approve",
+    "source": "dgm_review",
+    "source_handle": "action:approve",
+    "target": "mark_approved"
+   },
+   {
+    "id": "e_mark_approved_out",
+    "source": "mark_approved",
+    "source_handle": "out",
+    "target": "notify_approved"
+   },
+   {
+    "id": "e_notify_approved_out",
+    "source": "notify_approved",
+    "source_handle": "out",
+    "target": "end_approved"
+   }
+  ],
+  "nodes": [
+   {
+    "config": {
+     "triggers": [
+      {
+       "allowed_roles": [
+        "LSP Brand Manager"
+       ],
+       "allowed_users": [],
+       "enabled": true,
+       "key": "manual",
+       "type": "manual"
+      }
+     ]
+    },
+    "key": "start",
+    "label": "Start",
+    "notes": "",
+    "position": {
+     "x": 0,
+     "y": 300
+    },
+    "type": "start"
+   },
+   {
+    "config": {
+     "actions": [
+      {
+       "confirm_message": "Submit this LSP to the DGM for approval? Editing is locked until it is returned for revision.",
+       "key": "submit",
+       "label": "Submit for Approval",
+       "requires_comment": false,
+       "skip_required": false,
+       "style": "primary"
+      },
+      {
+       "confirm_message": "Cancel this LSP? It closes the LSP for good.",
+       "key": "cancel",
+       "label": "Cancel LSP",
+       "requires_comment": true,
+       "skip_required": true,
+       "style": "danger"
+      }
+     ],
+     "assignment": {
+      "allow_delegation": true,
+      "field": null,
+      "matrix": null,
+      "matrix_as_pool": false,
+      "mode": "initiator",
+      "restrict_by_record_field": null,
+      "reuse_previous_assignee": true,
+      "role": null,
+      "script": null,
+      "stage_tag": null,
+      "step": null,
+      "users": []
+     },
+     "form": [
+      {
+       "kind": "section",
+       "label": "LSP"
+      },
+      {
+       "fieldname": "lsp_month",
+       "kind": "field",
+       "mode": "required",
+       "source": "record"
+      },
+      {
+       "fieldname": "month_label",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "column"
+      },
+      {
+       "fieldname": "country",
+       "kind": "field",
+       "mode": "required",
+       "source": "record"
+      },
+      {
+       "fieldname": "brand",
+       "kind": "field",
+       "mode": "required",
+       "source": "record"
+      },
+      {
+       "fieldname": "lsp_status",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "DGM Comment"
+      },
+      {
+       "fieldname": "dgm_comment",
+       "kind": "field",
+       "mode": "read",
+       "show_when": {
+        "match": "all",
+        "rules": [
+         {
+          "left": {
+           "field": "lsp_status",
+           "kind": "field",
+           "scope": "record"
+          },
+          "op": "=",
+          "right": {
+           "kind": "value",
+           "value": "Returned for Revision"
+          },
+          "type": "rule"
+         }
+        ]
+       },
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "Trade Expense"
+      },
+      {
+       "fieldname": "sell_in",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "invoice_discount",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "foc",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "qps",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "sell_out",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "margin_support",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "trade_notes",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "Display"
+      },
+      {
+       "fieldname": "display_outlets",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "display_summary",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "Incentive"
+      },
+      {
+       "fieldname": "incentive_summary",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "incentive_details",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "Summary"
+      },
+      {
+       "fieldname": "sales_budget",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "sales_planned",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "budget_eligibility",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "spends_eligibility",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "kind": "column"
+      },
+      {
+       "fieldname": "rebates",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "damages",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "others",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "foc_support",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "Calculated Values"
+      },
+      {
+       "fieldname": "trade_spend",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "display_spend",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "incentive_spend",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "lsp_spend",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "net_spend_eligibility",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "column"
+      },
+      {
+       "fieldname": "total_spend_eligibility",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "difference",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "pct_to_budget",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "pct_to_planned",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "foc_pct",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "Comments"
+      },
+      {
+       "fieldname": "internal_comments",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      }
+     ],
+     "instructions": "<p>Plan the LSP for the month, country and brand: fill in the Trade Expense activities that apply, select the display outlets, enter the incentives and the Summary figures. Totals, % spend and the Display Summary are calculated for you.</p><p>If the DGM returned the LSP, their comment is shown at the top. Submit sends it to the DGM; Cancel LSP closes it (only one LSP per Month / Country / Brand can be open).</p>",
+     "sla": {
+      "due_soon_percent": null,
+      "escalate_to": {
+       "roles": [],
+       "users": []
+      },
+      "on_breach": "none",
+      "reminder_before": null,
+      "starts_on": "created",
+      "unit": "days",
+      "value": 0
+     }
+    },
+    "key": "prepare",
+    "label": "Prepare LSP (Brand Manager)",
+    "notes": "",
+    "position": {
+     "x": 260,
+     "y": 300
+    },
+    "type": "task"
+   },
+   {
+    "config": {
+     "call_method": null,
+     "create_record": null,
+     "notify": null,
+     "on_error": "stop",
+     "operation": "set_values",
+     "run_async": false,
+     "set_values": [
+      {
+       "target": "lsp_status",
+       "value": {
+        "kind": "value",
+        "value": "Submitted"
+       }
+      },
+      {
+       "target": "submitted_on",
+       "value": {
+        "kind": "special",
+        "name": "now"
+       }
+      },
+      {
+       "target": "dgm_comment",
+       "value": {
+        "kind": "value",
+        "value": ""
+       }
+      }
+     ],
+     "update_linked": null,
+     "webhook": null
+    },
+    "key": "mark_submitted",
+    "label": "Mark Submitted",
+    "notes": "",
+    "position": {
+     "x": 520,
+     "y": 300
+    },
+    "type": "system"
+   },
+   {
+    "config": {
+     "call_method": null,
+     "create_record": null,
+     "notify": null,
+     "on_error": "stop",
+     "operation": "set_values",
+     "run_async": false,
+     "set_values": [
+      {
+       "target": "lsp_status",
+       "value": {
+        "kind": "value",
+        "value": "Cancelled"
+       }
+      }
+     ],
+     "update_linked": null,
+     "webhook": null
+    },
+    "key": "mark_cancelled",
+    "label": "Mark Cancelled",
+    "notes": "",
+    "position": {
+     "x": 520,
+     "y": 560
+    },
+    "type": "system"
+   },
+   {
+    "config": {
+     "notify_initiator": false,
+     "outcome": "cancelled"
+    },
+    "key": "end_cancelled",
+    "label": "Cancelled",
+    "notes": "",
+    "position": {
+     "x": 780,
+     "y": 560
+    },
+    "type": "end"
+   },
+   {
+    "config": {
+     "actions": [
+      {
+       "confirm_message": "Approve this LSP? The approved LSP is locked.",
+       "key": "approve",
+       "label": "Approve",
+       "requires_comment": false,
+       "skip_required": false,
+       "style": "primary"
+      },
+      {
+       "confirm_message": null,
+       "key": "return",
+       "label": "Return for Revision",
+       "requires_comment": true,
+       "skip_required": true,
+       "style": "secondary"
+      }
+     ],
+     "assignment": {
+      "allow_delegation": true,
+      "field": null,
+      "matrix": null,
+      "matrix_as_pool": false,
+      "mode": "role_pool",
+      "restrict_by_record_field": null,
+      "reuse_previous_assignee": true,
+      "role": "LSP DGM",
+      "script": null,
+      "stage_tag": null,
+      "step": null,
+      "users": []
+     },
+     "form": [
+      {
+       "kind": "section",
+       "label": "LSP"
+      },
+      {
+       "fieldname": "lsp_month",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "month_label",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "column"
+      },
+      {
+       "fieldname": "country",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "brand",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "lsp_status",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "Trade Expense"
+      },
+      {
+       "fieldname": "sell_in",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "invoice_discount",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "foc",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "qps",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "sell_out",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "margin_support",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "trade_notes",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "Display"
+      },
+      {
+       "fieldname": "display_outlets",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "display_summary",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "Incentive"
+      },
+      {
+       "fieldname": "incentive_summary",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "incentive_details",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "Summary"
+      },
+      {
+       "fieldname": "sales_budget",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "sales_planned",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "budget_eligibility",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "spends_eligibility",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "column"
+      },
+      {
+       "fieldname": "rebates",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "damages",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "others",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "foc_support",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "Calculated Values"
+      },
+      {
+       "fieldname": "trade_spend",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "display_spend",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "incentive_spend",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "lsp_spend",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "net_spend_eligibility",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "column"
+      },
+      {
+       "fieldname": "total_spend_eligibility",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "difference",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "pct_to_budget",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "pct_to_planned",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "foc_pct",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "kind": "section",
+       "label": "Comments"
+      },
+      {
+       "fieldname": "internal_comments",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      }
+     ],
+     "instructions": "<p>Review the LSP, then approve it or return it to the Brand Manager for revision (a comment is required when returning).</p>",
+     "sla": {
+      "due_soon_percent": null,
+      "escalate_to": {
+       "roles": [
+        "LSP DGM"
+       ],
+       "users": []
+      },
+      "on_breach": "notify",
+      "reminder_before": {
+       "unit": "days",
+       "value": 1
+      },
+      "starts_on": "created",
+      "unit": "days",
+      "value": 3
+     }
+    },
+    "key": "dgm_review",
+    "label": "DGM Approval",
+    "notes": "",
+    "position": {
+     "x": 780,
+     "y": 300
+    },
+    "type": "task"
+   },
+   {
+    "config": {
+     "call_method": null,
+     "create_record": null,
+     "notify": null,
+     "on_error": "stop",
+     "operation": "set_values",
+     "run_async": false,
+     "set_values": [
+      {
+       "target": "lsp_status",
+       "value": {
+        "kind": "value",
+        "value": "Returned for Revision"
+       }
+      },
+      {
+       "target": "dgm_comment",
+       "value": {
+        "attr": "comment",
+        "kind": "step",
+        "step": "dgm_review"
+       }
+      }
+     ],
+     "update_linked": null,
+     "webhook": null
+    },
+    "key": "mark_returned",
+    "label": "Mark Returned",
+    "notes": "",
+    "position": {
+     "x": 1040,
+     "y": 80
+    },
+    "type": "system"
+   },
+   {
+    "config": {
+     "call_method": null,
+     "create_record": null,
+     "notify": {
+      "in_app": true,
+      "message": "<p>{step.dgm_review.performer_name} returned the LSP for {month_label} | {country} | {brand} for revision.</p><p><b>Comment:</b> {step.dgm_review.comment}</p><p>Update it in your Flow Engine inbox and submit it again.</p><p>{record_link}</p>",
+      "recipients": [
+       {
+        "kind": "initiator"
+       }
+      ],
+      "send_email": true,
+      "subject": "LSP Returned for Revision: {month_label} | {country} | {brand}"
+     },
+     "on_error": "stop",
+     "operation": "notify",
+     "run_async": true,
+     "set_values": [],
+     "update_linked": null,
+     "webhook": null
+    },
+    "key": "notify_returned",
+    "label": "Notify Returned",
+    "notes": "",
+    "position": {
+     "x": 1300,
+     "y": 80
+    },
+    "type": "system"
+   },
+   {
+    "config": {
+     "call_method": null,
+     "create_record": null,
+     "notify": null,
+     "on_error": "stop",
+     "operation": "set_values",
+     "run_async": false,
+     "set_values": [
+      {
+       "target": "lsp_status",
+       "value": {
+        "kind": "value",
+        "value": "Approved"
+       }
+      },
+      {
+       "target": "approved_by",
+       "value": {
+        "attr": "performer",
+        "kind": "step",
+        "step": "dgm_review"
+       }
+      },
+      {
+       "target": "approved_on",
+       "value": {
+        "kind": "special",
+        "name": "now"
+       }
+      },
+      {
+       "target": "dgm_comment",
+       "value": {
+        "attr": "comment",
+        "kind": "step",
+        "step": "dgm_review"
+       }
+      }
+     ],
+     "update_linked": null,
+     "webhook": null
+    },
+    "key": "mark_approved",
+    "label": "Mark Approved",
+    "notes": "",
+    "position": {
+     "x": 1040,
+     "y": 300
+    },
+    "type": "system"
+   },
+   {
+    "config": {
+     "call_method": null,
+     "create_record": null,
+     "notify": {
+      "in_app": true,
+      "message": "<p>{step.dgm_review.performer_name} approved the LSP for {month_label} | {country} | {brand}.</p><p>LSP Spend {lsp_spend} ({pct_to_planned}% of planned sales {sales_planned}).</p><p><b>Comment:</b> {step.dgm_review.comment}</p><p>{record_link}</p>",
+      "recipients": [
+       {
+        "kind": "initiator"
+       }
+      ],
+      "send_email": true,
+      "subject": "LSP Approved: {month_label} | {country} | {brand}"
+     },
+     "on_error": "stop",
+     "operation": "notify",
+     "run_async": true,
+     "set_values": [],
+     "update_linked": null,
+     "webhook": null
+    },
+    "key": "notify_approved",
+    "label": "Notify Approved",
+    "notes": "",
+    "position": {
+     "x": 1300,
+     "y": 300
+    },
+    "type": "system"
+   },
+   {
+    "config": {
+     "notify_initiator": false,
+     "outcome": "completed"
+    },
+    "key": "end_approved",
+    "label": "Approved",
+    "notes": "",
+    "position": {
+     "x": 1560,
+     "y": 300
+    },
+    "type": "end"
+   },
+   {
+    "config": {
+     "color": "yellow",
+     "height": 170,
+     "text": "Brands come from the LSP Brand master (maintained by an admin); Country, Channel and UOM are dropdowns; display outlets are typed in. Row % spend, differences and the Display Summary are set by the server script, the totals by the flow. One open LSP per Month / Country / Brand. DGM SLA: 3 days.",
+     "width": 300
+    },
+    "key": "note_rules",
+    "label": "Note",
+    "notes": "",
+    "position": {
+     "x": 260,
+     "y": 620
+    },
+    "type": "note"
+   }
+  ],
+  "schema_version": 1,
+  "settings": {
+   "computed_fields": [
+    {
+     "field": "trade_spend",
+     "formula": "sum_of(sell_in, \"total_spend\") + sum_of(invoice_discount, \"total_spend\") + sum_of(foc, \"total_spend\") + sum_of(sell_out, \"total_spend\") + sum_of(margin_support, \"total_spend\") + sum_of(qps, \"gift_value\")"
+    },
+    {
+     "field": "display_spend",
+     "formula": "sum_of(display_outlets, \"display_amount\")"
+    },
+    {
+     "field": "incentive_spend",
+     "formula": "sum_of(incentive_summary, \"value\")"
+    },
+    {
+     "field": "lsp_spend",
+     "formula": "trade_spend + display_spend + incentive_spend"
+    },
+    {
+     "field": "net_spend_eligibility",
+     "formula": "spends_eligibility - rebates - damages - others"
+    },
+    {
+     "field": "total_spend_eligibility",
+     "formula": "net_spend_eligibility + foc_support"
+    },
+    {
+     "field": "difference",
+     "formula": "total_spend_eligibility - lsp_spend"
+    },
+    {
+     "field": "pct_to_budget",
+     "formula": "if_else(sales_budget > 0, round(lsp_spend / sales_budget * 100, 2), 0)"
+    },
+    {
+     "field": "pct_to_planned",
+     "formula": "if_else(sales_planned > 0, round(lsp_spend / sales_planned * 100, 2), 0)"
+    },
+    {
+     "field": "foc_pct",
+     "formula": "if_else(sales_planned > 0, round(foc_support / sales_planned * 100, 2), 0)"
+    }
+   ],
+   "layout_direction": "LR",
+   "summary_fields": [
+    "month_label",
+    "country",
+    "brand",
+    "lsp_status",
+    "lsp_spend"
+   ],
+   "title_template": "{month_label} | {country} | {brand}"
+  }
+ }
+}

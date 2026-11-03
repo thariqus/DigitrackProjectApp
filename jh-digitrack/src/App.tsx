@@ -31,6 +31,8 @@ import Properties from "./components/PropertyAutomation/Properties";
 import Renewals from "./components/PropertyAutomation/Renewals";
 import PropertyAutomationDashboard from "./components/PropertyAutomation/PropertyAutomationDashboard";
 
+import { lspPortalRoutes } from "./components/lsp-portal/routes";
+
 import { DelegationPanelProvider } from "@/context/DelegationPanelContext";
 import DelegationSheet from "@/components/DelegationSheet";
 
@@ -285,6 +287,9 @@ function AppWrapper() {
                 </Route>
 
                 {/* END PROPERTY AUTOMATION */}
+
+                {/* LSP PORTAL */}
+                {lspPortalRoutes}
 
 
                 {/* =====================================
