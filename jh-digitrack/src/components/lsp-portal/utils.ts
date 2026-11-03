@@ -134,7 +134,11 @@ export function applyPrices(row: TradeRow, articles: LspArticle[]) {
   row.cost = free?.cost ?? "";
 }
 
-/** Sets an Article / FOC Article cell: a code with one name fills it, a name fills its code, then the prices. */
+/** The master prices are per EA: FOC rows in cartons take a manually entered Original PTT and Cost. */
+export const MANUAL_PRICE_UOM = "CTN";
+export const hasManualPrices = (type: TradeType, row: TradeRow) => type === "foc" && row.uom === MANUAL_PRICE_UOM;
+
+/** Sets an Article / FOC Article cell: a code with one name fills it, a name fills its code. The caller applies the prices. */
 export function setArticleCell(row: TradeRow, key: string, value: string, articles: LspArticle[]) {
   const [codeKey, nameKey] = key.startsWith("foc") ? ["focArticleCode", "focArticleName"] : ["articleCode", "articleName"];
   const inChannel = articles.filter((a) => a.channel === row.channel);
@@ -147,7 +151,6 @@ export function setArticleCell(row: TradeRow, key: string, value: string, articl
     row[codeKey] = match?.code ?? "";
     row[nameKey] = match?.name ?? "";
   }
-  applyPrices(row, articles);
 }
 
 /** Keeps a saved value selectable when it is no longer in the master (renamed or disabled). */
