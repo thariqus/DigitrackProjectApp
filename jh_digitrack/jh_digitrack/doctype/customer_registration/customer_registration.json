@@ -11,6 +11,7 @@
   "business_name",
   "tr_number",
   "trade_licence_number",
+  "trade_license_expiry",
   "address",
   "street",
   "area",
@@ -20,11 +21,14 @@
   "emirate_region",
   "city",
   "email_id",
+  "mobile_no",
   "po_box",
   "transportation_zone",
   "customer_group",
   "sales_district",
-  "sales_office"
+  "sales_office",
+  "status",
+  "custom_customer_code"
  ],
  "fields": [
   {
@@ -35,12 +39,12 @@
   {
    "fieldname": "customer_name",
    "fieldtype": "Data",
-   "label": "Customer Name"
+   "label": "Customer Name 1"
   },
   {
    "fieldname": "business_name",
    "fieldtype": "Data",
-   "label": "Business Name"
+   "label": "Customer Name 2"
   },
   {
    "fieldname": "tr_number",
@@ -130,12 +134,32 @@
    "fieldname": "customer_details",
    "fieldtype": "Text Editor",
    "label": "Customer Details"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Data",
+   "label": "Status"
+  },
+  {
+   "fieldname": "mobile_no",
+   "fieldtype": "Data",
+   "label": "Mobile No"
+  },
+  {
+   "fieldname": "trade_license_expiry",
+   "fieldtype": "Data",
+   "label": "Trade License Expiry Date"
+  },
+  {
+   "fieldname": "custom_customer_code",
+   "fieldtype": "Data",
+   "label": "Customer code"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-28 12:08:48.906857",
+ "modified": "2026-10-24 11:36:10.535978",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "Customer Registration",
