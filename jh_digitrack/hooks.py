@@ -309,7 +309,7 @@ fixtures = [
     },
     {
         "doctype": "JH Email Template",
-        "filters": [["name", "in", ["Task Assignee Scheduled Email"]]],
+        "filters": [["name", "in", ["Task Email Me"]]],
     },
 ]
 
