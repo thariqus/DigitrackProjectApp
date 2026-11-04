@@ -307,6 +307,9 @@ fixtures = [
         "doctype": "Print Format",
         "filters": [["name", "in", ["Property Template"]]],
     },
+    {
+        "doctype": "JH Email Template",
+        "filters": [["name", "in", ["Task Email Me"]]],
     # Jaleel Stratex LSP Approval: the flow itself is synced by setup/lsp_flow.py on migrate
     {
         "doctype": "Server Script",
