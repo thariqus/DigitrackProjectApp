@@ -75,6 +75,22 @@ export const useHasCustomerRegistrationRole = () => {
   });
 };
 
+export const useHasLspPortalRole = () => {
+  return useQuery({
+    queryKey: ["lsp-portal-role"],
+    queryFn: async () => {
+      const res = await frappe.api.get<{
+        message: { message: { has_access: boolean } };
+      }>("jh_digitrack.api.user_details.has_lsp_portal_role");
+
+      return { message: res.message.message };
+    },
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
+};
+
 export const useHasPropertyAccess = () => {
   return useQuery({
     queryKey: ["property-access"],

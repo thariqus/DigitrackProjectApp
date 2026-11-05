@@ -1,0 +1,120 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-10-30 10:34:35.032238",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "channel",
+  "hierarchy",
+  "customer_code",
+  "customer_name",
+  "article_code",
+  "article_name",
+  "original_ptt",
+  "discount_ptt",
+  "difference",
+  "uom",
+  "suggested_qty",
+  "total_spend",
+  "sales_exp",
+  "spend_pct"
+ ],
+ "fields": [
+  {
+   "fieldname": "channel",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Channel"
+  },
+  {
+   "fieldname": "hierarchy",
+   "fieldtype": "Data",
+   "label": "Hierarchy"
+  },
+  {
+   "fieldname": "original_ptt",
+   "fieldtype": "Currency",
+   "label": "Original PTT"
+  },
+  {
+   "fieldname": "discount_ptt",
+   "fieldtype": "Currency",
+   "label": "Offer PTT"
+  },
+  {
+   "fieldname": "difference",
+   "fieldtype": "Currency",
+   "label": "Difference",
+   "read_only": 1
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Select",
+   "label": "UOM",
+   "options": "\nEA\nCTN"
+  },
+  {
+   "fieldname": "suggested_qty",
+   "fieldtype": "Float",
+   "label": "Suggested Qty"
+  },
+  {
+   "fieldname": "total_spend",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Total Spend"
+  },
+  {
+   "fieldname": "sales_exp",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Revenue"
+  },
+  {
+   "fieldname": "spend_pct",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "% Spend",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer Code"
+  },
+  {
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "label": "Customer Name"
+  },
+  {
+   "fieldname": "article_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Article Code"
+  },
+  {
+   "fieldname": "article_name",
+   "fieldtype": "Data",
+   "label": "Article Name"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-10-31 15:21:13.728174",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "LSP Sell In",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

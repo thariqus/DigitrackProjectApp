@@ -215,6 +215,13 @@ def has_customer_registration_role():
 
 
 @frappe.whitelist(methods=["GET"])
+def has_lsp_portal_role():
+    user_roles = set(frappe.get_roles(frappe.session.user))
+    has_access = bool(user_roles & {"System Manager", "LSP Brand Manager", "LSP DGM"})
+    return {"message": {"has_access": has_access}}
+
+
+@frappe.whitelist(methods=["GET"])
 def has_jrc_permission(email=None):
     if not email:
         frappe.throw(_("Email is required"))
