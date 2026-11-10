@@ -30,7 +30,7 @@
   },
   {
    "default": "Replace the countries in the file",
-   "description": "Replace: the master's rows of every country in the file (LSP Target: every country and year in the file) are replaced by the file's rows. Existing LSPs keep their values. LSP Brand is always added to, never replaced.",
+   "description": "Replace: the master's rows of every country in the file (LSP Target: every country and year in the file) are replaced by the file's rows. Add new rows only: rows already in the master are kept as they are and only the file's new rows are added. Existing LSPs keep their values. LSP Brand is always added to, never replaced.",
    "fieldname": "mode",
    "fieldtype": "Select",
    "in_list_view": 1,
@@ -91,7 +91,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-09 10:51:25.707399",
+ "modified": "2026-11-10 17:45:17.850628",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "LSP Master Upload",

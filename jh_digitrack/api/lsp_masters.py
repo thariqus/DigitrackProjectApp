@@ -180,11 +180,18 @@ def load_master(doc) -> dict:
 	if doc.mode == REPLACE:
 		replaced = _delete_scope(master, records)
 
-	errors, added = [], 0
+	errors, added, existing = [], 0, 0
 	for i, values in enumerate(records, 2):
 		try:
 			frappe.get_doc({"doctype": master, **values}).insert()
 			added += 1
+		except frappe.DuplicateEntryError as e:
+			# The master's own duplicate check (not a ValidationError). Adding: the row is already there, keep it.
+			frappe.clear_last_message()
+			if doc.mode == REPLACE:
+				errors.append(f"Row {i}: {cstr(e) or e.__class__.__name__}")
+			else:
+				existing += 1
 		except frappe.ValidationError as e:
 			frappe.clear_last_message()
 			errors.append(f"Row {i}: {cstr(e) or e.__class__.__name__}")
@@ -201,6 +208,7 @@ def load_master(doc) -> dict:
 		"replaced": replaced,
 		"added": added,
 		"log": f"{now_datetime():%Y-%m-%d %H:%M} sheet {title}: {replaced} rows replaced, {added} rows added"
+		f"{f', {existing} rows already in the master kept' if existing else ''}"
 		f"{f', {skipped} repeated rows skipped' if skipped else ''} ({scope}).",
 	}
 
