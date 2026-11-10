@@ -166,6 +166,7 @@ function mapLsp(d: Doc): Lsp {
     logic: {
       qpsLogic: ((logic.qps_logic as QpsLogic) || QPS_FROM_QTY),
       marginSupportLogic: ((logic.margin_support_logic as MarginSupportLogic) || MS_STANDARD),
+      msGroupColumns: Boolean(Number(logic.ms_group_columns ?? 1)),
     },
     related: rows("related").map(
       (r): RelatedLsp => ({
@@ -313,6 +314,7 @@ export const lspApi = {
           name: str(r.name),
           qpsLogic: (r.qps_logic as QpsLogic) || QPS_FROM_QTY,
           marginSupportLogic: (r.margin_support_logic as MarginSupportLogic) || MS_STANDARD,
+          msGroupColumns: Boolean(Number(r.ms_group_columns ?? 1)),
         })
       ),
       statuses: ((c.statuses as LspStatus[]) ?? []),
@@ -320,6 +322,7 @@ export const lspApi = {
       qpsUoms: (c.qps_uoms as string[]) ?? [],
       qpsRemarks: (c.qps_remarks as string[]) ?? [],
       displayTypes: (c.display_types as string[]) ?? [],
+      marginSupportGroups: (c.margin_support_groups as string[]) ?? [],
       incentiveTypes: (c.incentive_types as string[]) ?? [],
       midMonthCutoffDay: Number(c.mid_month_cutoff_day) || 0,
     };

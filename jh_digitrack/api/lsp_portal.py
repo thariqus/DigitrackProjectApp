@@ -101,7 +101,7 @@ def _regions() -> list[dict]:
 	rows = frappe.get_all(
 		"LSP Region",
 		filters={"disabled": 0},
-		fields=["name", "qps_logic", "margin_support_logic"],
+		fields=["name", "qps_logic", "margin_support_logic", "ms_group_columns"],
 		order_by="name asc",
 	)
 	return [r for r in rows if allowed is None or r.name in allowed]
@@ -219,12 +219,13 @@ def _apply_prices(values: dict, country: str | None, brand: str | None):
 
 def _settings() -> dict:
 	if not frappe.db.exists("DocType", "LSP Settings"):
-		return {"mid_month_cutoff_day": 0, "qps_remarks": [], "display_types": []}
+		return {"mid_month_cutoff_day": 0, "qps_remarks": [], "display_types": [], "margin_support_groups": []}
 	s = frappe.get_cached_doc("LSP Settings")
 	return {
 		"mid_month_cutoff_day": cint(s.mid_month_cutoff_day),
 		"qps_remarks": setting_options(s.qps_remarks),
 		"display_types": setting_options(s.display_types),
+		"margin_support_groups": setting_options(s.margin_support_groups),
 	}
 
 

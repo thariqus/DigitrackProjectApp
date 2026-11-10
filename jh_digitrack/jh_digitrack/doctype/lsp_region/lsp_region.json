@@ -3,7 +3,7 @@
  "allow_import": 1,
  "allow_rename": 1,
  "autoname": "field:region_name",
- "creation": "2026-11-09 10:39:39.378991",
+ "creation": "2026-11-10 12:22:36.974458",
  "description": "Regions of the LSP Portal (the LSP's Country / Region) and their calculation logic. Restrict a user to regions with User Permissions on LSP Region.",
  "doctype": "DocType",
  "editable_grid": 1,
@@ -13,7 +13,8 @@
   "disabled",
   "cb_logic",
   "qps_logic",
-  "margin_support_logic"
+  "margin_support_logic",
+  "ms_group_columns"
  ],
  "fields": [
   {
@@ -55,12 +56,19 @@
    "label": "Margin Support Logic",
    "options": "Cost less Revised Cost\nA&P Support",
    "reqd": 1
+  },
+  {
+   "default": "1",
+   "description": "Show the Group and Count of Customer columns of the Margin Support rows (off for KSA, whose sheet has neither).",
+   "fieldname": "ms_group_columns",
+   "fieldtype": "Check",
+   "label": "Margin Support: Group and Count of Customer"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-09 10:39:39.378991",
+ "modified": "2026-11-10 12:35:52.044087",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "LSP Region",
@@ -106,26 +114,20 @@
    "write": 1
   },
   {
-   "create": 1,
-   "delete": 1,
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
    "role": "LSP Brand Manager",
-   "share": 1,
-   "write": 1
+   "share": 1
   },
   {
-   "create": 1,
-   "delete": 1,
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
    "role": "LSP DGM",
-   "share": 1,
-   "write": 1
+   "share": 1
   }
  ],
  "row_format": "Dynamic",

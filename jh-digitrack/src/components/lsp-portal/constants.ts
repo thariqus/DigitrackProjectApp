@@ -44,6 +44,7 @@ const revenue: TradeColumn = { key: "salesExp", label: "Revenue", kind: "calc" }
 const spendPct: TradeColumn = { key: "spendPct", label: "% Spend", kind: "calc" };
 
 const ap = { marginSupportLogic: MS_AP } as const;
+const withGroup = { msGroupColumns: true } as const;
 
 /** Trade Expense tables in the order of the client's spend sheets. */
 export const TRADE_CONFIG: Record<TradeType, TradeConfig> = {
@@ -95,7 +96,10 @@ export const TRADE_CONFIG: Record<TradeType, TradeConfig> = {
   marginSupport: {
     label: "Margin Support",
     columns: [
-      channel, { key: "group", label: "Group", kind: "text" }, hierarchy, customerCode, customerName, customerCount,
+      channel,
+      { key: "group", label: "Group", kind: "select", source: "marginSupportGroups", only: withGroup },
+      hierarchy, customerCode, customerName,
+      { ...customerCount, only: withGroup },
       articleCode, articleName, uom,
       { key: "cost", label: "Cost (LC)", kind: "price" },
       { key: "apCost", label: "A&P", kind: "number", only: ap },

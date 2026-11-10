@@ -9,7 +9,7 @@ class LSPSettings(Document):
 
 	def validate(self):
 		self.mid_month_cutoff_day = min(max(self.mid_month_cutoff_day or 0, 0), 31)
-		for field in ("qps_remarks", "display_types"):
+		for field in ("qps_remarks", "display_types", "margin_support_groups"):
 			self.set(field, "\n".join(options(self.get(field))))
 
 

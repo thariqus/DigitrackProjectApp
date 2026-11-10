@@ -8,6 +8,8 @@ OLD_SERVER_SCRIPT = "Local Sales Promotion - Calculations and Checks"
 # The client's spend sheets: KSA (Riyadh, Dammam, Jeddah), Bahrain, Kalyan (UAE, Oman), Abel (Qatar, Kuwait)
 QPS_BY_REMARK = {"UAE", "OMAN", "QATAR", "KUWAIT"}
 AP_SUPPORT = {"BAHRAIN"}
+# The KSA sheet's Margin Support has no Group and Count of Customer columns
+KSA = {"RIYADH", "DAMMAM", "JEDDAH"}
 
 
 def execute():
@@ -25,6 +27,7 @@ def region_defaults(region: str) -> dict:
 	return {
 		"qps_logic": "Gift Qty by Remark" if region in QPS_BY_REMARK else "Gift Qty from QPS Qty",
 		"margin_support_logic": "A&P Support" if region in AP_SUPPORT else "Cost less Revised Cost",
+		"ms_group_columns": 0 if region in KSA else 1,
 	}
 
 

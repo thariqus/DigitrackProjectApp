@@ -20,6 +20,8 @@ export type MarginSupportLogic = "Cost less Revised Cost" | "A&P Support";
 export interface RegionLogic {
   qpsLogic: QpsLogic;
   marginSupportLogic: MarginSupportLogic;
+  /** The region's Margin Support rows have Group and Count of Customer (not in the KSA sheet). */
+  msGroupColumns: boolean;
 }
 
 /** Editable cells keep the raw input string; calculations go through `num()`. */
@@ -36,7 +38,7 @@ export type TradeRow = Record<string, CellValue | undefined>;
 export type TradeColumnKind = "text" | "number" | "select" | "customer" | "article" | "price" | "calc";
 
 /** Select columns take their choices from the portal context. */
-export type SelectSource = "uoms" | "qpsUoms" | "qpsRemarks";
+export type SelectSource = "uoms" | "qpsUoms" | "qpsRemarks" | "marginSupportGroups";
 
 export interface TradeColumn {
   key: string;
@@ -214,6 +216,7 @@ export interface PortalContext {
   qpsUoms: string[];
   qpsRemarks: string[];
   displayTypes: string[];
+  marginSupportGroups: string[];
   incentiveTypes: string[];
   midMonthCutoffDay: number;
 }

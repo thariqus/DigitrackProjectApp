@@ -27,7 +27,7 @@ QPS_FROM_QTY = "Gift Qty from QPS Qty"
 QPS_BY_REMARK = "Gift Qty by Remark"
 MS_STANDARD = "Cost less Revised Cost"
 MS_AP = "A&P Support"
-DEFAULT_LOGIC = {"qps_logic": QPS_FROM_QTY, "margin_support_logic": MS_STANDARD}
+DEFAULT_LOGIC = {"qps_logic": QPS_FROM_QTY, "margin_support_logic": MS_STANDARD, "ms_group_columns": 1}
 
 VOUCHER = "Voucher"
 OTHER_REMARK = "Other"
@@ -70,11 +70,14 @@ def qty_text(value) -> str:
 
 
 def region_logic(region: str | None) -> dict:
-	"""QPS and Margin Support logic of a region (LSP Region), the KSA logic when not set."""
+	"""QPS and Margin Support logic of a region (LSP Region), the KSA logic when not set, and whether its
+	Margin Support rows have the Group and Count of Customer columns."""
 	if region and frappe.db.exists("DocType", "LSP Region"):
-		row = frappe.db.get_value("LSP Region", region, ["qps_logic", "margin_support_logic"], as_dict=True)
+		row = frappe.db.get_value("LSP Region", region, list(DEFAULT_LOGIC), as_dict=True)
 		if row:
-			return {k: row.get(k) or v for k, v in DEFAULT_LOGIC.items()}
+			logic = {k: row.get(k) or v for k, v in DEFAULT_LOGIC.items() if k != "ms_group_columns"}
+			logic["ms_group_columns"] = cint(row.ms_group_columns)
+			return logic
 	return dict(DEFAULT_LOGIC)
 
 

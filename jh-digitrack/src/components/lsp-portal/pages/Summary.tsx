@@ -64,14 +64,23 @@ export default function Summary() {
 
   const input = (label: string, key: keyof SummaryInputs, suffix = "") => (
     <SummaryBox label={fromTarget(key) ? `${label} (target)` : label}>
-      <CellInput
-        numeric
-        value={i[key]}
-        readOnly={!inputsEditable || fromTarget(key)}
-        className="h-8 border-0 text-right text-sm font-semibold tabular-nums shadow-none md:text-sm"
-        onChange={(e) => update((d) => void (d.summaryInputs[key] = e.target.value))}
-      />
-      {suffix && <span className="pr-1 text-sm text-gray-500">{suffix}</span>}
+      {!inputsEditable || fromTarget(key) ? (
+        // Read-only figures are formatted like the calculated ones (1,837,942.67, not 1837942.667558233)
+        <span className="px-2 text-sm font-semibold tabular-nums text-gray-600">
+          {fmt(i[key])}
+          {suffix}
+        </span>
+      ) : (
+        <>
+          <CellInput
+            numeric
+            value={i[key]}
+            className="h-8 border-0 text-right text-sm font-semibold tabular-nums shadow-none md:text-sm"
+            onChange={(e) => update((d) => void (d.summaryInputs[key] = e.target.value))}
+          />
+          {suffix && <span className="pr-1 text-sm text-gray-500">{suffix}</span>}
+        </>
+      )}
     </SummaryBox>
   );
   const calc = (label: string, value: number, percent = false, hint?: string) => (
@@ -183,7 +192,9 @@ export default function Summary() {
         <p className="mb-3 text-xs text-muted-foreground">
           {midMonth
             ? `The planning figures are those of ${lsp.parentId}.`
-            : lsp.target
+            : lsp.status === "Approved" || lsp.status === "Cancelled"
+              ? `Sales Budget and Budget Eligibility as they were when the LSP was ${lsp.status.toLowerCase()}; later LSP Target changes do not change them.`
+              : lsp.target
               ? `Sales Budget and Budget Eligibility come from the LSP Target for ${lsp.month} / ${lsp.country} / ${lsp.brand} (Budget Qty ${fmt(lsp.target.budgetQty)}).`
               : `No LSP Target for ${lsp.month} / ${lsp.country} / ${lsp.brand}; enter Sales Budget and Budget Eligibility.`}
         </p>
