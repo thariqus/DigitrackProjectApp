@@ -301,17 +301,13 @@ fixtures = [
     },
     {
         "doctype": "Role",
-        "filters": [["role_name", "in", ["JRC Permission","JH Property Department","JH Licensing Team","JH GL Team","idle asset","Customer Registration","PMS Manager","LSP Brand Manager","LSP DGM"]]],
+        "filters": [["role_name", "in", ["JRC Permission","JH Property Department","JH Licensing Team","JH GL Team","idle asset","Customer Registration","PMS Manager","LSP Brand Manager","LSP DGM","LSP Support"]]],
     },
     {
         "doctype": "Print Format",
         "filters": [["name", "in", ["Property Template"]]],
     },
     # Jaleel Stratex LSP Approval: the flow itself is synced by setup/lsp_flow.py on migrate
-    {
-        "doctype": "Server Script",
-        "filters": [["name", "in", ["Local Sales Promotion - Calculations and Checks"]]],
-    },
     {
         "doctype": "Flow Category",
         "filters": [["name", "in", ["Sales"]]],

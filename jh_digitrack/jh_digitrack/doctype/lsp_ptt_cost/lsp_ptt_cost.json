@@ -10,13 +10,15 @@
  "field_order": [
   "country",
   "channel",
-  "cb_article",
+  "brand",
+  "column_break_article",
   "article_code",
   "article_name",
+  "uom",
   "disabled",
-  "sb_price",
+  "section_price",
   "ptt",
-  "cb_price",
+  "column_break_price",
   "cost"
  ],
  "fields": [
@@ -35,10 +37,6 @@
    "in_standard_filter": 1,
    "label": "Channel",
    "reqd": 1
-  },
-  {
-   "fieldname": "cb_article",
-   "fieldtype": "Column Break"
   },
   {
    "fieldname": "article_code",
@@ -62,31 +60,54 @@
    "label": "Disabled"
   },
   {
-   "fieldname": "sb_price",
-   "fieldtype": "Section Break",
-   "label": "Price"
-  },
-  {
    "fieldname": "ptt",
    "fieldtype": "Currency",
    "in_list_view": 1,
    "label": "PTT"
   },
   {
-   "fieldname": "cb_price",
-   "fieldtype": "Column Break"
-  },
-  {
    "fieldname": "cost",
    "fieldtype": "Currency",
    "in_list_view": 1,
    "label": "Cost"
+  },
+  {
+   "fieldname": "brand",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Brand",
+   "options": "LSP Brand",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_article",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "EA",
+   "fieldname": "uom",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "UOM",
+   "options": "EA\nCTN",
+   "reqd": 1
+  },
+  {
+   "fieldname": "section_price",
+   "fieldtype": "Section Break",
+   "label": "Price"
+  },
+  {
+   "fieldname": "column_break_price",
+   "fieldtype": "Column Break"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-30 12:25:04.325356",
+ "modified": "2026-11-09 10:39:40.274314",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "LSP PTT Cost",
@@ -111,7 +132,6 @@
    "delete": 1,
    "email": 1,
    "export": 1,
-   "import": 1,
    "print": 1,
    "read": 1,
    "report": 1,
@@ -124,6 +144,18 @@
    "delete": 1,
    "email": 1,
    "export": 1,
+   "import": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "LSP Support",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
@@ -135,7 +167,6 @@
    "create": 1,
    "delete": 1,
    "email": 1,
-   "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,

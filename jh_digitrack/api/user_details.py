@@ -217,7 +217,7 @@ def has_customer_registration_role():
 @frappe.whitelist(methods=["GET"])
 def has_lsp_portal_role():
     user_roles = set(frappe.get_roles(frappe.session.user))
-    has_access = bool(user_roles & {"System Manager", "LSP Brand Manager", "LSP DGM"})
+    has_access = bool(user_roles & {"System Manager", "LSP Brand Manager", "LSP DGM", "LSP Support"})
     return {"message": {"has_access": has_access}}
 
 

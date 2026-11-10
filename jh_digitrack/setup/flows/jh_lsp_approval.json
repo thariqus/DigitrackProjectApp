@@ -177,6 +177,18 @@
        "source": "record"
       },
       {
+       "fieldname": "lsp_type",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "parent_lsp",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
        "kind": "section",
        "label": "DGM Comment"
       },
@@ -271,13 +283,13 @@
        "label": "Incentive"
       },
       {
-       "fieldname": "incentive_summary",
+       "fieldname": "incentive_details",
        "kind": "field",
        "mode": "edit",
        "source": "record"
       },
       {
-       "fieldname": "incentive_details",
+       "fieldname": "incentive_summary",
        "kind": "field",
        "mode": "edit",
        "source": "record"
@@ -305,9 +317,15 @@
        "source": "record"
       },
       {
-       "fieldname": "spends_eligibility",
+       "fieldname": "planned_sales_pct",
        "kind": "field",
        "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "spends_eligibility",
+       "kind": "field",
+       "mode": "read",
        "source": "record"
       },
       {
@@ -321,6 +339,12 @@
       },
       {
        "fieldname": "damages",
+       "kind": "field",
+       "mode": "edit",
+       "source": "record"
+      },
+      {
+       "fieldname": "near_exp",
        "kind": "field",
        "mode": "edit",
        "source": "record"
@@ -387,7 +411,19 @@
        "source": "record"
       },
       {
+       "fieldname": "act_spend_var_pct",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
        "fieldname": "pct_to_budget",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "total_elig_pct",
        "kind": "field",
        "mode": "read",
        "source": "record"
@@ -550,7 +586,7 @@
       "matrix": null,
       "matrix_as_pool": false,
       "mode": "role_pool",
-      "restrict_by_record_field": null,
+      "restrict_by_record_field": "country",
       "reuse_previous_assignee": true,
       "role": "LSP DGM",
       "script": null,
@@ -592,6 +628,18 @@
       },
       {
        "fieldname": "lsp_status",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "lsp_type",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "parent_lsp",
        "kind": "field",
        "mode": "read",
        "source": "record"
@@ -663,13 +711,13 @@
        "label": "Incentive"
       },
       {
-       "fieldname": "incentive_summary",
+       "fieldname": "incentive_details",
        "kind": "field",
        "mode": "read",
        "source": "record"
       },
       {
-       "fieldname": "incentive_details",
+       "fieldname": "incentive_summary",
        "kind": "field",
        "mode": "read",
        "source": "record"
@@ -697,6 +745,12 @@
        "source": "record"
       },
       {
+       "fieldname": "planned_sales_pct",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
        "fieldname": "spends_eligibility",
        "kind": "field",
        "mode": "read",
@@ -713,6 +767,12 @@
       },
       {
        "fieldname": "damages",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "near_exp",
        "kind": "field",
        "mode": "read",
        "source": "record"
@@ -779,7 +839,19 @@
        "source": "record"
       },
       {
+       "fieldname": "act_spend_var_pct",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
        "fieldname": "pct_to_budget",
+       "kind": "field",
+       "mode": "read",
+       "source": "record"
+      },
+      {
+       "fieldname": "total_elig_pct",
        "kind": "field",
        "mode": "read",
        "source": "record"
@@ -878,14 +950,14 @@
      "create_record": null,
      "notify": {
       "in_app": true,
-      "message": "<p>{step.dgm_review.performer_name} returned the LSP for {month_label} | {country} | {brand} for revision.</p><p><b>Comment:</b> {step.dgm_review.comment}</p><p>Update it in your Flow Engine inbox and submit it again.</p><p>{record_link}</p>",
+      "message": "<p>{step.dgm_review.performer_name} returned the LSP for {month_label} | {country} | {brand} ({lsp_type}) for revision.</p><p><b>Comment:</b> {step.dgm_review.comment}</p><p>Update it in your Flow Engine inbox and submit it again.</p><p>{record_link}</p>",
       "recipients": [
        {
         "kind": "initiator"
        }
       ],
       "send_email": true,
-      "subject": "LSP Returned for Revision: {month_label} | {country} | {brand}"
+      "subject": "LSP Returned for Revision: {month_label} | {country} | {brand} ({lsp_type})"
      },
      "on_error": "stop",
      "operation": "notify",
@@ -961,14 +1033,14 @@
      "create_record": null,
      "notify": {
       "in_app": true,
-      "message": "<p>{step.dgm_review.performer_name} approved the LSP for {month_label} | {country} | {brand}.</p><p>LSP Spend {lsp_spend} ({pct_to_planned}% of planned sales {sales_planned}).</p><p><b>Comment:</b> {step.dgm_review.comment}</p><p>{record_link}</p>",
+      "message": "<p>{step.dgm_review.performer_name} approved the LSP for {month_label} | {country} | {brand} ({lsp_type}).</p><p>LSP Spend {lsp_spend} ({pct_to_planned}% of planned sales {sales_planned}).</p><p><b>Comment:</b> {step.dgm_review.comment}</p><p>{record_link}</p>",
       "recipients": [
        {
         "kind": "initiator"
        }
       ],
       "send_email": true,
-      "subject": "LSP Approved: {month_label} | {country} | {brand}"
+      "subject": "LSP Approved: {month_label} | {country} | {brand} ({lsp_type})"
      },
      "on_error": "stop",
      "operation": "notify",
@@ -1004,7 +1076,7 @@
     "config": {
      "color": "yellow",
      "height": 170,
-     "text": "Brands come from the LSP Brand master (maintained by an admin); Country, Channel and UOM are dropdowns; display outlets are typed in. Row % spend, differences and the Display Summary are set by the server script, the totals by the flow. One open LSP per Month / Country / Brand. DGM SLA: 3 days.",
+     "text": "Regions (with their QPS / Margin Support logic), brands and prices come from the LSP masters, maintained by LSP Support. Rows, the Display and Incentive summaries and every total are calculated by the Local Sales Promotion controller. One open Beginning of Month LSP per Month / Region / Brand; after approval, promotions are added as Mid-Month Additions (own approval, up to the cut-off day). DGM SLA: 3 days; the DGM queue follows User Permissions on LSP Region.",
      "width": 300
     },
     "key": "note_rules",
@@ -1019,57 +1091,17 @@
   ],
   "schema_version": 1,
   "settings": {
-   "computed_fields": [
-    {
-     "field": "trade_spend",
-     "formula": "sum_of(sell_in, \"total_spend\") + sum_of(invoice_discount, \"total_spend\") + sum_of(foc, \"total_spend\") + sum_of(sell_out, \"total_spend\") + sum_of(margin_support, \"total_spend\") + sum_of(qps, \"gift_value\")"
-    },
-    {
-     "field": "display_spend",
-     "formula": "sum_of(display_outlets, \"display_amount\")"
-    },
-    {
-     "field": "incentive_spend",
-     "formula": "sum_of(incentive_summary, \"value\")"
-    },
-    {
-     "field": "lsp_spend",
-     "formula": "trade_spend + display_spend + incentive_spend"
-    },
-    {
-     "field": "net_spend_eligibility",
-     "formula": "spends_eligibility - rebates - damages - others"
-    },
-    {
-     "field": "total_spend_eligibility",
-     "formula": "net_spend_eligibility + foc_support"
-    },
-    {
-     "field": "difference",
-     "formula": "total_spend_eligibility - lsp_spend"
-    },
-    {
-     "field": "pct_to_budget",
-     "formula": "if_else(sales_budget > 0, round(lsp_spend / sales_budget * 100, 2), 0)"
-    },
-    {
-     "field": "pct_to_planned",
-     "formula": "if_else(sales_planned > 0, round(lsp_spend / sales_planned * 100, 2), 0)"
-    },
-    {
-     "field": "foc_pct",
-     "formula": "if_else(sales_planned > 0, round(foc_support / sales_planned * 100, 2), 0)"
-    }
-   ],
+   "computed_fields": [],
    "layout_direction": "LR",
    "summary_fields": [
     "month_label",
     "country",
     "brand",
+    "lsp_type",
     "lsp_status",
     "lsp_spend"
    ],
-   "title_template": "{month_label} | {country} | {brand}"
+   "title_template": "{month_label} | {country} | {brand} | {lsp_type}"
   }
  }
 }

@@ -1,14 +1,26 @@
 export type LspStatus = "Draft" | "Submitted" | "Returned for Revision" | "Approved" | "Cancelled";
 
-export type LspRole = "Brand Manager" | "DGM";
+/** Beginning of Month: the month's plan. Mid-Month Addition: promotions added to an approved LSP, approved on their own. */
+export type LspType = "Beginning of Month" | "Mid-Month Addition";
+
+export type LspRole = "Brand Manager" | "DGM" | "Support";
 
 export type TradeType =
   | "sellIn"
-  | "invoiceDiscount"
   | "foc"
   | "qps"
+  | "marginSupport"
   | "sellOut"
-  | "marginSupport";
+  | "invoiceDiscount";
+
+/** Region calculation logic (LSP Region); see `lsp_calculations.py`. */
+export type QpsLogic = "Gift Qty from QPS Qty" | "Gift Qty by Remark";
+export type MarginSupportLogic = "Cost less Revised Cost" | "A&P Support";
+
+export interface RegionLogic {
+  qpsLogic: QpsLogic;
+  marginSupportLogic: MarginSupportLogic;
+}
 
 /** Editable cells keep the raw input string; calculations go through `num()`. */
 export type CellValue = string | number;
@@ -17,19 +29,27 @@ export type TradeRow = Record<string, CellValue | undefined>;
 
 /**
  * `customer`: Channel / Hierarchy / Customer Code / Customer Name, chosen from the LSP Customer master.
- * `article`: Article / FOC Article code and name, chosen from the LSP PTT Cost master.
- * `price`: Original PTT / Cost of the chosen article ("From System", read-only).
+ * `article`: Article / FOC Article code and name, chosen from the brand's articles in the LSP PTT Cost master.
+ * `price`: Original PTT / Cost of the chosen article and UOM ("From System"); typed in when the master has none.
+ * `calc`: calculated, never sent (the server calculates it again).
  */
 export type TradeColumnKind = "text" | "number" | "select" | "customer" | "article" | "price" | "calc";
 
-/** Select columns take their choices from the portal context (the record type's Select options). */
-export type SelectSource = "uoms";
+/** Select columns take their choices from the portal context. */
+export type SelectSource = "uoms" | "qpsUoms" | "qpsRemarks";
 
 export interface TradeColumn {
   key: string;
   label: string;
   kind: TradeColumnKind;
   source?: SelectSource;
+  /** Shown only for this region logic. */
+  only?: Partial<RegionLogic>;
+  /** Label for a region logic (e.g. "Moving Cost" for A&P Support). */
+  labels?: Partial<Record<QpsLogic | MarginSupportLogic, string>>;
+  /** A number column the calculation fills for some rows (QPS Gift Qty); read-only then. */
+  derived?: (row: TradeRow, logic: RegionLogic) => boolean;
+  hint?: string;
 }
 
 export interface TradeConfig {
@@ -43,44 +63,45 @@ interface SavedRow {
 }
 
 export interface DisplayOutlet extends SavedRow {
-  group: string;
   hierarchy: string;
   code: string;
   name: string;
+  /** Group: the outlet's channel in the LSP Customer master. */
   channel: string;
   remark: string;
   startDate: string;
   tentativeDate: string;
   salesValue: CellValue;
   displayAmount: CellValue;
-  actualSales: CellValue;
 }
 
+/** One row per incentive type, built from the details; Remarks and Attachment are entered here. */
 export interface IncentiveSummaryRow extends SavedRow {
-  customerCount: CellValue;
-  plannedSale: CellValue;
   incentiveType: string;
-  value: CellValue;
+  nameCount: number;
+  plannedSale: number;
+  value: number;
+  remarks: string;
   attachment: string;
 }
 
-export type IncentiveDetailType = "Distributor" | "Sales Team" | "Customer";
-
 export interface IncentiveDetailRow extends SavedRow {
-  type: IncentiveDetailType;
-  summary: string;
-  no: CellValue;
   incentiveType: string;
-  names: string;
+  /** Distributor / No. of Customer: the customer picked from the LSP Customer master. */
+  customerCode: string;
+  name: string;
+  salesPlanned: CellValue;
+  value: CellValue;
 }
 
 export interface SummaryInputs {
   salesBudget: CellValue;
   salesPlanned: CellValue;
   budgetEligibility: CellValue;
-  spendsEligibility: CellValue;
+  plannedSalesPct: CellValue;
   rebates: CellValue;
   damages: CellValue;
+  nearExp: CellValue;
   others: CellValue;
   focSupport: CellValue;
 }
@@ -109,6 +130,9 @@ export interface LspSummary {
   monthDate: string;
   country: string;
   brand: string;
+  type: LspType;
+  /** Mid-Month Addition: the approved LSP it adds to. */
+  parentId: string;
   status: LspStatus;
   createdBy: string;
   createdAt: string;
@@ -121,16 +145,31 @@ export interface LspSummary {
   task: LspTask | null;
 }
 
-/** The `LSP Target` of the LSP's Country / Brand / Month; it sets Sales Budget and Budget Eligibility. */
+/** The `LSP Target` of the LSP's Region / Brand / Month; it sets Sales Budget and Budget Eligibility. */
 export interface LspTarget {
   budgetValue: number;
   budgetQty: number;
   budgetEligibility: number;
 }
 
+/** The Beginning of Month LSP and its Mid-Month Additions, with their saved spend. */
+export interface RelatedLsp {
+  id: string;
+  type: LspType;
+  status: LspStatus;
+  tradeSpend: number;
+  displaySpend: number;
+  incentiveSpend: number;
+  lspSpend: number;
+}
+
 export interface Lsp extends LspSummary {
   hasDraft: boolean;
   target: LspTarget | null;
+  logic: RegionLogic;
+  related: RelatedLsp[];
+  /** Last day Mid-Month Additions are allowed ("2026-11-20"), "" without a cut-off. */
+  midMonthCutoff: string;
   tradeExpense: Record<TradeType, TradeRow[]>;
   tradeNotes: string;
   display: { selected: DisplayOutlet[] };
@@ -147,13 +186,18 @@ export interface LspCustomer {
   hierarchy: string;
 }
 
-/** An article price from the `LSP PTT Cost` master (per country and channel). */
+/** An article price from the `LSP PTT Cost` master (per region, brand, channel and UOM). */
 export interface LspArticle {
   channel: string;
   code: string;
   name: string;
+  uom: string;
   ptt: number;
   cost: number;
+}
+
+export interface PortalRegion extends RegionLogic {
+  name: string;
 }
 
 export interface PortalContext {
@@ -161,10 +205,17 @@ export interface PortalContext {
   fullName: string;
   isBrandManager: boolean;
   isDgm: boolean;
+  isSupport: boolean;
   brands: string[];
   countries: string[];
+  regions: PortalRegion[];
   statuses: LspStatus[];
   uoms: string[];
+  qpsUoms: string[];
+  qpsRemarks: string[];
+  displayTypes: string[];
+  incentiveTypes: string[];
+  midMonthCutoffDay: number;
 }
 
 export interface LspEditorContext {

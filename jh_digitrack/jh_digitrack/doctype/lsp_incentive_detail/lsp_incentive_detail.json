@@ -6,49 +6,58 @@
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
-  "recipient_type",
-  "summary",
-  "count",
   "incentive_type",
-  "names"
+  "customer_code",
+  "recipient_name",
+  "sales_planned",
+  "value",
+  "pct"
  ],
  "fields": [
   {
-   "fieldname": "recipient_type",
+   "fieldname": "incentive_type",
    "fieldtype": "Select",
    "in_list_view": 1,
-   "label": "Type",
-   "options": "Distributor\nSales Team\nCustomer"
+   "label": "Type of Incentive",
+   "options": "Distributor\nSales Team\nNo. of Customer"
   },
   {
-   "fieldname": "summary",
+   "description": "Distributor / No. of Customer: from the LSP Customer master.",
+   "fieldname": "customer_code",
+   "fieldtype": "Data",
+   "label": "Customer Code"
+  },
+  {
+   "fieldname": "recipient_name",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Summary"
+   "label": "Name"
   },
   {
-   "fieldname": "count",
-   "fieldtype": "Int",
+   "fieldname": "sales_planned",
+   "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "No."
+   "label": "Sales Planned"
   },
   {
-   "fieldname": "incentive_type",
-   "fieldtype": "Data",
+   "fieldname": "value",
+   "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Type of Incentive"
+   "label": "Value"
   },
   {
-   "fieldname": "names",
-   "fieldtype": "Small Text",
-   "label": "Names"
+   "fieldname": "pct",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "%",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-10-26 17:49:54.798867",
+ "modified": "2026-11-09 10:39:41.537807",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "LSP Incentive Detail",

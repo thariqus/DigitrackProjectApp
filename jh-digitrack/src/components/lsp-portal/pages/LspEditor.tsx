@@ -122,13 +122,20 @@ export default function LspEditor() {
           <b>Returned by DGM:</b> {lsp.approvalComment}
         </Notice>
       )}
+      {lsp.type === "Mid-Month Addition" && editable && (
+        <Notice>
+          Mid-Month Addition to <b>{lsp.parentId}</b>: add the new promotions here. They are approved by the DGM on their own; the approved LSP's lines stay unchanged.
+        </Notice>
+      )}
       {!editable && (
         <Notice>
           {role === "DGM"
             ? "You are viewing this LSP as DGM. Brand Managers edit LSPs in Draft or Returned status."
-            : lsp.task?.step === "prepare"
+            : role === "Support"
+              ? "You are viewing this LSP as LSP Support (read-only)."
+              : lsp.task?.step === "prepare"
               ? `This LSP is being prepared by ${waitingOn} and is read-only for you.`
-              : `This LSP is ${lsp.status}${waitingOn ? ` (with ${waitingOn})` : ""} and is read-only. Use History → Duplicate to start a new draft from it.`}
+              : `This LSP is ${lsp.status}${waitingOn ? ` (with ${waitingOn})` : ""} and is read-only. ${lsp.status === "Approved" && lsp.type !== "Mid-Month Addition" ? " Add new promotions with Add Mid-Month Promotions on the Summary." : " Use History → Duplicate to start a new draft from it."}`}
         </Notice>
       )}
 

@@ -5,21 +5,23 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-import { useLspCustomers } from "../store";
-import { CellInput, DisplaySummaryTable, EmptyRow, PageHeader, SectionCard, gridClass, headClass } from "../components/shared";
+import { useLspCustomers, useLspStore } from "../store";
+import { displayDays, withSaved } from "../utils";
+import { CellInput, CellSelect, DisplaySummaryTable, EmptyRow, PageHeader, SectionCard, gridClass, headClass } from "../components/shared";
 import { SaveDraftButton, StepFooter, useLspEditor } from "../components/editor";
 import type { DisplayOutlet, LspCustomer } from "../types";
 
-type InputKey = "remark" | "startDate" | "tentativeDate" | "salesValue" | "displayAmount" | "actualSales";
+type InputKey = "startDate" | "tentativeDate" | "salesValue" | "displayAmount";
 
-const INPUTS: { key: InputKey; label: string; type: "text" | "date" | "number" }[] = [
-  { key: "remark", label: "Display Type / Remark", type: "text" },
-  { key: "startDate", label: "Start Date", type: "date" },
-  { key: "tentativeDate", label: "Tentative Date", type: "date" },
-  { key: "salesValue", label: "Sales Value", type: "number" },
-  { key: "displayAmount", label: "Display Amount", type: "number" },
-  { key: "actualSales", label: "Actual Sales", type: "number" },
+const DATES: { key: InputKey; label: string }[] = [
+  { key: "startDate", label: "Start Date" },
+  { key: "tentativeDate", label: "Tentative Date" },
 ];
+const AMOUNTS: { key: InputKey; label: string }[] = [
+  { key: "salesValue", label: "Sales Value" },
+  { key: "displayAmount", label: "Display Amount" },
+];
+const HEADERS = ["Group (Channel)", "Hierarchy", "Customer Code", "Customer Name", "Display Type / Remark", "Start Date", "Tentative Date", "No. of Days", "Sales Value", "Display Amount"];
 
 /** The outlet list shows this many matches; the search narrows the rest. */
 const LIST_LIMIT = 100;
@@ -30,7 +32,6 @@ const outletKey = (o: Pick<LspCustomer, "code" | "name" | "channel">) => `${o.co
 const newOutlet = (c: LspCustomer): DisplayOutlet => ({
   code: c.code,
   name: c.name,
-  group: "",
   hierarchy: c.hierarchy,
   channel: c.channel,
   remark: "",
@@ -38,11 +39,11 @@ const newOutlet = (c: LspCustomer): DisplayOutlet => ({
   tentativeDate: "",
   salesValue: "",
   displayAmount: "",
-  actualSales: "",
 });
 
 export default function Display() {
   const { lsp, editable, update } = useLspEditor();
+  const { context } = useLspStore();
   const { data: customers = [], isLoading: customersLoading } = useLspCustomers(lsp.country);
   const [search, setSearch] = useState("");
   const outlets = lsp.display.selected;
@@ -62,7 +63,7 @@ export default function Display() {
     <div>
       <PageHeader
         title="Display"
-        description="Select outlets, enter display details, and the display summary builds itself from the selected outlets."
+        description="Select outlets and enter the display details; the summary groups them by channel and display type (Expense % = Display Amount / Sales Projection)."
         actions={<SaveDraftButton section="Display" />}
       />
 
@@ -134,52 +135,60 @@ export default function Display() {
             <Table className={gridClass}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className={headClass}>Customer Code</TableHead>
-                  <TableHead className={headClass}>Customer Name</TableHead>
-                  {INPUTS.map((c) => (
-                    <TableHead key={c.key} className={headClass}>{c.label}</TableHead>
+                  {HEADERS.map((h) => (
+                    <TableHead key={h} className={headClass}>{h}</TableHead>
                   ))}
                   {editable && <TableHead className={headClass}>Action</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {outlets.length ? (
-                  outlets.map((r, i) => (
-                    <TableRow key={r.rowName ?? outletKey(r)}>
-                      <TableCell className="text-xs tabular-nums">{r.code}</TableCell>
-                      <TableCell className="min-w-40 text-xs" title={`${r.channel} / ${r.hierarchy}`}>{r.name}</TableCell>
-                      {INPUTS.map((c) => (
-                        <TableCell key={c.key}>
-                          <CellInput
-                            type={c.type === "date" ? "date" : undefined}
-                            numeric={c.type === "number"}
-                            value={r[c.key]}
-                            readOnly={!editable}
-                            onChange={(e) =>
-                              update((d) => {
-                                d.display.selected[i][c.key] = e.target.value;
-                              })
-                            }
-                          />
-                        </TableCell>
-                      ))}
-                      {editable && (
+                  outlets.map((r, i) => {
+                    const set = (key: InputKey | "remark", value: string) =>
+                      update((d) => {
+                        d.display.selected[i][key] = value;
+                      });
+                    const days = displayDays(r);
+                    return (
+                      <TableRow key={r.rowName ?? outletKey(r)}>
+                        <TableCell className="text-xs">{r.channel}</TableCell>
+                        <TableCell className="text-xs">{r.hierarchy}</TableCell>
+                        <TableCell className="text-xs tabular-nums">{r.code}</TableCell>
+                        <TableCell className="min-w-40 text-xs">{r.name}</TableCell>
                         <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-red-600 hover:bg-red-50 hover:text-red-700"
-                            title="Remove outlet"
-                            onClick={() => update((d) => void d.display.selected.splice(i, 1))}
-                          >
-                            <X />
-                          </Button>
+                          <CellSelect value={r.remark} options={withSaved(context.displayTypes, r.remark)} disabled={!editable} onChange={(v) => set("remark", v)} />
                         </TableCell>
-                      )}
-                    </TableRow>
-                  ))
+                        {DATES.map((c) => (
+                          <TableCell key={c.key}>
+                            <CellInput type="date" value={r[c.key]} readOnly={!editable} onChange={(e) => set(c.key, e.target.value)} />
+                          </TableCell>
+                        ))}
+                        <TableCell className={days < 0 ? "text-xs font-semibold text-red-600" : "bg-gray-50/60 text-xs tabular-nums"} title="Tentative Date - Start Date + 1">
+                          {days || "-"}
+                        </TableCell>
+                        {AMOUNTS.map((c) => (
+                          <TableCell key={c.key}>
+                            <CellInput numeric value={r[c.key]} readOnly={!editable} onChange={(e) => set(c.key, e.target.value)} />
+                          </TableCell>
+                        ))}
+                        {editable && (
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-red-600 hover:bg-red-50 hover:text-red-700"
+                              title="Remove outlet"
+                              onClick={() => update((d) => void d.display.selected.splice(i, 1))}
+                            >
+                              <X />
+                            </Button>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    );
+                  })
                 ) : (
-                  <EmptyRow colSpan={INPUTS.length + 3}>Select outlets from the outlet selection list.</EmptyRow>
+                  <EmptyRow colSpan={HEADERS.length + 1}>Select outlets from the outlet selection list.</EmptyRow>
                 )}
               </TableBody>
             </Table>

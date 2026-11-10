@@ -5,15 +5,23 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+KEY_FIELDS = ("country", "channel", "article_code", "article_name", "uom")
+
+
+def clean(value) -> str:
+	"""Trim, and turn the non-breaking spaces of spreadsheet exports into plain spaces."""
+	return " ".join(str(value or "").replace("\xa0", " ").split())
+
 
 class LSPPTTCost(Document):
-	"""Article price master for the LSP Portal: the Article dropdowns of the Sell In and FOC rows
-	and their Original PTT and Cost ("From System"). One price per Country, Channel, Article Code
-	and Article Name: a code can have a second, promotional line ("... PRICE OFF", "(Promo)")."""
+	"""Article price master for the LSP Portal: the brand's articles in the Article dropdowns of the
+	Trade Expense rows and their Original PTT and Cost ("From System") per Region, Channel, Article and UOM.
+	A code can have a second, promotional line ("... PRICE OFF", "(Promo)"), so the name is part of the key."""
 
 	def validate(self):
 		for fieldname in ("country", "channel", "article_code", "article_name"):
-			self.set(fieldname, (self.get(fieldname) or "").strip())
+			self.set(fieldname, clean(self.get(fieldname)))
+		self.uom = self.uom or "EA"
 		self.match_customer_master()
 		self.validate_duplicate()
 
@@ -31,19 +39,12 @@ class LSPPTTCost(Document):
 
 	def validate_duplicate(self):
 		existing = frappe.db.exists(
-			"LSP PTT Cost",
-			{
-				"country": self.country,
-				"channel": self.channel,
-				"article_code": self.article_code,
-				"article_name": self.article_name,
-				"name": ["!=", self.name],
-			},
+			"LSP PTT Cost", {**{f: self.get(f) for f in KEY_FIELDS}, "name": ["!=", self.name]}
 		)
 		if existing:
 			frappe.throw(
-				_("Article {0} - {1} already has a price for {2} / {3}: {4}").format(
-					self.article_code, self.article_name, self.country, self.channel, existing
+				_("Article {0} - {1} ({2}) already has a price for {3} / {4}: {5}").format(
+					self.article_code, self.article_name, self.uom, self.country, self.channel, existing
 				),
 				frappe.DuplicateEntryError,
 			)

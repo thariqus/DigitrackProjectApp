@@ -7,19 +7,14 @@
  "engine": "InnoDB",
  "field_order": [
   "channel",
-  "customer_group",
   "hierarchy",
   "customer_code",
   "customer_name",
   "customer_count",
-  "article",
-  "original_ptt",
-  "discount_ptt",
-  "difference",
-  "uom",
-  "suggested_qty",
-  "total_spend",
+  "invoice_value",
+  "discount_pct",
   "sales_exp",
+  "total_spend",
   "spend_pct"
  ],
  "fields": [
@@ -28,11 +23,6 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Channel"
-  },
-  {
-   "fieldname": "customer_group",
-   "fieldtype": "Data",
-   "label": "Group"
   },
   {
    "fieldname": "hierarchy",
@@ -45,49 +35,18 @@
    "label": "Count of Customer"
   },
   {
-   "fieldname": "article",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Article Details"
-  },
-  {
-   "fieldname": "original_ptt",
-   "fieldtype": "Currency",
-   "label": "Original PTT"
-  },
-  {
-   "fieldname": "discount_ptt",
-   "fieldtype": "Currency",
-   "label": "Discount PTT"
-  },
-  {
-   "fieldname": "difference",
-   "fieldtype": "Currency",
-   "label": "Difference",
-   "read_only": 1
-  },
-  {
-   "fieldname": "uom",
-   "fieldtype": "Select",
-   "label": "UOM",
-   "options": "\nEA\nCTN"
-  },
-  {
-   "fieldname": "suggested_qty",
-   "fieldtype": "Float",
-   "label": "Suggested Qty"
-  },
-  {
    "fieldname": "total_spend",
    "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Total Spend"
+   "label": "Total Spend",
+   "read_only": 1
   },
   {
    "fieldname": "sales_exp",
    "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Sales Exp"
+   "label": "Revenue",
+   "read_only": 1
   },
   {
    "fieldname": "spend_pct",
@@ -106,13 +65,23 @@
    "fieldname": "customer_name",
    "fieldtype": "Data",
    "label": "Customer Name"
+  },
+  {
+   "fieldname": "invoice_value",
+   "fieldtype": "Currency",
+   "label": "Inv. Value"
+  },
+  {
+   "fieldname": "discount_pct",
+   "fieldtype": "Percent",
+   "label": "Disc. %"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-10-31 15:21:14.269282",
+ "modified": "2026-11-09 10:39:40.916173",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "LSP Invoice Discount",

@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { LSP_BASE_PATH } from "../constants";
 import { useLspStore } from "../store";
 import { formatDate, lspOpenPath } from "../utils";
-import { EmptyRow, PageHeader, SectionCard, StatusBadge, headClass } from "../components/shared";
+import { EmptyRow, PageHeader, SectionCard, StatusBadge, TypeBadge, headClass } from "../components/shared";
 
 function QuickCard({ icon, title, text, action }: { icon: ReactNode; title: string; text: string; action: ReactNode }) {
   return (
@@ -47,7 +47,7 @@ export default function LspHome() {
         <QuickCard
           icon={<Plus className="h-5 w-5" />}
           title="New LSP"
-          text="Create a new monthly LSP for a country and brand."
+          text="Create a new monthly LSP for a region and brand."
           action={<Button onClick={() => navigate(`${LSP_BASE_PATH}/new`)}>Create LSP</Button>}
         />
         <QuickCard
@@ -72,7 +72,7 @@ export default function LspHome() {
         <Table>
           <TableHeader>
             <TableRow>
-              {["Month", "Country", "Brand", "Status", "Last Modified", ""].map((h) => (
+              {["Month", "Region", "Brand", "Status", "Last Modified", ""].map((h) => (
                 <TableHead key={h} className={headClass}>{h}</TableHead>
               ))}
             </TableRow>
@@ -83,7 +83,11 @@ export default function LspHome() {
                 <TableRow key={x.id}>
                   <TableCell>{x.month}</TableCell>
                   <TableCell>{x.country}</TableCell>
-                  <TableCell>{x.brand}</TableCell>
+                  <TableCell>
+                    <span className="flex items-center gap-1.5">
+                      {x.brand} <TypeBadge type={x.type} />
+                    </span>
+                  </TableCell>
                   <TableCell><StatusBadge status={x.status} /></TableCell>
                   <TableCell>{formatDate(x.updatedAt)}</TableCell>
                   <TableCell className="text-right">

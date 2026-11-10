@@ -10,6 +10,8 @@ import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import {
   CircleCheckBig,
   ClipboardList,
+  Database,
+  ExternalLink,
   Gift,
   History,
   House,
@@ -28,7 +30,7 @@ import stratexLogo from "./assets/stratex-logo.jpg";
 import { LSP_BASE_PATH } from "./constants";
 import { roleLandingPath } from "./utils";
 import { LspStoreProvider, useLspStore } from "./store";
-import { StatusBadge } from "./components/shared";
+import { StatusBadge, TypeBadge } from "./components/shared";
 import type { LspRole } from "./types";
 
 interface NavItem {
@@ -40,50 +42,39 @@ interface NavItem {
   step?: boolean;
 }
 
+/** Editor steps of the current LSP (read-only for anyone but the Brand Manager preparing it). */
+const STEPS: NavItem[] = [
+  { path: "trade", label: "Trade Expense", title: "Trade Expense", icon: Table2, step: true },
+  { path: "display", label: "Display", title: "Display", icon: Presentation, step: true },
+  { path: "incentive", label: "Incentive", title: "Incentive", icon: Gift, step: true },
+  { path: "summary", label: "Summary", title: "LSP Summary", icon: ClipboardList, step: true },
+];
+
 const NAV: Record<LspRole, NavItem[]> = {
   "Brand Manager": [
     { path: "home", label: "Home", title: "LSP Portal", icon: House },
     { path: "new", label: "New LSP", title: "Create New LSP", icon: Plus },
-    {
-      path: "trade",
-      label: "Trade Expense",
-      title: "Trade Expense",
-      icon: Table2,
-      step: true,
-    },
-    {
-      path: "display",
-      label: "Display",
-      title: "Display",
-      icon: Presentation,
-      step: true,
-    },
-    {
-      path: "incentive",
-      label: "Incentive",
-      title: "Incentive",
-      icon: Gift,
-      step: true,
-    },
-    {
-      path: "summary",
-      label: "Summary",
-      title: "LSP Summary",
-      icon: ClipboardList,
-      step: true,
-    },
+    ...STEPS,
     { path: "history", label: "History", title: "LSP History", icon: History },
   ],
   DGM: [
-    {
-      path: "approvals",
-      label: "My Approvals",
-      title: "My Approvals",
-      icon: CircleCheckBig,
-    },
+    { path: "approvals", label: "My Approvals", title: "My Approvals", icon: CircleCheckBig },
     { path: "history", label: "History", title: "LSP History", icon: History },
   ],
+  // Every LSP read-only (the steps open the LSP last viewed), and the master data in ERP
+  Support: [{ path: "history", label: "All LSPs", title: "LSP History", icon: History }, ...STEPS],
 };
+
+/** LSP masters and settings, maintained by LSP Support in the ERP desk (opens in a new tab). */
+const MASTER_LINKS = [
+  { label: "Master Upload", doctype: "lsp-master-upload" },
+  { label: "Customers", doctype: "lsp-customer" },
+  { label: "Prices (PTT & Cost)", doctype: "lsp-ptt-cost" },
+  { label: "Targets", doctype: "lsp-target" },
+  { label: "Brands", doctype: "lsp-brand" },
+  { label: "Regions", doctype: "lsp-region" },
+  { label: "Settings", doctype: "lsp-settings" },
+];
 
 /**
  * Height left in the viewport below the DigiTrack header, so the portal fits the
@@ -226,6 +217,28 @@ function LspShell() {
           <nav className="hidden flex-col gap-1.5 p-3 md:flex">
             {items.map((i) => navButton(i))}
           </nav>
+          {role === "Support" && (
+            <div className="hidden px-3 pb-3 md:block">
+              <div className="mb-1.5 flex items-center gap-2 px-3 text-[11px] font-bold tracking-wider text-white/55 uppercase">
+                <Database className="h-3.5 w-3.5" /> Master Data
+              </div>
+              <div className="flex flex-col gap-0.5">
+                {MASTER_LINKS.map((m) => (
+                  // The masters are ERP desk forms, outside the portal
+                  <a
+                    key={m.doctype}
+                    href={`/app/${m.doctype}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between rounded-lg px-3 py-1.5 text-sm text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+                  >
+                    {m.label}
+                    <ExternalLink className="h-3 w-3 opacity-60" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
           <nav className="flex gap-1 overflow-x-auto p-2 md:hidden">
             {items.map((i) => navButton(i, true))}
           </nav>
@@ -302,6 +315,7 @@ function LspShell() {
             {routeLsp && (
               <div className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs font-bold text-primary">
                 {routeLsp.month} | {routeLsp.country} | {routeLsp.brand}
+                <TypeBadge type={routeLsp.type} />
                 <StatusBadge status={routeLsp.status} />
               </div>
             )}

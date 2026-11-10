@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { LSP_BASE_PATH } from "../constants";
 import { useLspStore } from "../store";
 import { fmt, formatDate, roleLandingPath } from "../utils";
-import { EmptyRow, PageHeader, SectionCard, headClass, numClass } from "../components/shared";
+import { EmptyRow, PageHeader, SectionCard, TypeBadge, headClass, numClass } from "../components/shared";
 
 export default function Approvals() {
   const navigate = useNavigate();
@@ -30,7 +30,7 @@ export default function Approvals() {
         <Table>
           <TableHeader>
             <TableRow>
-              {["Month", "Country", "Brand", "Submitted By", "Submitted", "Due", "With", "Total LSP Spend", ""].map((h, i) => (
+              {["Month", "Region", "Brand", "Submitted By", "Submitted", "Due", "With", "Total LSP Spend", ""].map((h, i) => (
                 <TableHead key={h} className={cn(headClass, i === 7 && "text-right")}>{h}</TableHead>
               ))}
             </TableRow>
@@ -41,7 +41,11 @@ export default function Approvals() {
                 <TableRow key={x.id}>
                   <TableCell>{x.month}</TableCell>
                   <TableCell>{x.country}</TableCell>
-                  <TableCell>{x.brand}</TableCell>
+                  <TableCell>
+                    <span className="flex items-center gap-1.5">
+                      {x.brand} <TypeBadge type={x.type} />
+                    </span>
+                  </TableCell>
                   <TableCell>{x.createdBy}</TableCell>
                   <TableCell>{formatDate(x.submittedAt)}</TableCell>
                   <TableCell className={cn(x.task?.slaStatus === "Breached" && "font-semibold text-red-600")}>

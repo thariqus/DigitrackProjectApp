@@ -1,0 +1,138 @@
+{
+ "actions": [],
+ "allow_import": 1,
+ "allow_rename": 1,
+ "autoname": "field:region_name",
+ "creation": "2026-11-09 10:39:39.378991",
+ "description": "Regions of the LSP Portal (the LSP's Country / Region) and their calculation logic. Restrict a user to regions with User Permissions on LSP Region.",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "region_name",
+  "disabled",
+  "cb_logic",
+  "qps_logic",
+  "margin_support_logic"
+ ],
+ "fields": [
+  {
+   "description": "Upper case, as in the LSP masters (e.g. UAE, RIYADH).",
+   "fieldname": "region_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Region",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "0",
+   "description": "A disabled region is not offered for new LSPs.",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "label": "Disabled"
+  },
+  {
+   "fieldname": "cb_logic",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Gift Qty from QPS Qty",
+   "description": "Gift Qty from QPS Qty: Gift Qty = Total Qty / QPS Qty (rounded down), Spend = Gift Qty x Gift Value. Gift Qty by Remark: Gift Qty is entered (Voucher: one per customer), Gold Coin Spend = Count x Gift Qty x Gift Value, Voucher Spend = Count x Gift Value.",
+   "fieldname": "qps_logic",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "QPS Logic",
+   "options": "Gift Qty from QPS Qty\nGift Qty by Remark",
+   "reqd": 1
+  },
+  {
+   "default": "Cost less Revised Cost",
+   "description": "Cost less Revised Cost: Difference = Cost - Offer PTT x (1 - Req. Margin), Revenue = Qty x Offer PTT. A&P Support: Total Cost = LC + A&P, Difference = Moving Cost - (Moving Cost - A&P), Revenue = Qty x Original PTT.",
+   "fieldname": "margin_support_logic",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Margin Support Logic",
+   "options": "Cost less Revised Cost\nA&P Support",
+   "reqd": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-11-09 10:39:39.378991",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "LSP Region",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Flow Administrator",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "LSP Support",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "LSP Brand Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "LSP DGM",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "region_name",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "region_name",
+ "track_changes": 1
+}
