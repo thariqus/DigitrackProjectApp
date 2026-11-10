@@ -6,37 +6,35 @@
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
-  "customer_count",
-  "planned_sale",
   "incentive_type",
+  "name_count",
+  "planned_sale",
   "value",
   "pct_to_sale",
+  "remarks",
   "attachment"
  ],
  "fields": [
   {
-   "fieldname": "customer_count",
-   "fieldtype": "Int",
-   "in_list_view": 1,
-   "label": "No. of Customer"
-  },
-  {
    "fieldname": "planned_sale",
    "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Planned Sale"
+   "label": "Planned Sale",
+   "read_only": 1
   },
   {
    "fieldname": "incentive_type",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Incentive Type"
+   "label": "Incentive Type",
+   "read_only": 1
   },
   {
    "fieldname": "value",
    "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Value"
+   "label": "Value",
+   "read_only": 1
   },
   {
    "fieldname": "pct_to_sale",
@@ -49,13 +47,25 @@
    "fieldname": "attachment",
    "fieldtype": "Attach",
    "label": "Attachment"
+  },
+  {
+   "fieldname": "name_count",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "No. of Names",
+   "read_only": 1
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-10-26 17:49:54.975487",
+ "modified": "2026-11-09 10:39:41.667598",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "LSP Incentive Summary",

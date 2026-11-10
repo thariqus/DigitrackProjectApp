@@ -7,12 +7,11 @@
  "engine": "InnoDB",
  "field_order": [
   "channel",
-  "customer_group",
   "hierarchy",
   "customer_code",
   "customer_name",
-  "customer_count",
-  "article",
+  "article_code",
+  "article_name",
   "uom",
   "original_rsp",
   "discount_rsp",
@@ -30,31 +29,15 @@
    "label": "Channel"
   },
   {
-   "fieldname": "customer_group",
-   "fieldtype": "Data",
-   "label": "Group"
-  },
-  {
    "fieldname": "hierarchy",
    "fieldtype": "Data",
    "label": "Hierarchy"
   },
   {
-   "fieldname": "customer_count",
-   "fieldtype": "Int",
-   "label": "Count of Customer"
-  },
-  {
-   "fieldname": "article",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Article Details"
-  },
-  {
    "fieldname": "uom",
    "fieldtype": "Select",
    "label": "UOM",
-   "options": "\nEA\nCTN"
+   "options": "EA\nCTN"
   },
   {
    "fieldname": "original_rsp",
@@ -64,7 +47,7 @@
   {
    "fieldname": "discount_rsp",
    "fieldtype": "Currency",
-   "label": "Discount RSP"
+   "label": "Offer RSP"
   },
   {
    "fieldname": "difference",
@@ -81,13 +64,15 @@
    "fieldname": "total_spend",
    "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Total Spend"
+   "label": "Total Spend",
+   "read_only": 1
   },
   {
    "fieldname": "sales_exp",
    "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Sales Exp"
+   "label": "Revenue",
+   "read_only": 1
   },
   {
    "fieldname": "spend_pct",
@@ -106,13 +91,24 @@
    "fieldname": "customer_name",
    "fieldtype": "Data",
    "label": "Customer Name"
+  },
+  {
+   "fieldname": "article_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Article Code"
+  },
+  {
+   "fieldname": "article_name",
+   "fieldtype": "Data",
+   "label": "Article Name"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-10-31 15:21:14.419597",
+ "modified": "2026-11-09 10:39:41.064517",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "LSP Sell Out",

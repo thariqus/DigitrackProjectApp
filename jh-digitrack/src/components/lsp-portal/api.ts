@@ -2,12 +2,11 @@ import { toast } from "sonner";
 
 import frappe from "@/utils/frappe-client";
 
-import { TRADE_CONFIG, TRADE_TYPES } from "./constants";
+import { BEGINNING_OF_MONTH, MS_STANDARD, QPS_FROM_QTY, TRADE_CONFIG, TRADE_TYPES } from "./constants";
 import { defaultSummaryInputs } from "./utils";
 import type {
   DisplayOutlet,
   IncentiveDetailRow,
-  IncentiveDetailType,
   IncentiveSummaryRow,
   Lsp,
   LspArticle,
@@ -15,7 +14,12 @@ import type {
   LspStatus,
   LspSummary,
   LspTask,
+  LspType,
+  MarginSupportLogic,
   PortalContext,
+  PortalRegion,
+  QpsLogic,
+  RelatedLsp,
   SummaryInputs,
   TradeColumn,
   TradeRow,
@@ -90,16 +94,16 @@ const fieldOf = (key: string) =>
 
 const TRADE_TABLE: Record<TradeType, string> = {
   sellIn: "sell_in",
-  invoiceDiscount: "invoice_discount",
   foc: "foc",
   qps: "qps",
-  sellOut: "sell_out",
   marginSupport: "margin_support",
+  sellOut: "sell_out",
+  invoiceDiscount: "invoice_discount",
 };
 
 const SUMMARY_KEYS = Object.keys(defaultSummaryInputs()) as (keyof SummaryInputs)[];
 
-/** Calculated columns are set on the server (`_calc_trade_rows` and the record's server script); they are never sent. */
+/** Calculated columns are set on the server (`lsp_calculations.py`); they are never sent. */
 const inputColumns = (type: TradeType) => TRADE_CONFIG[type].columns.filter((c) => c.kind !== "calc");
 const isNumeric = (c: TradeColumn) => c.kind === "number" || c.kind === "price";
 
@@ -125,6 +129,8 @@ function mapSummary(d: Doc): LspSummary {
     monthDate: str(d.lsp_month),
     country: str(d.country),
     brand: str(d.brand),
+    type: ((d.lsp_type as LspType) || BEGINNING_OF_MONTH),
+    parentId: str(d.parent_lsp),
     status: (d.lsp_status as LspStatus) || "Draft",
     createdBy: str(d.owner_name || d.owner),
     createdAt: iso(d.creation),
@@ -153,9 +159,27 @@ function mapLsp(d: Doc): Lsp {
     ])
   ) as Record<TradeType, TradeRow[]>;
 
+  const logic = (d.logic as Row | undefined) ?? {};
   return {
     ...mapSummary(d),
     hasDraft: Boolean(d.has_draft),
+    logic: {
+      qpsLogic: ((logic.qps_logic as QpsLogic) || QPS_FROM_QTY),
+      marginSupportLogic: ((logic.margin_support_logic as MarginSupportLogic) || MS_STANDARD),
+      msGroupColumns: Boolean(Number(logic.ms_group_columns ?? 1)),
+    },
+    related: rows("related").map(
+      (r): RelatedLsp => ({
+        id: str(r.name),
+        type: (r.lsp_type as LspType) || BEGINNING_OF_MONTH,
+        status: (r.lsp_status as LspStatus) || "Draft",
+        tradeSpend: Number(r.trade_spend) || 0,
+        displaySpend: Number(r.display_spend) || 0,
+        incentiveSpend: Number(r.incentive_spend) || 0,
+        lspSpend: Number(r.lsp_spend) || 0,
+      })
+    ),
+    midMonthCutoff: str(d.mid_month_cutoff),
     target: d.target
       ? {
           budgetValue: Number((d.target as Row).budget_value) || 0,
@@ -171,7 +195,6 @@ function mapLsp(d: Doc): Lsp {
           rowName: (r.name as string) || undefined,
           code: str(r.customer_code),
           name: str(r.customer_name),
-          group: str(r.customer_group),
           hierarchy: str(r.hierarchy),
           channel: str(r.channel),
           remark: str(r.remark),
@@ -179,7 +202,6 @@ function mapLsp(d: Doc): Lsp {
           tentativeDate: str(r.tentative_date),
           salesValue: cellValue(r.sales_value),
           displayAmount: cellValue(r.display_amount),
-          actualSales: cellValue(r.actual_sales),
         })
       ),
     },
@@ -187,21 +209,22 @@ function mapLsp(d: Doc): Lsp {
       summary: rows("incentive_summary").map(
         (r): IncentiveSummaryRow => ({
           rowName: (r.name as string) || undefined,
-          customerCount: cellValue(r.customer_count),
-          plannedSale: cellValue(r.planned_sale),
           incentiveType: str(r.incentive_type),
-          value: cellValue(r.value),
+          nameCount: Number(r.name_count) || 0,
+          plannedSale: Number(r.planned_sale) || 0,
+          value: Number(r.value) || 0,
+          remarks: str(r.remarks),
           attachment: str(r.attachment),
         })
       ),
       details: rows("incentive_details").map(
         (r): IncentiveDetailRow => ({
           rowName: (r.name as string) || undefined,
-          type: ((r.recipient_type as string) || "Customer") as IncentiveDetailType,
-          summary: str(r.summary),
-          no: cellValue(r.count),
           incentiveType: str(r.incentive_type),
-          names: str(r.names),
+          customerCode: str(r.customer_code),
+          name: str(r.recipient_name),
+          salesPlanned: cellValue(r.sales_planned),
+          value: cellValue(r.value),
         })
       ),
     },
@@ -228,7 +251,6 @@ export function toRecordValues(lsp: Lsp): Row {
       withName(r.rowName, {
         customer_code: r.code,
         customer_name: r.name,
-        customer_group: r.group,
         hierarchy: r.hierarchy,
         channel: r.channel,
         remark: r.remark,
@@ -236,25 +258,23 @@ export function toRecordValues(lsp: Lsp): Row {
         tentative_date: r.tentativeDate || null,
         sales_value: n(r.salesValue),
         display_amount: n(r.displayAmount),
-        actual_sales: n(r.actualSales),
       })
     ),
+    // The server builds the summary from the details; only the type's Remarks and Attachment are input
     incentive_summary: lsp.incentive.summary.map((r) =>
       withName(r.rowName, {
-        customer_count: n(r.customerCount),
-        planned_sale: n(r.plannedSale),
         incentive_type: r.incentiveType,
-        value: n(r.value),
+        remarks: r.remarks,
         attachment: r.attachment || null,
       })
     ),
     incentive_details: lsp.incentive.details.map((r) =>
       withName(r.rowName, {
-        recipient_type: r.type,
-        summary: r.summary,
-        count: n(r.no),
         incentive_type: r.incentiveType,
-        names: r.names,
+        customer_code: r.customerCode,
+        recipient_name: r.name,
+        sales_planned: n(r.salesPlanned),
+        value: n(r.value),
       })
     ),
   };
@@ -286,10 +306,25 @@ export const lspApi = {
       fullName: str(c.full_name),
       isBrandManager: Boolean(c.is_brand_manager),
       isDgm: Boolean(c.is_dgm),
+      isSupport: Boolean(c.is_support),
       brands: (c.brands as string[]) ?? [],
       countries: (c.countries as string[]) ?? [],
+      regions: ((c.regions as Row[]) ?? []).map(
+        (r): PortalRegion => ({
+          name: str(r.name),
+          qpsLogic: (r.qps_logic as QpsLogic) || QPS_FROM_QTY,
+          marginSupportLogic: (r.margin_support_logic as MarginSupportLogic) || MS_STANDARD,
+          msGroupColumns: Boolean(Number(r.ms_group_columns ?? 1)),
+        })
+      ),
       statuses: ((c.statuses as LspStatus[]) ?? []),
       uoms: (c.uoms as string[]) ?? [],
+      qpsUoms: (c.qps_uoms as string[]) ?? [],
+      qpsRemarks: (c.qps_remarks as string[]) ?? [],
+      displayTypes: (c.display_types as string[]) ?? [],
+      marginSupportGroups: (c.margin_support_groups as string[]) ?? [],
+      incentiveTypes: (c.incentive_types as string[]) ?? [],
+      midMonthCutoffDay: Number(c.mid_month_cutoff_day) || 0,
     };
   },
 
@@ -302,12 +337,13 @@ export const lspApi = {
       hierarchy: str(r.hierarchy),
     })),
 
-  /** Article prices of one country from the `LSP PTT Cost` master. */
-  getArticles: async (country: string): Promise<LspArticle[]> =>
-    (await get<Row[]>("get_articles", { country })).map((r) => ({
+  /** The brand's article prices of one region from the `LSP PTT Cost` master (per channel and UOM). */
+  getArticles: async (country: string, brand: string): Promise<LspArticle[]> =>
+    (await get<Row[]>("get_articles", { country, brand })).map((r) => ({
       channel: str(r.channel),
       code: str(r.article_code),
       name: str(r.article_name),
+      uom: str(r.uom),
       ptt: Number(r.ptt) || 0,
       cost: Number(r.cost) || 0,
     })),
@@ -326,6 +362,9 @@ export const lspApi = {
     });
     return res.name;
   },
+
+  /** Starts a Mid-Month Addition to an approved LSP. Returns the new LSP's name. */
+  createMidMonth: async (parent: string) => (await post<{ name: string }>("create_mid_month", { parent })).name,
 
   saveLsp: (lsp: Lsp) => post<Message>("save_lsp", { name: lsp.id, values: toRecordValues(lsp) }),
   submitLsp: (lsp: Lsp) => post<Message>("submit_lsp", { name: lsp.id, values: toRecordValues(lsp) }),

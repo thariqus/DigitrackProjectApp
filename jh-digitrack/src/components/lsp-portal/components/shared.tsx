@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import { buildDisplaySummary, fmt, pct, tradeOverview } from "../utils";
-import type { DisplayOutlet, IncentiveSummaryRow, Lsp, LspStatus } from "../types";
+import type { DisplayOutlet, IncentiveSummaryRow, Lsp, LspStatus, LspType } from "../types";
 
 const STATUS_STYLES: Record<LspStatus, string> = {
   Draft: "bg-slate-100 text-slate-700 border-slate-200",
@@ -27,6 +27,16 @@ export function StatusBadge({ status }: { status: LspStatus }) {
   return (
     <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", STATUS_STYLES[status])}>
       {status}
+    </span>
+  );
+}
+
+/** "Mid-Month" marker for Mid-Month Additions (Beginning of Month LSPs show nothing). */
+export function TypeBadge({ type }: { type: LspType }) {
+  if (type !== "Mid-Month Addition") return null;
+  return (
+    <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-sky-700">
+      Mid-Month
     </span>
   );
 }
@@ -215,7 +225,7 @@ export function TradeOverviewTable({ lsp }: { lsp: Lsp }) {
 
 export function DisplaySummaryTable({ outlets }: { outlets: DisplayOutlet[] }) {
   const rows = buildDisplaySummary(outlets);
-  const headers = ["Channel", "Remark", "No. of Ols", "Display Amount", "Sales Projection", "Exp. ROI", "Actual Sales", "Actual ROI"];
+  const headers = ["Channel", "Display Type", "No. of Ols", "Display Amount", "Sales Projection", "Expense %"];
   return (
     <Table className={gridClass}>
       <TableHeader>
@@ -234,9 +244,7 @@ export function DisplaySummaryTable({ outlets }: { outlets: DisplayOutlet[] }) {
               <TableCell className="tabular-nums">{r.outlets}</TableCell>
               <TableCell className="tabular-nums">{fmt(r.displayAmount)}</TableCell>
               <TableCell className="tabular-nums">{fmt(r.salesProjection)}</TableCell>
-              <TableCell className="tabular-nums">{fmt(r.expectedRoi)}</TableCell>
-              <TableCell className="tabular-nums">{fmt(r.actualSales)}</TableCell>
-              <TableCell className="tabular-nums">{fmt(r.actualRoi)}</TableCell>
+              <TableCell className="tabular-nums">{fmt(r.expensePct)}%</TableCell>
             </TableRow>
           ))
         ) : (
@@ -248,7 +256,7 @@ export function DisplaySummaryTable({ outlets }: { outlets: DisplayOutlet[] }) {
 }
 
 export function IncentiveSummaryReadOnly({ rows }: { rows: IncentiveSummaryRow[] }) {
-  const headers = ["No. of Customer", "Planned Sale", "Incentive Type", "Value", "% to Sale"];
+  const headers = ["Incentive Type", "No. of Names", "Planned Sale", "Value", "% to Sale", "Remarks"];
   return (
     <Table className={gridClass}>
       <TableHeader>
@@ -262,11 +270,12 @@ export function IncentiveSummaryReadOnly({ rows }: { rows: IncentiveSummaryRow[]
         {rows.length ? (
           rows.map((r, i) => (
             <TableRow key={i}>
-              <TableCell className="tabular-nums">{fmt(r.customerCount)}</TableCell>
-              <TableCell className="tabular-nums">{fmt(r.plannedSale)}</TableCell>
               <TableCell>{r.incentiveType}</TableCell>
+              <TableCell className="tabular-nums">{r.nameCount}</TableCell>
+              <TableCell className="tabular-nums">{fmt(r.plannedSale)}</TableCell>
               <TableCell className="tabular-nums">{fmt(r.value)}</TableCell>
               <TableCell className="tabular-nums">{fmt(pct(r.value, r.plannedSale))}%</TableCell>
+              <TableCell>{r.remarks || "-"}</TableCell>
             </TableRow>
           ))
         ) : (

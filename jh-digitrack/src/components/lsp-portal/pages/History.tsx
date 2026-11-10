@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { Copy, Eye, FileSpreadsheet, MoreVertical, Plus, Search } from "lucide-react";
+import { CalendarPlus, Copy, Eye, FileSpreadsheet, MoreVertical, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -11,10 +11,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 import { lspApi, notifyError } from "../api";
 import { LSP_BASE_PATH } from "../constants";
-import { exportLspToExcel } from "../export";
+import { exportLspFamily } from "../export";
 import { useLspStore } from "../store";
-import { formatDate, lspOpenPath, nextMonth, planningMonths } from "../utils";
-import { EmptyRow, FieldSelect, Notice, PageHeader, SectionCard, StatusBadge, headClass } from "../components/shared";
+import { canExport, formatDate, isMidMonth, lspOpenPath, nextMonth, planningMonths } from "../utils";
+import { EmptyRow, FieldSelect, Notice, PageHeader, SectionCard, StatusBadge, TypeBadge, headClass } from "../components/shared";
 import type { LspSummary } from "../types";
 
 const ALL = "All";
@@ -62,7 +62,7 @@ function DuplicateDialog({ source, onClose }: { source: LspSummary; onClose: () 
 
         <div className="grid gap-4 sm:grid-cols-3">
           <FieldSelect label="New month *" value={fields.month} options={months.map((m) => m.label)} onChange={(month) => setFields((f) => ({ ...f, month }))} />
-          <FieldSelect label="Country *" value={fields.country} options={context.countries} onChange={(country) => setFields((f) => ({ ...f, country }))} />
+          <FieldSelect label="Region *" value={fields.country} options={context.countries} onChange={(country) => setFields((f) => ({ ...f, country }))} />
           <FieldSelect label="Brand *" value={fields.brand} options={context.brands} onChange={(brand) => setFields((f) => ({ ...f, brand }))} />
         </div>
 
@@ -81,7 +81,7 @@ function DuplicateDialog({ source, onClose }: { source: LspSummary; onClose: () 
 
 export default function LspHistory() {
   const navigate = useNavigate();
-  const { lsps, role, context } = useLspStore();
+  const { lsps, role, context, createMidMonth } = useLspStore();
   const [filters, setFilters] = useState({ month: ALL, country: ALL, brand: ALL, status: ALL });
   const [search, setSearch] = useState("");
   const [duplicating, setDuplicating] = useState<LspSummary | null>(null);
@@ -106,9 +106,19 @@ export default function LspHistory() {
     )
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
+  const onMidMonth = async (summary: LspSummary) => {
+    try {
+      const name = await createMidMonth(summary.id);
+      toast.success(`Mid-Month Addition ${name} created.`);
+      navigate(`${LSP_BASE_PATH}/lsp/${name}/trade`);
+    } catch (error) {
+      notifyError(error, "The Mid-Month Addition could not be created.");
+    }
+  };
+
   const onExport = async (summary: LspSummary) => {
     try {
-      exportLspToExcel(await lspApi.getLsp(summary.id));
+      await exportLspFamily(await lspApi.getLsp(summary.id));
       toast.success("Excel workbook downloaded.");
     } catch (err) {
       console.error(err);
@@ -120,7 +130,11 @@ export default function LspHistory() {
     <div>
       <PageHeader
         title="LSP History"
-        description="Every LSP in one place. View, duplicate and export without changing the approved original."
+        description={
+          role === "Support"
+            ? "Every LSP of every region, read-only. Approved LSPs can be exported to Excel."
+            : "Every LSP in one place. View, duplicate and export without changing the approved original."
+        }
         actions={
           role === "Brand Manager" && (
             <Button onClick={() => navigate(`${LSP_BASE_PATH}/new`)}>
@@ -133,7 +147,7 @@ export default function LspHistory() {
       <SectionCard>
         <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <FieldSelect label="Month" value={filters.month} options={[ALL, ...months]} onChange={setFilter("month")} />
-          <FieldSelect label="Country" value={filters.country} options={[ALL, ...context.countries]} onChange={setFilter("country")} />
+          <FieldSelect label="Region" value={filters.country} options={[ALL, ...context.countries]} onChange={setFilter("country")} />
           <FieldSelect label="Brand" value={filters.brand} options={[ALL, ...context.brands]} onChange={setFilter("brand")} />
           <FieldSelect label="Status" value={filters.status} options={[ALL, ...context.statuses]} onChange={setFilter("status")} />
           <label className="flex flex-col gap-1.5">
@@ -148,7 +162,7 @@ export default function LspHistory() {
         <Table>
           <TableHeader>
             <TableRow>
-              {["Month", "Country", "Brand", "Status", "Created By", "Created", "Approved By", "Approved", ""].map((h) => (
+              {["Month", "Region", "Brand", "Type", "Status", "Created By", "Created", "Approved By", "Approved", ""].map((h) => (
                 <TableHead key={h} className={headClass}>{h}</TableHead>
               ))}
             </TableRow>
@@ -160,6 +174,15 @@ export default function LspHistory() {
                   <TableCell>{x.month}</TableCell>
                   <TableCell>{x.country}</TableCell>
                   <TableCell>{x.brand}</TableCell>
+                  <TableCell>
+                    {isMidMonth(x) ? (
+                      <span className="flex items-center gap-1.5 text-xs" title={`Added to ${x.parentId}`}>
+                        <TypeBadge type={x.type} /> {x.parentId}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">Beginning of Month</span>
+                    )}
+                  </TableCell>
                   <TableCell><StatusBadge status={x.status} /></TableCell>
                   <TableCell>{x.createdBy}</TableCell>
                   <TableCell>{formatDate(x.createdAt)}</TableCell>
@@ -181,16 +204,23 @@ export default function LspHistory() {
                             <Copy /> Duplicate LSP
                           </DropdownMenuItem>
                         )}
-                        <DropdownMenuItem onClick={() => onExport(x)}>
-                          <FileSpreadsheet /> Export to Excel
-                        </DropdownMenuItem>
+                        {role === "Brand Manager" && !isMidMonth(x) && x.status === "Approved" && (
+                          <DropdownMenuItem onClick={() => onMidMonth(x)}>
+                            <CalendarPlus /> Add Mid-Month Promotions
+                          </DropdownMenuItem>
+                        )}
+                        {canExport(x, role) && (
+                          <DropdownMenuItem onClick={() => onExport(x)}>
+                            <FileSpreadsheet /> Export to Excel
+                          </DropdownMenuItem>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
                 </TableRow>
               ))
             ) : (
-              <EmptyRow colSpan={9}>No LSPs match the selected filters.</EmptyRow>
+              <EmptyRow colSpan={10}>No LSPs match the selected filters.</EmptyRow>
             )}
           </TableBody>
         </Table>

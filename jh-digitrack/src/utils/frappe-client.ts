@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { FrappeApp } from "frappe-js-sdk";
 import { toast } from "sonner";
 import { HtmlRender } from "@/components/utils/html-render";
@@ -16,9 +17,9 @@ frappe.axios.interceptors.response.use(undefined, function (error) {
   // Get the error message
   const { message } = JSON.parse(err);
 
-  // Show the error message
+  // Show the error message (HtmlRender uses a hook, so it must be rendered as an element, not called)
   console.error(message);
-  toast.error(HtmlRender({ content: message }).toString());
+  toast.error(createElement(HtmlRender, { content: message }));
 });
 
 export default {

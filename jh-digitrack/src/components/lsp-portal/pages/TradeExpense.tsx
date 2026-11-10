@@ -1,48 +1,48 @@
 import { useState } from "react";
-import { Plus, X } from "lucide-react";
+import { AlertTriangle, Plus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-import { TRADE_CONFIG, TRADE_TYPES } from "../constants";
+import { OTHER_REMARK, PRICED_TYPES, TRADE_CONFIG, TRADE_TYPES } from "../constants";
 import { useLspArticles, useLspCustomers, useLspStore } from "../store";
 import {
   applyPrices,
   articleChoices,
-  calcTradeField,
+  cellValue,
   customerChoices,
   fmt,
-  hasManualPrices,
+  isManualPrice,
+  rowWarning,
   setArticleCell,
   setCustomerCell,
+  visibleColumns,
   withSaved,
 } from "../utils";
 import { CellInput, CellSelect, EmptyRow, PageHeader, SectionCard, gridClass, headClass } from "../components/shared";
 import { SaveDraftButton, StepFooter, useLspEditor } from "../components/editor";
-import type { TradeRow, TradeType } from "../types";
+import type { TradeColumn, TradeRow, TradeType } from "../types";
+
+const PERCENT_KEYS = new Set(["spendPct"]);
 
 export default function TradeExpense() {
   const { lsp, editable, update } = useLspEditor();
   const { context } = useLspStore();
   const [active, setActive] = useState<TradeType>("sellIn");
   const { data: customers = [], isLoading: customersLoading } = useLspCustomers(lsp.country);
-  const { data: articles = [], isLoading: articlesLoading } = useLspArticles(lsp.country);
+  const { data: articles = [], isLoading: articlesLoading } = useLspArticles(lsp.country, lsp.brand);
 
-  const cfg = TRADE_CONFIG[active];
+  const columns = visibleColumns(active, lsp.logic);
   const rows = lsp.tradeExpense[active];
-  const hasArticles = cfg.columns.some((c) => c.kind === "article");
+  const priced = PRICED_TYPES.includes(active);
+  const hasArticles = columns.some((c) => c.kind === "article");
 
   const setCell = (index: number, key: string, value: string) =>
     update((d) => {
       d.tradeExpense[active][index][key] = value;
     });
-
-  /** Original PTT / Cost from the LSP PTT Cost master, unless the row's prices are entered manually (FOC in CTN). */
-  const reprice = (row: TradeRow) => {
-    if (!hasManualPrices(active, row)) applyPrices(row, articles);
-  };
 
   /** Channel -> Hierarchy -> Customer; the articles and their prices depend on the channel. */
   const setCustomer = (index: number, key: string, value: string) =>
@@ -51,10 +51,10 @@ export default function TradeExpense() {
       setCustomerCell(row, key, value, customers);
       if (key === "channel" && hasArticles) {
         // Articles are priced per channel: keep the ones the new channel has
-        const choices = articleChoices(articles, row);
+        const choices = articleChoices(articles, row, active);
         if (!choices.articleCode.includes(String(row.articleCode ?? ""))) row.articleCode = row.articleName = "";
         if (!choices.focArticleCode.includes(String(row.focArticleCode ?? ""))) row.focArticleCode = row.focArticleName = "";
-        reprice(row);
+        if (priced) applyPrices(active, row, articles);
       }
     });
 
@@ -62,21 +62,83 @@ export default function TradeExpense() {
     update((d) => {
       const row = d.tradeExpense[active][index];
       setArticleCell(row, key, value, articles);
-      reprice(row);
+      if (priced) applyPrices(active, row, articles);
     });
 
-  /** FOC in CTN: the EA prices of the master do not apply, so they are cleared for manual entry; back to EA fetches them again. */
-  const setUom = (index: number, value: string) =>
+  const setSelect = (index: number, column: TradeColumn, value: string) =>
     update((d) => {
       const row = d.tradeExpense[active][index];
-      const wasManual = hasManualPrices(active, row);
-      row.uom = value;
-      if (hasManualPrices(active, row)) {
-        if (!wasManual) row.originalPtt = row.cost = "";
-      } else if (wasManual) {
-        applyPrices(row, articles);
-      }
+      row[column.key] = value;
+      // The price depends on Article + UOM
+      if (column.key === "uom" && priced) applyPrices(active, row, articles);
+      if (column.key === "remark" && value !== OTHER_REMARK) row.remarkOther = "";
     });
+
+  const renderCell = (row: TradeRow, i: number, c: TradeColumn, choices: Record<string, Record<string, string[]>>) => {
+    if (c.kind === "calc" || c.derived?.(row, lsp.logic)) {
+      const v = cellValue(active, row, c, lsp.logic);
+      return (
+        <TableCell key={c.key} className="bg-gray-50/60 text-xs font-medium tabular-nums" title={c.hint}>
+          {typeof v === "string" ? v : fmt(v)}
+          {PERCENT_KEYS.has(c.key) && "%"}
+        </TableCell>
+      );
+    }
+    if (c.kind === "price") {
+      if (isManualPrice(active, row, c.key, articles)) {
+        const missing = editable && !(Number(row[c.key]) > 0);
+        return (
+          <TableCell key={c.key} title="Not in the LSP PTT Cost master for this article and UOM (or Select All): enter it">
+            <CellInput
+              numeric
+              value={row[c.key] ?? ""}
+              readOnly={!editable}
+              className={cn("border-amber-300 bg-amber-50", missing && "border-red-400")}
+              onChange={(e) => setCell(i, c.key, e.target.value)}
+            />
+          </TableCell>
+        );
+      }
+      return (
+        <TableCell key={c.key} className="bg-gray-50 text-xs tabular-nums text-gray-700" title="From the LSP PTT Cost master (article and UOM)">
+          {fmt(row[c.key])}
+        </TableCell>
+      );
+    }
+    if (c.kind === "customer" || c.kind === "article") {
+      const value = String(row[c.key] ?? "");
+      return (
+        <TableCell key={c.key}>
+          <CellSelect
+            value={value}
+            options={withSaved(choices[c.kind][c.key] ?? [], value)}
+            disabled={!editable}
+            onChange={(v) => (c.kind === "customer" ? setCustomer : setArticle)(i, c.key, v)}
+          />
+        </TableCell>
+      );
+    }
+    if (c.kind === "select") {
+      const value = String(row[c.key] ?? "");
+      return (
+        <TableCell key={c.key}>
+          <CellSelect value={value} options={withSaved(c.source ? context[c.source] : [], value)} disabled={!editable} onChange={(v) => setSelect(i, c, v)} />
+        </TableCell>
+      );
+    }
+    const otherOff = c.key === "remarkOther" && row.remark !== OTHER_REMARK;
+    return (
+      <TableCell key={c.key}>
+        <CellInput
+          numeric={c.kind === "number"}
+          value={row[c.key] ?? ""}
+          readOnly={!editable || otherOff}
+          placeholder={otherOff ? "-" : undefined}
+          onChange={(e) => setCell(i, c.key, e.target.value)}
+        />
+      </TableCell>
+    );
+  };
 
   return (
     <div>
@@ -111,18 +173,29 @@ export default function TradeExpense() {
 
         {editable && !customersLoading && !customers.length && (
           <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            No customers for {lsp.country || "this country"} in the LSP Customer master. Ask an administrator to add them to pick Channel, Hierarchy and Customer.
+            No customers for {lsp.country || "this region"} in the LSP Customer master. Ask LSP Support to add them to pick Channel, Hierarchy and Customer.
           </p>
         )}
 
         {editable && hasArticles && !articlesLoading && !articles.length && (
           <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            No articles for {lsp.country || "this country"} in the LSP PTT Cost master. Ask an administrator to add them to pick articles and their PTT / Cost.
+            No {lsp.brand} articles for {lsp.country || "this region"} in the LSP PTT Cost master. Ask LSP Support to add them to pick articles and their PTT / Cost.
+          </p>
+        )}
+
+        {priced && (
+          <p className="mb-3 text-xs text-muted-foreground">
+            Original PTT and Cost come from the LSP PTT Cost master for the article and UOM. Amber cells are not in the master (or the article is
+            Select All): enter them before submitting.
           </p>
         )}
 
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-gray-900">{cfg.label} expenses</h3>
+          <h3 className="text-sm font-semibold text-gray-900">
+            {TRADE_CONFIG[active].label} expenses
+            {active === "qps" && <span className="ml-2 font-normal text-muted-foreground">({lsp.logic.qpsLogic})</span>}
+            {active === "marginSupport" && <span className="ml-2 font-normal text-muted-foreground">({lsp.logic.marginSupportLogic})</span>}
+          </h3>
           {editable && (
             <Button size="sm" onClick={() => update((d) => void d.tradeExpense[active].push({}))}>
               <Plus /> Add row
@@ -134,8 +207,8 @@ export default function TradeExpense() {
           <TableHeader>
             <TableRow>
               <TableHead className={headClass}>#</TableHead>
-              {cfg.columns.map((c) => (
-                <TableHead key={c.key} className={headClass}>
+              {columns.map((c) => (
+                <TableHead key={c.key} className={headClass} title={c.hint}>
                   {c.label}
                 </TableHead>
               ))}
@@ -146,64 +219,24 @@ export default function TradeExpense() {
             {rows.length ? (
               rows.map((row, i) => {
                 // Narrowed per row once; the dropdowns of the row share them
-                const choices = { customer: customerChoices(customers, row), article: hasArticles ? articleChoices(articles, row) : {} };
+                const choices = {
+                  customer: customerChoices(customers, row),
+                  article: hasArticles ? articleChoices(articles, row, active) : {},
+                };
+                const warning = rowWarning(active, row, lsp.logic);
                 return (
-                  <TableRow key={i}>
-                    <TableCell className="text-xs text-muted-foreground">{i + 1}</TableCell>
-                    {cfg.columns.map((c) => {
-                      if (c.kind === "calc") {
-                        const v = calcTradeField(active, row, c.key);
-                        return (
-                          <TableCell key={c.key} className="text-xs font-medium tabular-nums">
-                            {typeof v === "string" ? v : fmt(v)}{c.key === "spendPct" && "%"}
-                          </TableCell>
-                        );
-                      }
-                      if (c.kind === "price") {
-                        if (hasManualPrices(active, row)) {
-                          return (
-                            <TableCell key={c.key} title="UOM CTN: enter manually">
-                              <CellInput numeric value={row[c.key] ?? ""} readOnly={!editable} onChange={(e) => setCell(i, c.key, e.target.value)} />
-                            </TableCell>
-                          );
-                        }
-                        return (
-                          <TableCell key={c.key} className="bg-gray-50 text-xs tabular-nums text-gray-700" title="From the LSP PTT Cost master (EA price)">
-                            {fmt(row[c.key])}
-                          </TableCell>
-                        );
-                      }
-                      if (c.kind === "customer" || c.kind === "article") {
-                        const value = String(row[c.key] ?? "");
-                        return (
-                          <TableCell key={c.key}>
-                            <CellSelect
-                              value={value}
-                              options={withSaved(choices[c.kind][c.key] ?? [], value)}
-                              disabled={!editable}
-                              onChange={(v) => (c.kind === "customer" ? setCustomer : setArticle)(i, c.key, v)}
-                            />
-                          </TableCell>
-                        );
-                      }
-                      if (c.kind === "select") {
-                        return (
-                          <TableCell key={c.key}>
-                            <CellSelect value={String(row[c.key] ?? "")} options={c.source ? context[c.source] : []} disabled={!editable} onChange={(v) => (c.key === "uom" ? setUom(i, v) : setCell(i, c.key, v))} />
-                          </TableCell>
-                        );
-                      }
-                      return (
-                        <TableCell key={c.key}>
-                          <CellInput
-                            numeric={c.kind === "number"}
-                            value={row[c.key] ?? ""}
-                            readOnly={!editable}
-                            onChange={(e) => setCell(i, c.key, e.target.value)}
-                          />
-                        </TableCell>
-                      );
-                    })}
+                  <TableRow key={i} className={cn(warning && "bg-red-50/60")}>
+                    <TableCell className="text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1">
+                        {i + 1}
+                        {warning && (
+                          <span title={warning}>
+                            <AlertTriangle className="h-3.5 w-3.5 text-red-600" />
+                          </span>
+                        )}
+                      </span>
+                    </TableCell>
+                    {columns.map((c) => renderCell(row, i, c, choices))}
                     {editable && (
                       <TableCell>
                         <Button
@@ -221,7 +254,7 @@ export default function TradeExpense() {
                 );
               })
             ) : (
-              <EmptyRow colSpan={cfg.columns.length + 2}>No rows added for {cfg.label}.</EmptyRow>
+              <EmptyRow colSpan={columns.length + 2}>No rows added for {TRADE_CONFIG[active].label}.</EmptyRow>
             )}
           </TableBody>
         </Table>

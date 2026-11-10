@@ -11,14 +11,14 @@ import type { Lsp, LspRole, LspSummary, PortalContext } from "./types";
  */
 
 const CURRENT_KEY = "jh_lsp_portal_current_v2";
-const ROLE_KEY = "jh_lsp_portal_role_v1";
+const ROLE_KEY = "jh_lsp_portal_role_v2";
 
 export const lspKeys = {
   context: ["lsp-portal", "context"] as const,
   list: ["lsp-portal", "list"] as const,
   doc: (id: string) => ["lsp-portal", "doc", id] as const,
   customers: (country: string) => ["lsp-portal", "customers", country] as const,
-  articles: (country: string) => ["lsp-portal", "articles", country] as const,
+  articles: (country: string, brand: string) => ["lsp-portal", "articles", country, brand] as const,
 };
 
 function readStorage(key: string) {
@@ -52,6 +52,8 @@ interface LspStore {
   getLsp: (id: string | undefined) => LspSummary | undefined;
   /** Starts the flow (optionally copying `source`); returns the new LSP's name. */
   createLsp: (fields: { monthDate: string; country: string; brand: string }, source?: string) => Promise<string>;
+  /** Starts a Mid-Month Addition to an approved LSP; returns its name. */
+  createMidMonth: (parent: string) => Promise<string>;
   saveLsp: (lsp: Lsp) => Promise<void>;
   submitLsp: (lsp: Lsp) => Promise<string | undefined>;
   cancelLsp: (id: string, comment: string) => Promise<string | undefined>;
@@ -66,6 +68,7 @@ function rolesOf(context: PortalContext): LspRole[] {
   const roles: LspRole[] = [];
   if (context.isBrandManager) roles.push("Brand Manager");
   if (context.isDgm) roles.push("DGM");
+  if (context.isSupport) roles.push("Support");
   return roles;
 }
 
@@ -111,6 +114,12 @@ function StoreProvider({ context, lsps, children }: { context: PortalContext; ls
       createLsp: async (fields, source) => {
         const name = await lspApi.createLsp(fields, source);
         await invalidate();
+        setCurrentLspId(name);
+        return name;
+      },
+      createMidMonth: async (parent) => {
+        const name = await lspApi.createMidMonth(parent);
+        await invalidate(parent);
         setCurrentLspId(name);
         return name;
       },
@@ -183,12 +192,12 @@ export function useLspCustomers(country: string) {
   });
 }
 
-/** The LSP PTT Cost master for one country (Article dropdowns and Original PTT / Cost). */
-export function useLspArticles(country: string) {
+/** The brand's articles of one region in the LSP PTT Cost master (Article dropdowns and Original PTT / Cost per UOM). */
+export function useLspArticles(country: string, brand: string) {
   return useQuery({
-    queryKey: lspKeys.articles(country),
-    queryFn: () => lspApi.getArticles(country),
-    enabled: Boolean(country),
+    queryKey: lspKeys.articles(country, brand),
+    queryFn: () => lspApi.getArticles(country, brand),
+    enabled: Boolean(country && brand),
     staleTime: 5 * 60_000,
   });
 }

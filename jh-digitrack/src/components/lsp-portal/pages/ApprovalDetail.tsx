@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { notifyError } from "../api";
 import { LSP_BASE_PATH } from "../constants";
 import { useLspDoc, useLspStore } from "../store";
-import { fmt, formatDate, roleLandingPath, summaryComputed } from "../utils";
+import { buildIncentiveSummary, consolidation, fmt, formatDate, isMidMonth, lspSpend, roleLandingPath, summaryComputed } from "../utils";
 import {
   Accordion,
   DisplaySummaryTable,
@@ -20,12 +20,13 @@ import {
   SectionCard,
   StatusBadge,
   TradeOverviewTable,
+  TypeBadge,
 } from "../components/shared";
 
 export default function ApprovalDetail() {
   const { lspId } = useParams();
   const navigate = useNavigate();
-  const { role, approveLsp, returnLsp } = useLspStore();
+  const { role, context, approveLsp, returnLsp } = useLspStore();
   const { data: lsp, isLoading } = useLspDoc(lspId);
   const [comment, setComment] = useState("");
   const [confirmApprove, setConfirmApprove] = useState(false);
@@ -53,7 +54,9 @@ export default function ApprovalDetail() {
   const task = lsp.task?.step === "dgm_review" ? lsp.task : null;
   // The DGM queue's task is claimed by whoever acts first; another DGM's claimed task is read-only
   const pending = Boolean(task?.canReview);
-  const c = summaryComputed(lsp);
+  const cons = consolidation(lsp);
+  const c = summaryComputed(lsp.summaryInputs, cons.total.total);
+  const midMonth = isMidMonth(lsp);
 
   const act = async (run: () => Promise<string | undefined>, done: string) => {
     setBusy(true);
@@ -80,11 +83,13 @@ export default function ApprovalDetail() {
     ["Month", lsp.month],
     ["Country", lsp.country],
     ["Brand", lsp.brand],
+    ["Type", midMonth ? <span className="flex items-center gap-1.5"><TypeBadge type={lsp.type} /> added to {lsp.parentId}</span> : "Beginning of Month"],
     ["Status", <StatusBadge status={lsp.status} />],
     ["Submitted By", lsp.createdBy],
     ["Submitted On", formatDate(lsp.submittedAt)],
     ...(task ? ([["With", task.assignedToName ?? "DGM queue (unclaimed)"], ["Due", task.dueOn ? formatDate(task.dueOn) : "-"]] as [string, string][]) : []),
-    ["LSP Spend", fmt(c.lspSpend)],
+    [midMonth ? "This Addition" : "LSP Spend", fmt(lspSpend(lsp).total)],
+    ...(midMonth || cons.approvedCount ? ([["Consolidated Spend", fmt(cons.total.total)]] as [string, string][]) : []),
   ];
 
   return (
@@ -156,14 +161,16 @@ export default function ApprovalDetail() {
         <DisplaySummaryTable outlets={lsp.display.selected} />
       </Accordion>
       <Accordion title="3. Incentive" defaultOpen>
-        <IncentiveSummaryReadOnly rows={lsp.incentive.summary} />
+        <IncentiveSummaryReadOnly rows={buildIncentiveSummary(lsp.incentive.details, lsp.incentive.summary, context.incentiveTypes)} />
       </Accordion>
       <Accordion title="4. Summary" defaultOpen>
         <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
           <span><b>Sales Budget:</b> {fmt(lsp.summaryInputs.salesBudget)}</span>
           <span><b>Sales Planned:</b> {fmt(lsp.summaryInputs.salesPlanned)}</span>
-          <span><b>LSP Spend:</b> {fmt(c.lspSpend)}</span>
+          <span><b>Total Spend Eligibility:</b> {fmt(c.totalSpendEligibility)}</span>
+          <span><b>LSP Spend{cons.approvedCount ? " (consolidated)" : ""}:</b> {fmt(c.lspSpend)}</span>
           <span><b>Difference:</b> {fmt(c.difference)}</span>
+          <span><b>Act Spends var %:</b> {fmt(c.actSpendVarPct)}%</span>
         </div>
         <Button variant="link" className="mt-2 h-auto p-0" onClick={() => navigate(`${LSP_BASE_PATH}/lsp/${lsp.id}/summary`)}>
           Open the full LSP (read-only)
