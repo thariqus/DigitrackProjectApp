@@ -319,6 +319,11 @@ fixtures = [
             "Property MD Approval Request",
         ]]],
     },
+    # Jaleel Stratex LSP Approval: the flow itself is synced by setup/lsp_flow.py on migrate
+    {
+        "doctype": "Flow Category",
+        "filters": [["name", "in", ["Sales"]]],
+    },
 ]
 
 website_route_rules = [
