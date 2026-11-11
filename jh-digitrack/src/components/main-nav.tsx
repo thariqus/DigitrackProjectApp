@@ -16,7 +16,7 @@ import {
   Megaphone,
   LayoutGrid,
   ChevronDown,
-  Mail,
+  // Mail,
   UserPlus,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -32,8 +32,9 @@ import { useCurrentJhUser, useLogout } from "@/hooks/auth";
 import { useAppVersion } from "@/hooks/system";
 import { JHDigitrackSettings } from "@/types/JHDigitrack/JHDigitrackSettings";
 import { useDocDetail } from "@/hooks/doc";
-import { useHasPmsAccess, useHasPropertyAccess, useHasCustomerRegistrationRole, useHasLspPortalRole } from "@/hooks/userrole";
-import { useDelegationPanel } from "@/context/DelegationPanelContext";
+import { useHasPmsAccess, useHasPropertyAccess, useHasCustomerRegistrationRole } from "@/hooks/userrole";
+// Manage Delegation hidden from the menu for now; uncomment to restore.
+// import { useDelegationPanel } from "@/context/DelegationPanelContext";
 
 export function MainNav() {
   const { pathname } = useLocation();
@@ -41,7 +42,7 @@ export function MainNav() {
   const { data: appVersion } = useAppVersion();
   const { mutate: logout } = useLogout();
   const navigate = useNavigate()
-  const { setOpen } = useDelegationPanel();
+  // const { setOpen } = useDelegationPanel();
   const [isAppsOpen, setIsAppsOpen] = useState(false);
  
  
@@ -227,7 +228,7 @@ export function MainNav() {
                   </span>
                   <span className="text-xs font-medium text-gray-700">Idle Assets</span>
                 </Link>
-                <Link
+                {/* <Link
                   to="email"
                   onClick={() => setIsAppsOpen(false)}
                   className="group flex items-center gap-2 rounded-xl p-1 text-center transition-all duration-200 hover:bg-white/50 hover:shadow-sm hover:backdrop-blur-md"
@@ -236,7 +237,7 @@ export function MainNav() {
                     <Mail className="h-5 w-5" />
                   </span>
                   <span className="text-xs font-medium text-gray-700">Email</span>
-                </Link>
+                </Link> */}
                
                
               </div>
@@ -305,6 +306,7 @@ export function MainNav() {
                 </DropdownMenuItem>
               )}
 
+              {/* Manage Delegation hidden from the menu for now; uncomment to restore.
               <DropdownMenuItem
                   onSelect={(e) => {
                     e.preventDefault();
@@ -317,6 +319,7 @@ export function MainNav() {
                 >
                   <span>Manage Delegation</span>
                 </DropdownMenuItem>
+              */}
 
               <DropdownMenuItem
                 className="w-full"

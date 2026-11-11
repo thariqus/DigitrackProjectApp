@@ -1,12 +1,83 @@
-import frappe
-
+import os
 import json
+import re
+from datetime import datetime
 
+import frappe
 import requests
+from dotenv import load_dotenv
+
+# api/ -> jh_digitrack/ (inner package) -> jh_digitrack/ (app root)
+ENV_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
+load_dotenv(ENV_PATH)
+
+SAP_USERNAME = os.getenv("SAP_USERNAME")
+SAP_PASSWORD = os.getenv("SAP_PASSWORD")
+
+
+def _sap_auth():
+    """Return SAP credentials, or fail with a clear message instead of sending empty ones."""
+    if not SAP_USERNAME or not SAP_PASSWORD:
+        raise RuntimeError(f"SAP credentials not loaded. Expected them in {ENV_PATH}")
+    return (SAP_USERNAME, SAP_PASSWORD)
+
 
 def to_int_or_none(value):
     value = str(value or "").strip()
     return int(value) if value.isdigit() else None
+
+
+def _get_sap_status(sap_response):
+    if not isinstance(sap_response, dict):
+        return None
+
+    data = sap_response.get("data")
+    if isinstance(data, list):
+        data = data[0] if data else None
+
+    if isinstance(data, dict):
+        return data.get("status")
+
+    return None
+
+
+def _get_sap_body(sap_response):
+    """Returns the SAP body (the dict holding status, code, message) or None."""
+    if not isinstance(sap_response, dict):
+        return None
+
+    data = sap_response.get("data")
+    if isinstance(data, list):
+        data = data[0] if data else None
+
+    return data if isinstance(data, dict) else None
+
+
+def _get_sap_customer_code(sap_response):
+    """
+    Returns the SAP customer code (e.g. '0001075719').
+    Checks custom_customer_code on the body, then on the nested record,
+    then parses "Customer Code: XXXX" from the message.
+    """
+    body = _get_sap_body(sap_response)
+    if not body:
+        return ""
+
+    code = str(body.get("custom_customer_code") or "").strip()
+
+    if not code:
+        nested = body.get("data")
+        if isinstance(nested, list):
+            nested = nested[0] if nested else {}
+        if isinstance(nested, dict):
+            code = str(nested.get("custom_customer_code") or "").strip()
+
+    if code:
+        return code
+
+    match = re.search(r"Customer Code:\s*(\w+)", str(body.get("message") or ""))
+    return match.group(1) if match else ""
+
 
 # ---------------------------------------------------------------------------
 # Master Management API
@@ -16,9 +87,12 @@ def to_int_or_none(value):
 # 3. Customer Groups
 # ----------------------------------------------------------------------
 
+# =========================================================
+# SAP CUSTOMER CREATE
+# =========================================================
 
 
-SAP_CUSTOMER_URL = "http://10.10.10.74:50000/RESTAdapter/sap/customer/create"
+SAP_CUSTOMER_URL = "https://prdapi.jaleelholdings.com/RESTAdapter/sap/customer/create"
 
 
 def create_sap_customer(data):
@@ -27,29 +101,32 @@ def create_sap_customer(data):
     """
 
     payload = {
-    "customerName": data.get("customer_name"),
-    "businessName": data.get("business_name"),
-    "trNumber": data.get("tr_number"),
-    "tradeLicense": data.get("custom_trade_license_no"),
+        "type": "Y",
+        "customerName": data.get("customer_name"),
+        "businessName": data.get("business_name"),
+        "trNumber": data.get("tr_number"),
+        "tradeLicense": data.get("custom_trade_license_no"),
+        "tradeLicenseDate": _format_sap_date(data.get("trade_license_expiry")),
 
-    "address": {
-        "street": data.get("custom_street"),
-        "area": data.get("custom_area"),
-        "emirate": data.get("custom_region"),
-        "city": data.get("custom_city"),
-        "poBox": data.get("po_box")
-    },
+        "address": {
+            "street": data.get("custom_street"),
+            "area": data.get("custom_area"),
+            "emirate": data.get("custom_region"),
+            "city": data.get("custom_city"),
+            "poBox": data.get("po_box")
+        },
 
-    "contact": {
-        "email": data.get("email_id")
-    },
+        "contact": {
+            "email": data.get("email_id"),
+            "mobileNo": data.get("mobile_no"),
+        },
 
-    "sales": {
-        "customerGroup": data.get("customer_group"),
-        "salesDistrict": data.get("sales_district"),
-        "salesOffice": data.get("sales_office"),
-        "transportationZone": data.get("transportation_zone")
-    }
+        "sales": {
+            "customerGroup": data.get("customer_group"),
+            "salesDistrict": data.get("sales_district"),
+            "salesOffice": data.get("sales_office"),
+            "transportationZone": data.get("transportation_zone")
+        }
     }
     print("the payload *****:", payload)
 
@@ -61,7 +138,7 @@ def create_sap_customer(data):
                 "Content-Type": "application/json",
                 "Accept": "application/json"
             },
-            auth=("JHPIPODEV", "Jhpod!nt@1972#"),
+            auth=_sap_auth(),
             timeout=30
         )
 
@@ -93,12 +170,105 @@ def create_sap_customer(data):
         }
 
 
+def _format_sap_date(value):
+    if not value:
+        return ""
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").strftime("%d.%m.%Y")
+    except ValueError:
+        return value
+
+
+@frappe.whitelist(methods=["POST"])
+def create_sap_customer_confirm(data):
+    """
+    Send customer details to SAP.
+    """
+
+    # Resolve the Customer Group record ID to its readable name, as create_customer does
+    group_id = (data.get("customer_group") or "").strip()
+    data["customer_group"] = (
+        frappe.db.get_value("Customer Group", group_id, "customer_group_name")
+        or group_id
+    )
+
+    payload = {
+        "type": "X",
+        "customerName": data.get("customer_name"),
+        "businessName": data.get("business_name"),
+        "trNumber": data.get("tr_number"),
+        "tradeLicense": data.get("custom_trade_license_no"),
+        "tradeLicenseDate": _format_sap_date(data.get("trade_license_expiry")),
+
+        "address": {
+            "street": data.get("custom_street"),
+            "area": data.get("custom_area"),
+            "emirate": data.get("custom_region"),
+            "city": data.get("custom_city"),
+            "poBox": data.get("po_box")
+        },
+
+        "contact": {
+            "email": data.get("email_id"),
+            "mobileNo": data.get("mobile_no"),
+        },
+
+        "sales": {
+            "customerGroup": data.get("customer_group"),
+            "salesDistrict": data.get("sales_district"),
+            "salesOffice": data.get("sales_office"),
+            "transportationZone": data.get("transportation_zone")
+        }
+    }
+    print("the payload *****:", payload)
+
+    try:
+        response = requests.post(
+            SAP_CUSTOMER_URL,
+            json=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            },
+            auth=_sap_auth(),
+            timeout=30
+        )
+
+        try:
+            sap_data = response.json()
+            print("SAP CONFIRM HTTP:", response.status_code)
+            print("SAP RESPONSE:", sap_data)
+        except ValueError:
+            sap_data = {
+                "raw_response": response.text
+            }
+
+        return {
+            "success": response.ok,
+            "status_code": response.status_code,
+            "data": sap_data
+        }
+
+    except requests.exceptions.RequestException as e:
+        frappe.log_error(
+            frappe.get_traceback(),
+            "SAP Customer Create API Error"
+        )
+
+        return {
+            "success": False,
+            "status_code": 500,
+            "data": {
+                "error": str(e)
+            }
+        }
+
+
 # =========================================================
 # SAP CUSTOMER ACTIVATION
 # =========================================================
 
-SAP_CUSTOMER_ACTIVATION_URL = "http://10.10.10.74:50000/RESTAdapter/sap/customer/activation"
-
+SAP_CUSTOMER_ACTIVATION_URL = "https://prdapi.jaleelholdings.com/RESTAdapter/sap/customer/activation"
 
 
 def send_customer_activation_to_sap(customer_code, company_code):
@@ -110,10 +280,10 @@ def send_customer_activation_to_sap(customer_code, company_code):
     """
 
     payload = {
-    "customer_code": to_int_or_none(customer_code),
-    "company_code": to_int_or_none(company_code),
-}
-    
+        "customercode": customer_code,
+        "Companycode": company_code,
+    }
+
     try:
         print("SAP ACTIVATION PAYLOAD:", payload)
 
@@ -124,7 +294,7 @@ def send_customer_activation_to_sap(customer_code, company_code):
                 "Content-Type": "application/json",
                 "Accept": "application/json"
             },
-            auth=("JHPIPODEV", "Jhpod!nt@1972#"),
+            auth=_sap_auth(),
             timeout=30,
         )
 
@@ -162,13 +332,18 @@ def send_customer_activation_to_sap(customer_code, company_code):
         }
 
 
+# =========================================================
+# SAP CUSTOMER SEARCH
+# =========================================================
 
 @frappe.whitelist()
 def search_sap_customer(
     customerName=None,
     customercode=None,
     trNumber=None,
-    tradeLicense=None
+    tradeLicense=None,
+    address=None,
+    contact=None,
 ):
     """
     Search customer details from SAP.
@@ -177,10 +352,7 @@ def search_sap_customer(
     Multiple fields can also be provided.
     """
 
-    sap_url = "http://10.10.10.74:50000/RESTAdapter/sap/customer/customerdetails"
-
-    sap_username = "JHPIPODEV"
-    sap_password = "Jhpod!nt@1972#"
+    sap_url = "https://prdapi.jaleelholdings.com/RESTAdapter/sap/customer/customerdetails"
 
     # Clean input
     customerName = (customerName or "").strip()
@@ -188,12 +360,28 @@ def search_sap_customer(
     trNumber = (trNumber or "").strip()
     tradeLicense = (tradeLicense or "").strip()
 
+    # Extract nested address / contact sent by the frontend
+    address = frappe.parse_json(address) or {}
+    contact = frappe.parse_json(contact) or {}
+
+    street = (address.get("street") or "").strip()
+    area = (address.get("area") or "").strip()
+    emirate = (address.get("emirate") or "").strip()
+    city = (address.get("city") or "").strip()
+
+    mobileNo = (contact.get("mobileNo") or "").strip()
+
     # At least one field is required
     if not any([
         customerName,
         customercode,
         trNumber,
-        tradeLicense
+        tradeLicense,
+        street,
+        area,
+        emirate,
+        city,
+        mobileNo,
     ]):
         frappe.throw(
             "Please enter at least one customer detail."
@@ -202,11 +390,21 @@ def search_sap_customer(
     # Send all fields to SAP.
     # Empty fields are ignored by SAP if its API is designed
     # to treat empty values as no filter.
+
     payload = {
-    "customerName": customerName,
-    "customercode": to_int_or_none(customercode),
-    "trNumber": to_int_or_none(trNumber),
-    "tradeLicense": tradeLicense,
+        "customerName": customerName,
+        "customercode": to_int_or_none(customercode),
+        "trNumber": to_int_or_none(trNumber),
+        "tradeLicense": tradeLicense,
+        "address": {
+            "street": street,
+            "area": area,
+            "emirate": emirate,
+            "city": city,
+        },
+        "contact": {
+            "mobileNo": mobileNo
+        }
     }
 
     print("======================================")
@@ -223,7 +421,7 @@ def search_sap_customer(
                 "Content-Type": "application/json",
                 "Accept": "application/json",
             },
-            auth=(sap_username, sap_password),
+            auth=_sap_auth(),
             timeout=30,
         )
 
@@ -329,6 +527,7 @@ def search_sap_customer(
                 "message": str(e)
             }
         }
+
 
 # =========================================================
 # ACTIVATE CUSTOMER
@@ -470,6 +669,7 @@ def get_transportation_zones(search=None):
             "data": [],
         }
 
+
 # ---------------------------------------------------------------------------
 
 @frappe.whitelist(methods=["GET"])
@@ -530,6 +730,7 @@ def get_sales_districts(search=None):
             "data": [],
         }
 
+
 # ---------------------------------------------------------------------------
 
 @frappe.whitelist(methods=["GET"])
@@ -580,7 +781,6 @@ def get_customer_groups(search=None):
 # Customer Registration
 # ---------------------------------------------------------------------------
 
-
 @frappe.whitelist(methods=["POST"])
 def create_customer(**kwargs):
     try:
@@ -593,6 +793,7 @@ def create_customer(**kwargs):
                 "business_name": kwargs.get("business_name"),
                 "tr_number": kwargs.get("tr_number"),
                 "trade_licence_number": kwargs.get("custom_trade_license_no"),
+                "trade_license_expiry": kwargs.get("trade_license_expiry"),
                 "street": kwargs.get("custom_street"),
                 "area": kwargs.get("custom_area"),
                 "emirate_region": kwargs.get("custom_region"),
@@ -602,12 +803,12 @@ def create_customer(**kwargs):
                 "customer_group": cust_group,
                 "sales_district": kwargs.get("sales_district"),
                 "sales_office": kwargs.get("sales_office"),
+                "mobile_no": kwargs.get("mobile_no")
             },
         )
 
         if duplicate:
             frappe.local.response["http_status_code"] = 409
-
             return {
                 "status_code": 409,
                 "message": "Customer already exists.",
@@ -624,6 +825,7 @@ def create_customer(**kwargs):
             "business_name": kwargs.get("business_name"),
             "tr_number": kwargs.get("tr_number"),
             "trade_licence_number": kwargs.get("custom_trade_license_no"),
+            "trade_license_expiry": kwargs.get("trade_license_expiry"),
             "address": kwargs.get("address"),
             "street": kwargs.get("custom_street"),
             "area": kwargs.get("custom_area"),
@@ -638,6 +840,7 @@ def create_customer(**kwargs):
             "sales_office": kwargs.get("sales_office"),
             "custom_customer_code": kwargs.get("customer_code"),
             "custom_company_code": kwargs.get("company_code"),
+            "mobile_no": kwargs.get("mobile_no")
         })
 
         doc.insert(ignore_permissions=True)
@@ -646,14 +849,12 @@ def create_customer(**kwargs):
         # =====================================================
         # SEND CUSTOMER DATA TO SAP
         # =====================================================
-        kwargs["customer_group"] = cust_group  # Update customer group to name for SAP
+        kwargs["customer_group"] = cust_group
         sap_response = create_sap_customer(kwargs)
-
 
         # =====================================================
         # SAVE SAP RESPONSE
         # =====================================================
-
 
         doc.db_set(
             "customer_details",
@@ -662,6 +863,18 @@ def create_customer(**kwargs):
                 indent=2,
                 ensure_ascii=False
             ),
+            update_modified=True
+        )
+
+        # Copy SAP's result code (data.status: "S" or "E") into Status
+        doc.db_set(
+            "status",
+            _get_sap_status(sap_response) or "",
+            update_modified=True
+        )
+        doc.db_set(
+            "custom_customer_code",
+            _get_sap_customer_code(sap_response) or doc.custom_customer_code or "",
             update_modified=True
         )
 
@@ -675,220 +888,172 @@ def create_customer(**kwargs):
         customer_master_response = None
 
         if kwargs.get("site_code"):
+            site_code = str(doc.site_code or "").strip()
 
+            # The Site doctype name is the site code. Its url field holds the full
+            # customer master endpoint, including the method path.
             customer_master_url = (
-                "http://store1uaejccuat.jaleel.local"
-                "/api/method/jaleel_ho.sap_outbound.customer.create_update_customer_master"
-            )
+                frappe.db.get_value("Site", site_code, "url") or ""
+            ).strip()
 
-            print("1")
+            if not customer_master_url:
+                customer_master_response = {
+                    "success": False,
+                    "message": f"No URL configured for site {site_code} in the Site doctype",
+                    "customer_master_called": False,
+                }
+            else:
+                print(f"Routing to site {site_code}: {customer_master_url}")
 
-            try:
-                # Get the exact SAP response saved in customer_details
-                saved_sap_response = json.loads(doc.customer_details)
+                try:
+                    # Get the exact SAP response saved in customer_details
+                    saved_sap_response = json.loads(doc.customer_details)
 
-                
-                print("1.5")
-                # ---------------------------------------------------------
-                # Extract SAP response
-                # ---------------------------------------------------------
-                                # ---------------------------------------------------------
-                # Extract SAP response (tolerates dict or list at each level)
-                # ---------------------------------------------------------
-                sap_response_data = saved_sap_response.get("data", {})
+                    sap_response_data = saved_sap_response.get("data", {})
 
-                if isinstance(sap_response_data, list):
-                    sap_response_data = sap_response_data[0] if sap_response_data else {}
+                    if isinstance(sap_response_data, list):
+                        sap_response_data = sap_response_data[0] if sap_response_data else {}
 
-                if not isinstance(sap_response_data, dict):
-                    sap_response_data = {}
+                    if not isinstance(sap_response_data, dict):
+                        sap_response_data = {}
 
-                sap_status = sap_response_data.get("status")
-                sap_message = sap_response_data.get("message")
-                sap_code = sap_response_data.get("code")
+                    sap_status = sap_response_data.get("status")
+                    sap_message = sap_response_data.get("message")
+                    sap_code = sap_response_data.get("code")
 
-                print("SAP STATUS:", sap_status)
-                print("SAP CODE:", sap_code)
-                print("SAP MESSAGE:", sap_message)
+                    print(f"DEBUG: SAP Status={sap_status}, Code={sap_code}")
 
-                if sap_status == "E":
+                    if sap_status == "E":
+                        print("SAP returned an error. Customer Master API will NOT be called.")
+                        customer_master_response = {
+                            "success": False,
+                            "message": sap_message,
+                            "code": sap_code,
+                            "sap_status": sap_status,
+                            "customer_master_called": False,
+                        }
+                    else:
+                        # Extract customer data, handling the nested structure
+                        customer_data = sap_response_data.get("data")
 
-                    print("SAP returned an error. Customer Master API will NOT be called.")
+                        if customer_data is None:
+                            customer_data = sap_response_data
+
+                        if isinstance(customer_data, list):
+                            customer_data = customer_data[0] if customer_data else {}
+
+                        if not isinstance(customer_data, dict):
+                            customer_master_response = {
+                                "success": False,
+                                "message": "Invalid customer data in saved SAP response",
+                                "customer_master_called": False,
+                            }
+                        else:
+                            custom_customer_code = customer_data.get("custom_customer_code")
+
+                            if not custom_customer_code:
+                                customer_master_response = {
+                                    "success": False,
+                                    "message": "custom_customer_code is missing from SAP response",
+                                    "customer_master_called": False,
+                                }
+                            else:
+                                # Convert fields the Customer doctype expects as child tables into lists
+                                list_fields = [
+                                    "credit_limits",
+                                    "custom_customer_company",
+                                    "custom_distribution_channel",
+                                    "addr_list",
+                                    "contact_list",
+                                    "sales_team",
+                                    "custom_mop",
+                                ]
+
+                                for field in list_fields:
+                                    value = customer_data.get(field)
+
+                                    if value is None or not isinstance(value, (list, dict)):
+                                        customer_data[field] = []
+                                    elif isinstance(value, dict):
+                                        customer_data[field] = [value]
+
+                                # Mandatory defaults for the Customer doctype
+                                if not customer_data.get("customer_type"):
+                                    customer_data["customer_type"] = "Company"
+
+                                if not customer_data.get("default_currency"):
+                                    customer_data["default_currency"] = "AED"
+
+                                if not customer_data.get("customer_group"):
+                                    customer_data["customer_group"] = "Default"
+
+                                customer_data["X-Source-Site"] = site_code
+
+                                customer_master_payload = {"data": [customer_data]}
+
+                                print(f"DEBUG: CUSTOMER MASTER PAYLOAD for {customer_master_url}:")
+                                print(json.dumps(customer_master_payload, indent=2, ensure_ascii=False, default=str))
+
+                                response = requests.post(
+                                    customer_master_url,
+                                    json=customer_master_payload,
+                                    headers={
+                                        "Content-Type": "application/json",
+                                        "Accept": "application/json",
+                                    },
+                                    timeout=30,
+                                )
+
+                                print(f"DEBUG: CUSTOMER MASTER HTTP STATUS: {response.status_code}")
+                                print(f"DEBUG: CUSTOMER MASTER RESPONSE: {response.text}")
+
+                                try:
+                                    response_data = response.json()
+                                except ValueError:
+                                    response_data = {"raw_response": response.text}
+
+                                customer_master_response = {
+                                    "success": response.ok,
+                                    "status_code": response.status_code,
+                                    "data": response_data,
+                                    "customer_master_called": True,
+                                }
+
+                except requests.exceptions.RequestException as e:
+                    print(f"DEBUG: Network Error: {str(e)}")
+                    frappe.log_error(
+                        frappe.get_traceback(),
+                        "Customer Master API Network Error"
+                    )
 
                     customer_master_response = {
                         "success": False,
-                        "message": sap_message,
-                        "code": sap_code,
-                        "sap_status": sap_status,
+                        "status_code": 500,
+                        "message": f"Network error: {str(e)}",
+                        "customer_master_called": True,
+                        "error_type": type(e).__name__
+                    }
+
+                except Exception as e:
+                    print(f"DEBUG: Processing Error: {str(e)}")
+                    frappe.log_error(
+                        frappe.get_traceback(),
+                        "Customer Master Processing Error"
+                    )
+
+                    customer_master_response = {
+                        "success": False,
+                        "status_code": 500,
+                        "message": str(e),
                         "customer_master_called": False
                     }
 
-                else:
-
-                    # ---------------------------------------------------------
-                    # Get actual customer data:
-                    #   real SAP response -> sap_response_data["data"]
-                    #   test payload      -> sap_response_data is the customer itself
-                    # ---------------------------------------------------------
-                    customer_data = sap_response_data.get("data")
-
-                    if customer_data is None and sap_response_data.get("custom_customer_code"):
-                        customer_data = sap_response_data
-
-                    if isinstance(customer_data, list):
-                        customer_data = customer_data[0] if customer_data else {}
-
-                    if not isinstance(customer_data, dict):
-
-                        customer_master_response = {
-                            "success": False,
-                            "message": "Invalid customer data in saved SAP response",
-                            "customer_master_called": False
-                        }
-
-                    else:
-
-                        # ---------------------------------------------------------
-                        # Validate customer code
-                        # ---------------------------------------------------------
-                        custom_customer_code = customer_data.get(
-                            "custom_customer_code"
-                        )
-
-                        if not custom_customer_code:
-
-                            customer_master_response = {
-                                "success": False,
-                                "message": "custom_customer_code is missing from SAP response",
-                                "customer_master_called": False
-                            }
-
-                        else:
-
-                            # ---------------------------------------------------------
-                            # Convert fields to list format expected by
-                            # create_update_customer_master()
-                            # ---------------------------------------------------------
-
-                            list_fields = [
-                                "credit_limits",
-                                "custom_customer_company",
-                                "custom_distribution_channel",
-                                "addr_list",
-                                "contact_list",
-                                "sales_team",
-                                "custom_mop"
-                            ]
-
-                            for field in list_fields:
-
-                                value = customer_data.get(field)
-
-                                if value is None:
-                                    customer_data[field] = []
-
-                                elif isinstance(value, dict):
-                                    customer_data[field] = [value]
-
-                                elif not isinstance(value, list):
-                                    customer_data[field] = []
-
-                            # ---------------------------------------------------------
-                            # Add source site
-                            # ---------------------------------------------------------
-
-                            customer_data["X-Source-Site"] = str(doc.site_code)
-
-                            # ---------------------------------------------------------
-                            # Create accepted Customer Master payload
-                            # ---------------------------------------------------------
-
-                            customer_master_payload = {
-                                "data": [
-                                    customer_data
-                                ]
-                            }
-
-                            print("CUSTOMER MASTER PAYLOAD:")
-                            print(
-                                json.dumps(
-                                    customer_master_payload,
-                                    indent=2,
-                                    ensure_ascii=False,
-                                    default=str
-                                )
-                            )
-
-                            # ---------------------------------------------------------
-                            # Call Customer Master API
-                            # ---------------------------------------------------------
-
-                            response = requests.post(
-                                customer_master_url,
-                                json=customer_master_payload,
-                                headers={
-                                    "Content-Type": "application/json",
-                                    "Accept": "application/json",
-                                },
-                                timeout=30
-                            )
-
-                            print(
-                                "CUSTOMER MASTER HTTP STATUS:",
-                                response.status_code
-                            )
-
-                            try:
-                                response_data = response.json()
-
-                            except ValueError:
-                                response_data = {
-                                    "raw_response": response.text
-                                }
-
-                            customer_master_response = {
-                                "success": response.ok,
-                                "status_code": response.status_code,
-                                "data": response_data,
-                                "customer_master_called": True
-                            }
-
-            except requests.exceptions.RequestException as e:
-
-                frappe.log_error(
-                    frappe.get_traceback(),
-                    "Customer Master API Error"
-                )
-
-                customer_master_response = {
-                    "success": False,
-                    "status_code": 500,
-                    "message": str(e),
-                    "customer_master_called": True
-                }
-
-            except Exception as e:
-
-                frappe.log_error(
-                    frappe.get_traceback(),
-                    "Customer Master Processing Error"
-                )
-
-                customer_master_response = {
-                    "success": False,
-                    "status_code": 500,
-                    "message": str(e),
-                    "customer_master_called": False
-                }
-
         else:
-
             customer_master_response = {
                 "success": False,
                 "message": "Site code not provided",
                 "customer_master_called": False
             }
-
 
         # =====================================================
         # RETURN RESPONSE
@@ -955,6 +1120,8 @@ def get_customer_list(page=1, page_size=20, search=None):
                     ["customer_group", "like", like_search],
                     ["sales_district", "like", like_search],
                     ["sales_office", "like", like_search],
+                    ["status", "like", like_search],
+                    ["custom_customer_code", "like", like_search],
                 ]
 
         # ---------------------------------------------------------
@@ -983,6 +1150,9 @@ def get_customer_list(page=1, page_size=20, search=None):
                 "sales_district",
                 "sales_office",
                 "customer_details",
+                "status",
+                "trade_license_expiry",
+                "custom_customer_code",
             ],
             order_by="creation desc",
             limit_start=offset,
@@ -1001,12 +1171,6 @@ def get_customer_list(page=1, page_size=20, search=None):
         )
 
         total = len(all_data)
-
-
-        # =====================================================
-        # RETURN EXISTING RESPONSE
-        # =====================================================
-
 
         # ---------------------------------------------------------
         # Response
@@ -1040,6 +1204,7 @@ def get_customer_list(page=1, page_size=20, search=None):
             "data": [],
         }
 
+
 def resolve_customer_group_code(value):
     """
     Accepts a Customer Group ID (hash, e.g. 'qeoqlbl4be') or a code (e.g. '13')
@@ -1064,6 +1229,7 @@ CUSTOMER_UPDATE_FIELD_MAP = {
     "business_name": "business_name",
     "tr_number": "tr_number",
     "custom_trade_license_no": "trade_licence_number",
+    "trade_license_expiry": "trade_license_expiry",
     "address": "address",
     "custom_street": "street",
     "custom_area": "area",
@@ -1136,10 +1302,8 @@ def update_customer(**kwargs):
         }
 
 
-
 # Emirate Master API
 # ---------------------------------------------------------------------------
-
 @frappe.whitelist(methods=["GET"])
 def get_emirates(search=None):
     """
@@ -1148,7 +1312,7 @@ def get_emirates(search=None):
     Optional Parameters
     -------------------
     search : str
-        Filter emirates by name.
+        Filter emirates by name or description.
 
     Returns
     -------
@@ -1158,7 +1322,8 @@ def get_emirates(search=None):
         "count": <int>,
         "data": [
             {
-                "name": "Dubai"
+                "name": "AUH",
+                "description": "Abu Dhabi"
             },
             ...
         ]
@@ -1169,14 +1334,14 @@ def get_emirates(search=None):
         filters = {}
 
         if search:
-            filters = {
-                "name": ["like", f"%{search}%"]
-            }
+            filters = [
+                ["Emirate", "name", "like", f"%{search}%"],
+            ]
 
         data = frappe.db.get_all(
             "Emirate",
             filters=filters,
-            fields=["name"],
+            fields=["name", "description"],
             order_by="name asc",
         )
 
@@ -1202,7 +1367,8 @@ def get_emirates(search=None):
             "data": [],
         }
 
-# site code 
+
+# site code
 
 @frappe.whitelist(methods=["GET"])
 def get_site_code(search=None):

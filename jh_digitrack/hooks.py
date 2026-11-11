@@ -201,6 +201,9 @@ scheduler_events = {
         ],
         "0 3 * * *": [
             "jh_digitrack.api.password_policy.flag_users_for_password_reset"
+        ],
+        "0 */4 * * *": [
+            "jh_digitrack.api.pms_review_notifications.send_pending_review_emails"
         ]
     },
     # "hourly": [
@@ -307,10 +310,14 @@ fixtures = [
         "doctype": "Print Format",
         "filters": [["name", "in", ["Property Template"]]],
     },
-    # Jaleel Stratex LSP Approval: the flow itself is synced by setup/lsp_flow.py on migrate
     {
-        "doctype": "Flow Category",
-        "filters": [["name", "in", ["Sales"]]],
+        "doctype": "JH Email Template",
+        "filters": [["name", "in", [
+            "J-Reflect Functional Manager Review",
+            "J-Reflect Skip Level Manager Review",
+            "Property MD FYI",
+            "Property MD Approval Request",
+        ]]],
     },
 ]
 
