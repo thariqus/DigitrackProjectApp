@@ -32,7 +32,7 @@ import { useCurrentJhUser, useLogout } from "@/hooks/auth";
 import { useAppVersion } from "@/hooks/system";
 import { JHDigitrackSettings } from "@/types/JHDigitrack/JHDigitrackSettings";
 import { useDocDetail } from "@/hooks/doc";
-import { useHasPmsAccess, useHasPropertyAccess, useHasCustomerRegistrationRole } from "@/hooks/userrole";
+import { useHasPmsAccess, useHasPropertyAccess, useHasCustomerRegistrationRole, useHasLspPortalRole } from "@/hooks/userrole";
 // Manage Delegation hidden from the menu for now; uncomment to restore.
 // import { useDelegationPanel } from "@/context/DelegationPanelContext";
 
