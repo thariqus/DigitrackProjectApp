@@ -1547,6 +1547,18 @@ def _get_property_info(renewal):
 ACTION_LABELS = {"approve": "approved", "sendback": "sent back", "reject": "rejected", "submit": "submitted"}
 
 
+def _display_name(user):
+    """Name for emails, from JH User Master (User.full_name carries the employee ID, e.g. "Sameer Kunhu Mohamed - 1002")."""
+    if not user:
+        return ""
+    return (
+        frappe.db.get_value("JH User Master", {"user": user}, "full_name")
+        or frappe.db.get_value("JH User Master", {"email": user}, "full_name")
+        or frappe.db.get_value("User", user, "full_name")
+        or user
+    )
+
+
 def _md_email_context(renewal, actor=None, action=None):
     """Variables passed to the MD JH Email Templates (listed on each template's Available Variables)."""
     from jh_digitrack.api.helpers.property_email import get_workflow_assigned_label
@@ -1562,7 +1574,7 @@ def _md_email_context(renewal, actor=None, action=None):
         return frappe.utils.fmt_money(value) if value else "—"
 
     return {
-        "md_name": esc(frappe.db.get_value("User", md_user, "full_name") or "Sir") if md_user else "Sir",
+        "md_name": esc(_display_name(md_user) or "Sir"),
         "renewal_name": esc(renewal.name),
         "renewal_label": esc(get_workflow_assigned_label(renewal, property_info.business_used, property_type_label)),
         "property_name": esc(property_info.property_name or renewal.property or "—"),
@@ -1577,7 +1589,7 @@ def _md_email_context(renewal, actor=None, action=None):
         "proposed_rent": _money(renewal.proposed_rent),
         "rent_change": _money(renewal.rent_change),
         "rent_change_percent": f"{flt(renewal.rent_change_percent):.2f}",
-        "actor_name": esc((frappe.db.get_value("User", actor, "full_name") or actor) if actor else "—"),
+        "actor_name": esc(_display_name(actor) or "—"),
         "action_label": ACTION_LABELS.get(action, f"{action}d" if action else "updated"),
         "digitrack_url": frappe.utils.get_url("/jh-digitrack"),
     }
@@ -1650,7 +1662,7 @@ def _notify_step_assignee(renewal, action, actor):
         )
         return
 
-    actor_name = frappe.db.get_value("User", actor, "full_name") or actor
+    actor_name = _display_name(actor) or actor
     property_info, property_type_label = _get_property_info(renewal)
 
     subject = get_workflow_assigned_label(renewal, property_info.business_used, property_type_label)
