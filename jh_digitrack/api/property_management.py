@@ -41,6 +41,10 @@ ACTIVE_RENEWAL_STATES = [
     "Pending MIRO",
 ]
 
+# A Vacated or Closed property is no longer rented, so it has no renewal to
+# track: leave it out of renewal-date counts (due soon, active, overdue).
+IN_USE_PROPERTY = {"property_status": ["not in", ["Vacated", "Closed"]]}
+
 # Full set of possible sendback targets per state.
 # Dynamic approver states that don't exist for a given property are filtered
 # out by _get_valid_sendback_options() before being sent to the client.
@@ -634,6 +638,10 @@ def get_property_list(
     elif expiring_soon:
         filters["renewal_date"] = ["between", [today_str, add_days(today_str, 90)]]
 
+    # Match the dashboard counts that link to this list.
+    if renewal_filter or attention_filter == "overdue_no_renewal" or expiring_soon:
+        filters.update(IN_USE_PROPERTY)
+
     # Apply row-level scope (union of ad-hoc delegated properties, approver's own
     # properties, and all properties in the approver's divisions). ANDs with any
     # user-supplied division/emirate/etc. filters above.
@@ -718,10 +726,10 @@ def get_property_dashboard_counts():
         return frappe.db.count("JH Property Master", filters=filters, cache=False)
 
     total_properties = _count()
-    renewals_30_days = _count({"renewal_date": ["between", [today_str, add_days(today_str, 30)]]})
-    renewals_60_days = _count({"renewal_date": ["between", [add_days(today_str, 31), add_days(today_str, 60)]]})
-    renewals_90_days = _count({"renewal_date": ["between", [add_days(today_str, 61), add_days(today_str, 90)]]})
-    overdue = _count({"renewal_date": ["<", today_str]})
+    renewals_30_days = _count({**IN_USE_PROPERTY, "renewal_date": ["between", [today_str, add_days(today_str, 30)]]})
+    renewals_60_days = _count({**IN_USE_PROPERTY, "renewal_date": ["between", [add_days(today_str, 31), add_days(today_str, 60)]]})
+    renewals_90_days = _count({**IN_USE_PROPERTY, "renewal_date": ["between", [add_days(today_str, 61), add_days(today_str, 90)]]})
+    overdue = _count({**IN_USE_PROPERTY, "renewal_date": ["<", today_str]})
 
     renewal_filters = {"workflow_state": ["in", ACTIVE_RENEWAL_STATES]}
     if property_scope is not None:
@@ -734,7 +742,7 @@ def get_property_dashboard_counts():
         ignore_permissions=True,
     )
     excluded_names = set(properties_with_any_renewal)
-    overdue_no_renewal_filters = {"renewal_date": ["<", today_str]}
+    overdue_no_renewal_filters = {**IN_USE_PROPERTY, "renewal_date": ["<", today_str]}
     if property_scope is not None:
         # _count() merges extra_filters over base_filters via dict.update(), so a
         # "name" key here must already be scope-intersected or it clobbers base_filters' scope.
@@ -763,7 +771,7 @@ def get_property_dashboard_counts():
         "po_box_expiring_soon": _count({"po_box_renewal_date": ["between", [today_str, add_days(today_str, 30)]]}),
     }
 
-    active_properties = _count({"renewal_date": [">", add_days(today_str, 90)]})
+    active_properties = _count({**IN_USE_PROPERTY, "renewal_date": [">", add_days(today_str, 90)]})
 
     return {
         "total_properties": total_properties,
@@ -1539,6 +1547,18 @@ def _get_property_info(renewal):
 ACTION_LABELS = {"approve": "approved", "sendback": "sent back", "reject": "rejected", "submit": "submitted"}
 
 
+def _display_name(user):
+    """Name for emails, from JH User Master (User.full_name carries the employee ID, e.g. "Sameer Kunhu Mohamed - 1002")."""
+    if not user:
+        return ""
+    return (
+        frappe.db.get_value("JH User Master", {"user": user}, "full_name")
+        or frappe.db.get_value("JH User Master", {"email": user}, "full_name")
+        or frappe.db.get_value("User", user, "full_name")
+        or user
+    )
+
+
 def _md_email_context(renewal, actor=None, action=None):
     """Variables passed to the MD JH Email Templates (listed on each template's Available Variables)."""
     from jh_digitrack.api.helpers.property_email import get_workflow_assigned_label
@@ -1554,7 +1574,7 @@ def _md_email_context(renewal, actor=None, action=None):
         return frappe.utils.fmt_money(value) if value else "—"
 
     return {
-        "md_name": esc(frappe.db.get_value("User", md_user, "full_name") or "Sir") if md_user else "Sir",
+        "md_name": esc(_display_name(md_user) or "Sir"),
         "renewal_name": esc(renewal.name),
         "renewal_label": esc(get_workflow_assigned_label(renewal, property_info.business_used, property_type_label)),
         "property_name": esc(property_info.property_name or renewal.property or "—"),
@@ -1569,7 +1589,7 @@ def _md_email_context(renewal, actor=None, action=None):
         "proposed_rent": _money(renewal.proposed_rent),
         "rent_change": _money(renewal.rent_change),
         "rent_change_percent": f"{flt(renewal.rent_change_percent):.2f}",
-        "actor_name": esc((frappe.db.get_value("User", actor, "full_name") or actor) if actor else "—"),
+        "actor_name": esc(_display_name(actor) or "—"),
         "action_label": ACTION_LABELS.get(action, f"{action}d" if action else "updated"),
         "digitrack_url": frappe.utils.get_url("/jh-digitrack"),
     }
@@ -1642,7 +1662,7 @@ def _notify_step_assignee(renewal, action, actor):
         )
         return
 
-    actor_name = frappe.db.get_value("User", actor, "full_name") or actor
+    actor_name = _display_name(actor) or actor
     property_info, property_type_label = _get_property_info(renewal)
 
     subject = get_workflow_assigned_label(renewal, property_info.business_used, property_type_label)
