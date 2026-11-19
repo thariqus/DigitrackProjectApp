@@ -170,6 +170,11 @@ doc_events = {
     "JH Property Rental Renewal": {
         "on_update": "jh_digitrack.api.helpers.delegation.expire_adhoc_delegations_on_update"
     },
+    # Time Sheet assignments follow the Project's Participant List
+    "JH Project": {
+        "on_update": "jh_digitrack.api.timesheet.sync_project_assignments",
+        "on_trash": "jh_digitrack.api.timesheet.remove_project_assignments",
+    },
 }     
 
 # Scheduled Tasks

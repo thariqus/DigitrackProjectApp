@@ -79,6 +79,15 @@ const PropertyAutomation = lazy(
 
 
 // =====================================================
+// TIME SHEET
+// =====================================================
+
+const Timesheet = lazy(
+  () => import("./components/timesheet")
+);
+
+
+// =====================================================
 // APP WRAPPER
 // =====================================================
 
@@ -247,6 +256,7 @@ function AppWrapper() {
                 <Route path="idle-assets" element={<Scrapitems />} />
                 <Route path="jrc-permission" element={<JRCPermission />} />
                 <Route path="email" element={<EmailDashboard />} />
+                <Route path="timesheet" element={<Timesheet />} />
                 <Route path="customer-registration" element={<SampleShell />}>
                 <Route
                   index
