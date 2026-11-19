@@ -41,6 +41,10 @@ ACTIVE_RENEWAL_STATES = [
     "Pending MIRO",
 ]
 
+# A Vacated or Closed property is no longer rented, so it has no renewal to
+# track: leave it out of renewal-date counts (due soon, active, overdue).
+IN_USE_PROPERTY = {"property_status": ["not in", ["Vacated", "Closed"]]}
+
 # Full set of possible sendback targets per state.
 # Dynamic approver states that don't exist for a given property are filtered
 # out by _get_valid_sendback_options() before being sent to the client.
@@ -634,6 +638,10 @@ def get_property_list(
     elif expiring_soon:
         filters["renewal_date"] = ["between", [today_str, add_days(today_str, 90)]]
 
+    # Match the dashboard counts that link to this list.
+    if renewal_filter or attention_filter == "overdue_no_renewal" or expiring_soon:
+        filters.update(IN_USE_PROPERTY)
+
     # Apply row-level scope (union of ad-hoc delegated properties, approver's own
     # properties, and all properties in the approver's divisions). ANDs with any
     # user-supplied division/emirate/etc. filters above.
@@ -718,10 +726,10 @@ def get_property_dashboard_counts():
         return frappe.db.count("JH Property Master", filters=filters, cache=False)
 
     total_properties = _count()
-    renewals_30_days = _count({"renewal_date": ["between", [today_str, add_days(today_str, 30)]]})
-    renewals_60_days = _count({"renewal_date": ["between", [add_days(today_str, 31), add_days(today_str, 60)]]})
-    renewals_90_days = _count({"renewal_date": ["between", [add_days(today_str, 61), add_days(today_str, 90)]]})
-    overdue = _count({"renewal_date": ["<", today_str]})
+    renewals_30_days = _count({**IN_USE_PROPERTY, "renewal_date": ["between", [today_str, add_days(today_str, 30)]]})
+    renewals_60_days = _count({**IN_USE_PROPERTY, "renewal_date": ["between", [add_days(today_str, 31), add_days(today_str, 60)]]})
+    renewals_90_days = _count({**IN_USE_PROPERTY, "renewal_date": ["between", [add_days(today_str, 61), add_days(today_str, 90)]]})
+    overdue = _count({**IN_USE_PROPERTY, "renewal_date": ["<", today_str]})
 
     renewal_filters = {"workflow_state": ["in", ACTIVE_RENEWAL_STATES]}
     if property_scope is not None:
@@ -734,7 +742,7 @@ def get_property_dashboard_counts():
         ignore_permissions=True,
     )
     excluded_names = set(properties_with_any_renewal)
-    overdue_no_renewal_filters = {"renewal_date": ["<", today_str]}
+    overdue_no_renewal_filters = {**IN_USE_PROPERTY, "renewal_date": ["<", today_str]}
     if property_scope is not None:
         # _count() merges extra_filters over base_filters via dict.update(), so a
         # "name" key here must already be scope-intersected or it clobbers base_filters' scope.
@@ -763,7 +771,7 @@ def get_property_dashboard_counts():
         "po_box_expiring_soon": _count({"po_box_renewal_date": ["between", [today_str, add_days(today_str, 30)]]}),
     }
 
-    active_properties = _count({"renewal_date": [">", add_days(today_str, 90)]})
+    active_properties = _count({**IN_USE_PROPERTY, "renewal_date": [">", add_days(today_str, 90)]})
 
     return {
         "total_properties": total_properties,
