@@ -10,6 +10,7 @@ import SplashScreen from "@/components/splash-screen";
 import Layout from "@/components/layout";
 import Tasks from "@/components/tasks";
 import Projects from "@/components/projects";
+import ProjectItems from "@/components/projects/ProjectItems";
 import Meetings from "@/components/meetings";
 import Scrapitems from "@/components/scrapitem";
 import Unauthorized from "./components/Unauthorized";
@@ -74,6 +75,15 @@ const CustomerWithsite = lazy(
 
 const PropertyAutomation = lazy(
   () => import("./components/PropertyAutomation")
+);
+
+
+// =====================================================
+// TIME SHEET
+// =====================================================
+
+const Timesheet = lazy(
+  () => import("./components/timesheet")
 );
 
 
@@ -242,9 +252,11 @@ function AppWrapper() {
                 <Route path="dashboard" element={<Dashboard />} />
                 <Route path="tasks" element={<Tasks />} />
                 <Route path="projects" element={<Projects />} />
+                <Route path="projects/:projectId/items" element={<ProjectItems />} />
                 <Route path="idle-assets" element={<Scrapitems />} />
                 <Route path="jrc-permission" element={<JRCPermission />} />
                 <Route path="email" element={<EmailDashboard />} />
+                <Route path="timesheet" element={<Timesheet />} />
                 <Route path="customer-registration" element={<SampleShell />}>
                 <Route
                   index

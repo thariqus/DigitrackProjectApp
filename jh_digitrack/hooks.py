@@ -127,11 +127,14 @@ after_migrate = "jh_digitrack.setup.after_migrate.run"
 
 permission_query_conditions = {
     "JH Travel Request": "jh_digitrack.permissions.travel_request_query",
+    "JH Project": "jh_digitrack.permissions.project_query",
+    "JH Project Item": "jh_digitrack.permissions.project_item_query",
 }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
+
+has_permission = {
+    "JH Project": "jh_digitrack.permissions.project_has_permission",
+    "JH Project Item": "jh_digitrack.permissions.project_item_has_permission",
+}
 
 # DocType Class
 # ---------------
@@ -158,6 +161,7 @@ doc_events = {
         "before_save": "jh_digitrack.jh_digitrack.doc_events.user_manual_route.populate_user_manual",
     },
     "Comment": {
+        "before_insert": "jh_digitrack.permissions.check_project_comment",
         "after_insert": "jh_digitrack.jh_digitrack.doc_events.update_comments.update_last_activity_on"
     },
     # File upload validation to prevent malicious file uploads (VAPT fix)
@@ -166,6 +170,11 @@ doc_events = {
     },
     "JH Property Rental Renewal": {
         "on_update": "jh_digitrack.api.helpers.delegation.expire_adhoc_delegations_on_update"
+    },
+    # Time Sheet assignments follow the Project's Participant List
+    "JH Project": {
+        "on_update": "jh_digitrack.api.timesheet.sync_project_assignments",
+        "on_trash": "jh_digitrack.api.timesheet.remove_project_assignments",
     },
 }     
 
@@ -189,6 +198,9 @@ scheduler_events = {
         ],
         "0 7 * * *": [
             "jh_digitrack.api.property_notifications.process_property_notifications"
+        ],
+        "0 8 * * *": [
+            "jh_digitrack.api.project_items.send_scheduled_update_emails"
         ],
         "0 0 * * *": [
             "jh_digitrack.api.helpers.delegation.check_delegation_expiry"
@@ -317,6 +329,7 @@ fixtures = [
             "J-Reflect Skip Level Manager Review",
             "Property MD FYI",
             "Property MD Approval Request",
+            "Project Item Email",
         ]]],
     },
 ]

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { JHTaskMaster } from "./JHDigitrack/JHTaskMaster";
 
 // Re-export the JHTasksMaster type as Task for better naming
@@ -41,11 +42,13 @@ export interface TaskTableProps {
 export interface SearchBarProps {
   value: string;
   onChange: (value: string) => void;
+  placeholder?: string;
 }
 
 export interface ActionButtonsProps {
   onCreateTask: () => void;
   disabled?: boolean;
+  label?: string;
 }
 
 export interface TaskRowProps {
@@ -66,6 +69,9 @@ export interface DeleteConfirmationProps {
   onOpenChange: (open: boolean) => void;
   taskToDelete?: string;
   taskName?: string;
+  itemLabel?: string;
+  /** Replaces the default "This action will permanently delete …" text. */
+  description?: ReactNode;
   onConfirm: () => void;
 }
 
