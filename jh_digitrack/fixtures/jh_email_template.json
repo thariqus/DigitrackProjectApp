@@ -50,5 +50,18 @@
   "subject": "{{ renewal_label }}",
   "template_name": "Property MD Approval Request",
   "variables": "md_name - MD's full name (falls back to \"Sir\")\nrenewal_name, renewal_label - renewal ID, and the \"Retail Shop rent renewal 01.01.2026-31.12.2026\" label\nproperty_name, business_used, property_type, division, location, landlord\nrenewal_from, renewal_to - dd.mm.yyyy\ncurrent_rent, proposed_rent, rent_change - formatted amounts\nrent_change_percent - e.g. 4.50\nactor_name - who acted (the CFO), action_label - approved / sent back / ...\ndigitrack_url - link to JH DigiTrack"
+ },
+ {
+  "body": "<div style=\"font-family: Arial, sans-serif; font-size: 14px; color: #333;\">\n<div style=\"border-left: 3px solid #972e26; background: #faf7f7; padding: 10px 14px; margin: 10px 0;\"><b>{{ sender_name }}:</b> {{ message }}</div>\n<table style=\"border-collapse: collapse; margin-top: 10px;\">\n  <tr>\n    <th style=\"border: 1px solid #ccc; padding: 8px; background: #f5f5f5; text-align: left;\">Project</th>\n    <td style=\"border: 1px solid #ccc; padding: 8px;\">{{ project_id }} &mdash; {{ project_name }}</td>\n  </tr>\n  <tr>\n    <th style=\"border: 1px solid #ccc; padding: 8px; background: #f5f5f5; text-align: left;\">Item</th>\n    <td style=\"border: 1px solid #ccc; padding: 8px;\">{{ item_id }} &mdash; {{ item_description }}</td>\n  </tr>\n</table>\n<p>Please log in to <a href=\"{{ digitrack_url }}\">JH DigiTrack</a> and open <b>Projects</b> to view this Item.</p>\n<p style=\"color: #888; font-size: 12px;\">This is an automated message. This email inbox is not actively monitored; reply to {{ sender_name }} directly.</p>\n</div>\n",
+  "description": "Sent when a user emails an Item's participants from the Project Items page (the mail icon on an Item). Goes to the participants chosen in To.",
+  "docstatus": 0,
+  "doctype": "JH Email Template",
+  "enabled": 1,
+  "modified": "2026-11-23 13:00:00.000000",
+  "module": "General",
+  "name": "Project Item Email",
+  "subject": "[{{ item_id }}] {{ item_title }}",
+  "template_name": "Project Item Email",
+  "variables": "sender_name - full name of the user who sent it\nmessage - the typed message (HTML-escaped, line breaks as <br>)\nproject_id, project_name - the Project\nitem_id - the Item ID, e.g. PRJ0004#03\nitem_description - the Item description (HTML-escaped, for the body)\nitem_title - the Item description as plain text (for the subject)\ndigitrack_url - link to JH DigiTrack"
  }
 ]

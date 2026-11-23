@@ -13,6 +13,10 @@ Usage:
 
 import frappe
 from frappe import _
+from frappe.utils import cint
+
+# Project Item attachments are capped below the site-wide upload limit.
+PROJECT_ITEM_MAX_FILE_SIZE_MB = 5
 
 # Whitelist of allowed file extensions (safe types)
 ALLOWED_EXTENSIONS = {
@@ -236,6 +240,12 @@ def validate_uploaded_file(file_doc):
         if item_extension not in allowed_item_extensions:
             frappe.throw(
                 _("Item attachments must be Excel, PDF, or Word documents."),
+                frappe.ValidationError,
+            )
+        # File.before_insert has already saved the content and set file_size.
+        if cint(file_doc.file_size) > PROJECT_ITEM_MAX_FILE_SIZE_MB * 1024 * 1024:
+            frappe.throw(
+                _("Item attachments cannot be larger than {0}MB.").format(PROJECT_ITEM_MAX_FILE_SIZE_MB),
                 frappe.ValidationError,
             )
 
