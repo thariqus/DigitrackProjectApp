@@ -161,6 +161,7 @@ doc_events = {
         "before_save": "jh_digitrack.jh_digitrack.doc_events.user_manual_route.populate_user_manual",
     },
     "Comment": {
+        "before_insert": "jh_digitrack.permissions.check_project_comment",
         "after_insert": "jh_digitrack.jh_digitrack.doc_events.update_comments.update_last_activity_on"
     },
     # File upload validation to prevent malicious file uploads (VAPT fix)
@@ -328,6 +329,7 @@ fixtures = [
             "J-Reflect Skip Level Manager Review",
             "Property MD FYI",
             "Property MD Approval Request",
+            "Project Item Email",
         ]]],
     },
 ]

@@ -1,4 +1,4 @@
-import { format } from "date-fns";
+import { formatDate } from "./dates";
 import { StatusStep } from "./statusSteps";
 
 function Gap({ current }: { current?: boolean }) {
@@ -9,7 +9,7 @@ function Gap({ current }: { current?: boolean }) {
 function Step({ step, label, current }: { step: StatusStep; label: string; current: boolean }) {
   return <div className="flex shrink-0 flex-col items-center gap-0.5">
     <span className={`whitespace-nowrap rounded-md px-3 py-0.5 text-[11px] ${current ? "bg-[#972e26] text-white" : "bg-blue-50 text-blue-700"}`}>{label}</span>
-    <span className="text-[10px] leading-none text-muted-foreground">{format(new Date(step.at), "d MMM yy")}</span>
+    <span className="text-[10px] leading-none text-muted-foreground">{formatDate(step.at)}</span>
   </div>;
 }
 

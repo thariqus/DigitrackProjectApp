@@ -24,10 +24,16 @@ def travel_request_query(user):
 
 # ---- Projects -------------------------------------------------------------
 # A Project is visible to the people who work on it and to their managers:
-# - "my" Projects: the user created it or is in its Participant List;
-# - "team" Projects: created by, or with a participant from, anyone in the
-#   user's reporting line (every level below the user, as in Team Tasks).
-# Project admins see every Project.
+# - "my" Projects: the user created it or is in its Participant List.
+#   The user can edit these.
+# - "team" Projects: created by, or with a participant from, one of the
+#   user's team members (the same team as J-Reflect: employees whose manager
+#   in PMS Employees is the user). The user can only view these.
+# Project admins see and edit every Project.
+
+# Permission types that only look at a Project or Item. Every other type
+# (write, delete, email, share...) changes something or acts on it.
+VIEW_PTYPES = {"read", "select", "print", "export", "report"}
 
 
 def is_project_admin(user: str | None = None) -> bool:
@@ -35,15 +41,16 @@ def is_project_admin(user: str | None = None) -> bool:
     return user == "Administrator" or bool(PROJECT_ADMIN_ROLES & set(frappe.get_roles(user)))
 
 
-def _reporting_line(employee: str) -> set[str]:
-    """Every employee who reports to `employee`, directly or further down."""
-    team: set[str] = set()
-    frontier = [employee]
-    while frontier:
-        reports = frappe.get_all("JH User Master", filters={"reporting_manager": ["in", frontier]}, pluck="name")
-        frontier = [name for name in reports if name not in team and name != employee]
-        team.update(frontier)
-    return team
+def _team_members(user: str, employee_code: str | None) -> set[str]:
+    """JH User Master names of the user's team members, as in J-Reflect:
+    the employees whose manager in PMS Employees is the user (direct reports)."""
+    or_filters = {"manager_email": user}
+    if employee_code:
+        or_filters["manager_code"] = employee_code
+    codes = set(frappe.get_all("PMS Employees", or_filters=or_filters, pluck="employee_code")) - {None, ""}
+    if not codes:
+        return set()
+    return set(frappe.get_all("JH User Master", filters={"employee_code": ["in", list(codes)]}, pluck="name"))
 
 
 def _projects_of(employees: set[str], users: set[str]) -> set[str]:
@@ -68,12 +75,15 @@ def project_scope(user: str | None = None) -> dict[str, set[str]]:
     if cache is None:
         cache = frappe.local.jh_project_scope = {}
     if user not in cache:
-        employee = frappe.db.get_value("JH User Master", {"user": user}, "name")
-        team_employees = _reporting_line(employee) if employee else set()
+        me = frappe.db.get_value("JH User Master", {"user": user}, ["name", "employee_code"], as_dict=True)
+        employee = me.name if me else None
+        team_employees = _team_members(user, me.employee_code if me else None) - {employee}
         team_users = set(frappe.get_all("JH User Master", filters={"name": ["in", list(team_employees)]}, pluck="user")) - {None, ""} if team_employees else set()
+        my = _projects_of({employee} if employee else set(), {user})
         cache[user] = {
-            "my": _projects_of({employee} if employee else set(), {user}),
-            "team": _projects_of(team_employees, team_users),
+            "my": my,
+            # A Project the user is on stays under "my", where it can be edited.
+            "team": _projects_of(team_employees, team_users) - my,
         }
     return cache[user]
 
@@ -81,6 +91,17 @@ def project_scope(user: str | None = None) -> dict[str, set[str]]:
 def _visible_projects(user: str) -> set[str]:
     scope = project_scope(user)
     return scope["my"] | scope["team"]
+
+
+def check_project_comment(doc, method=None):
+    """Comment doc event: only people who can edit a Project or Item may comment
+    on it. Frappe's comment API checks read access only, which a manager has on
+    every team Project."""
+    if doc.comment_type != "Comment" or doc.reference_doctype not in ("JH Project", "JH Project Item"):
+        return
+    if not doc.reference_name or not frappe.db.exists(doc.reference_doctype, doc.reference_name):
+        return
+    frappe.get_doc(doc.reference_doctype, doc.reference_name).check_permission("write")
 
 
 def _in_condition(column: str, names: set[str]) -> str:
@@ -107,11 +128,16 @@ def project_has_permission(doc, ptype=None, user=None):
     user = user or frappe.session.user
     if is_project_admin(user) or ptype == "create" or doc.is_new():
         return True
-    return doc.name in _visible_projects(user)
+    if (ptype or "read") in VIEW_PTYPES:
+        return doc.name in _visible_projects(user)
+    return doc.name in project_scope(user)["my"]
 
 
 def project_item_has_permission(doc, ptype=None, user=None):
+    """Items follow their Project: view on team Projects, edit on my Projects."""
     user = user or frappe.session.user
     if is_project_admin(user):
         return True
-    return doc.project in _visible_projects(user)
+    if (ptype or "read") in VIEW_PTYPES:
+        return doc.project in _visible_projects(user)
+    return doc.project in project_scope(user)["my"]
