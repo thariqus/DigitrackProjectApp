@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { FileEdit, Trash2, X } from "lucide-react";
+import { Eye, FileEdit, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useDocs, useDeleteDoc, useSaveDoc } from "@/hooks/doc";
 import { useCurrentUser } from "@/hooks/auth";
@@ -24,8 +24,8 @@ import { errorMessage } from "@/utils/server-message";
 import SearchableFilterButton from "./SearchableFilterButton";
 import SearchableSelect from "./SearchableSelect";
 import SortableHeader from "./SortableHeader";
+import { formatDate } from "./dates";
 import { MultiSelectCombobox } from "@/components/ui/multi-select";
-import { SelectedNames } from "./SelectedNames";
 
 type Participant = { employee: string; full_name?: string; employee_code?: string };
 type Business = { name: string; business_name?: string; active?: number };
@@ -89,21 +89,26 @@ function Projects() {
     .map((creator) => ({ value: creator, label: employees.find((employee) => employee.user === creator)?.full_name || creator }));
   const projectsWithItems = new Set(projectItems.map((item) => item.project));
   const myProjects = useMemo(() => new Set(projectTabs?.my ?? []), [projectTabs]);
+  const teamProjects = useMemo(() => new Set(projectTabs?.team ?? []), [projectTabs]);
+  // Team Projects are view only; admins can edit every Project.
+  const canEdit = (project: Project) => Boolean(projectTabs?.is_admin) || myProjects.has(project.name);
   const shown = useMemo(() => projects.filter((p) => {
     const matchesSearch = `${p.name} ${p.project_name} ${p.business_unit ?? ""} ${p.status}`.toLowerCase().includes(search.toLowerCase());
     const matchesStatus = !statusFilter || p.status === statusFilter;
     const matchesCreator = !createdByFilter || (p.created_by || p.owner) === createdByFilter;
     const matchesDueDate = !dueDateFilter || (dueDateFilter === "none" ? !p.due_date : dueDateFilter === "overdue" ? Boolean(p.due_date && p.due_date < new Date().toISOString().slice(0, 10)) : Boolean(p.due_date && p.due_date >= new Date().toISOString().slice(0, 10)));
-    // My Projects: created by me or I am a participant. Team Projects: my
-    // reporting line's Projects. All Projects (admins only): every Project.
+    // My Projects: created by me or I am a participant. My Team Projects:
+    // my team members' Projects that I am not on (as in J-Reflect), view only.
+    // All Projects (admins only): every Project.
     const matchesTab = activeTab === "my-projects" ? myProjects.has(p.name)
+        : activeTab === "team-projects" ? teamProjects.has(p.name)
         : true;
     return matchesSearch && matchesStatus && matchesCreator && matchesDueDate && matchesTab;
   }).sort((a, b) => {
     const av = sortBy === "created_by" ? (a.created_by || a.owner || "") : (a[sortBy] || "");
     const bv = sortBy === "created_by" ? (b.created_by || b.owner || "") : (b[sortBy] || "");
     return String(av).localeCompare(String(bv)) * (sortDirection === "asc" ? 1 : -1);
-  }), [projects, search, statusFilter, createdByFilter, dueDateFilter, activeTab, myProjects, sortBy, sortDirection]);
+  }), [projects, search, statusFilter, createdByFilter, dueDateFilter, activeTab, myProjects, teamProjects, sortBy, sortDirection]);
   const toggleSort = (field: typeof sortBy) => { if (sortBy === field) setSortDirection(sortDirection === "asc" ? "desc" : "asc"); else { setSortBy(field); setSortDirection("asc"); } setCurrentPage(1); };
   const totalPages = Math.ceil(shown.length / pageSize);
   const visibleProjects = shown.slice((currentPage - 1) * pageSize, currentPage * pageSize);
@@ -113,7 +118,9 @@ function Projects() {
   }, [currentPage, totalPages]);
 
   const beginCreate = () => {
-    setEditing(null); setParticipantIds([]); setParticipantSearch("");
+    // The creator starts in the Participant List; they can remove themselves.
+    const creator = participantOptions.find((option) => employees.find((employee) => employee.name === option.value)?.user === currentUser);
+    setEditing(null); setParticipantIds(creator ? [creator.value] : []); setParticipantSearch("");
     setForm({ project_name: "", project_description: "", business_unit: "", start_date: "", due_date: "", update_email_interval_days: 0, status: "Open" });
     setModal(true);
   };
@@ -168,13 +175,12 @@ function Projects() {
       <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
     </div>
     <Tabs value={activeTab} onValueChange={(value) => {
-      if (value === "dashboard") { window.location.href = "/jh-digitrack/dashboard"; return; }
       setActiveTab(value);
       setCurrentPage(1);
     }}>
       <TabsList className="h-11 w-fit bg-rose-50 p-1">
-        <TabsTrigger value="dashboard" className="data-[state=active]:bg-white text-gray-700 px-4">Dashboard</TabsTrigger>
         <TabsTrigger value="my-projects" className="data-[state=active]:bg-white text-gray-700 px-4">My Projects</TabsTrigger>
+        <TabsTrigger value="team-projects" className="data-[state=active]:bg-white text-gray-700 px-4">My Team Projects</TabsTrigger>
         {projectTabs?.is_admin && <TabsTrigger value="all-projects" className="data-[state=active]:bg-white text-gray-700 px-4">All Projects</TabsTrigger>}
       </TabsList>
     </Tabs>
@@ -190,7 +196,7 @@ function Projects() {
       <SearchableFilterButton label="Due Date" icon="calendar" value={dueDateFilter} options={[{ value: "upcoming", label: "Upcoming" }, { value: "overdue", label: "Overdue" }, { value: "none", label: "No Due Date" }]} onChange={(value) => { setDueDateFilter(value); setCurrentPage(1); }} />
     </div>
     <div className="overflow-x-auto rounded-md border bg-white"><table className="w-full min-w-[950px] text-left text-sm"><thead className="border-b text-muted-foreground"><tr><th className="px-3 py-3">#</th><SortableHeader label="Project ID" active={sortBy === "name"} direction={sortDirection} onClick={() => toggleSort("name")}/><SortableHeader label="Project Name" active={sortBy === "project_name"} direction={sortDirection} onClick={() => toggleSort("project_name")}/><SortableHeader label="Status" active={sortBy === "status"} direction={sortDirection} onClick={() => toggleSort("status")}/><SortableHeader label="Due Date" active={sortBy === "due_date"} direction={sortDirection} onClick={() => toggleSort("due_date")}/><SortableHeader label="Created By" active={sortBy === "created_by"} direction={sortDirection} onClick={() => toggleSort("created_by")}/><th className="px-3 py-3 text-center">Actions</th></tr></thead><tbody className="divide-y">
-      {isLoading || tabsLoading ? <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">Loading projects…</td></tr> : shown.length === 0 ? <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">No projects found. Create one to get started.</td></tr> : visibleProjects.map((p, index) => <tr key={p.name} className="cursor-pointer hover:bg-muted/30" onClick={() => navigate(`/jh-digitrack/projects/${encodeURIComponent(p.name)}/items`)}><td className="px-3 py-3">{(currentPage - 1) * pageSize + index + 1}</td><td className="px-3 py-3 font-medium">{p.name}</td><td className="px-3 py-3 font-medium">{p.project_name}</td><td className="px-3 py-3"><span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs text-blue-700">{p.status}</span></td><td className="px-3 py-3">{p.due_date || "—"}</td><td className="px-3 py-3">{p.created_by || p.owner || "—"}</td><td className="px-3 py-2 text-center"><div className="flex justify-center"><Button variant="ghost" size="icon" aria-label={`Edit ${p.project_name}`} onClick={(event) => { event.stopPropagation(); beginEdit(p); }}><FileEdit className="h-4 w-4"/></Button>{p.owner === currentUser && !itemsLoading && !itemsError && !projectsWithItems.has(p.name) && <Button variant="ghost" size="icon" aria-label={`Delete ${p.project_name}`} onClick={(event) => { event.stopPropagation(); setDeleteTarget(p); }}><Trash2 className="h-4 w-4"/></Button>}</div></td></tr>)}</tbody>
+      {isLoading || tabsLoading ? <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">Loading projects…</td></tr> : shown.length === 0 ? <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">{activeTab === "team-projects" ? "No team projects found. Projects of your team members appear here." : "No projects found. Create one to get started."}</td></tr> : visibleProjects.map((p, index) => <tr key={p.name} className="cursor-pointer hover:bg-muted/30" onClick={() => navigate(`/jh-digitrack/projects/${encodeURIComponent(p.name)}/items`)}><td className="px-3 py-3">{(currentPage - 1) * pageSize + index + 1}</td><td className="px-3 py-3 font-medium">{p.name}</td><td className="px-3 py-3 font-medium">{p.project_name}</td><td className="px-3 py-3"><span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs text-blue-700">{p.status}</span></td><td className="px-3 py-3">{formatDate(p.due_date)}</td><td className="px-3 py-3">{p.created_by || p.owner || "—"}</td><td className="px-3 py-2 text-center"><div className="flex justify-center">{!canEdit(p) && <span className="flex h-9 items-center rounded-md px-2 text-xs text-muted-foreground"><Eye className="mr-1 h-3.5 w-3.5"/>View only</span>}{canEdit(p) && <Button variant="ghost" size="icon" aria-label={`Edit ${p.project_name}`} onClick={(event) => { event.stopPropagation(); beginEdit(p); }}><FileEdit className="h-4 w-4"/></Button>}{canEdit(p) && p.owner === currentUser && !itemsLoading && !itemsError && !projectsWithItems.has(p.name) && <Button variant="ghost" size="icon" aria-label={`Delete ${p.project_name}`} onClick={(event) => { event.stopPropagation(); setDeleteTarget(p); }}><Trash2 className="h-4 w-4"/></Button>}</div></td></tr>)}</tbody>
       {shown.length > 0 && <tfoot><tr><td colSpan={7} className="border-t"><PaginationControls tasksPerPage={pageSize} setTasksPerPage={(size) => { setPageSize(size); setCurrentPage(1); }} totalPages={totalPages} currentPage={currentPage} setCurrentPage={setCurrentPage}/></td></tr></tfoot>}
     </table></div>
 
@@ -214,7 +220,7 @@ function Projects() {
                 <div className="space-y-2"><Label htmlFor="project-update-interval">Update Email Interval (Days)</Label><Input id="project-update-interval" type="number" min={0} max={365} step={1} value={form.update_email_interval_days} onChange={(e) => setForm({...form, update_email_interval_days: e.target.value === "" ? 0 : Number(e.target.value)})}/></div>
                 <div className="space-y-2 sm:col-span-2"><Label htmlFor="project-description">Project Description</Label><Textarea id="project-description" rows={5} value={form.project_description} onChange={(e) => setForm({...form, project_description:e.target.value})}/></div>
                 <div className="space-y-2"><Label htmlFor="project-status">Status</Label><SearchableSelect id="project-status" options={STATUS.map((status) => ({ value: status, label: status }))} value={form.status} onChange={(value) => setForm({...form, status:value as Project["status"]})} placeholder="Select project status"/></div>
-                <div className="space-y-2"><Label htmlFor="project-participants">Participant List</Label><MultiSelectCombobox options={visibleParticipantOptions} selectedOptions={participantOptions} selected={participantIds} onChange={setParticipantIds} onSearch={setParticipantSearch} searchKeyword={participantSearch} placeholder="Select participants" emptyMessage="No employees found." maxVisible={2} className="font-normal"/><SelectedNames names={participantIds.map((id) => employees.find((employee) => employee.name === id)?.full_name || id)}/></div>
+                <div className="space-y-2"><Label htmlFor="project-participants">Participant List</Label><MultiSelectCombobox options={visibleParticipantOptions} selectedOptions={participantOptions} selected={participantIds} onChange={setParticipantIds} onSearch={setParticipantSearch} searchKeyword={participantSearch} placeholder="Select participants" emptyMessage="No employees found." maxVisible={2} className="font-normal"/></div>
               </div>
               {editing && <ProjectTimeline projectId={editing.name} createdBy={editing.created_by || editing.owner} createdAt={editing.created_at || editing.creation} employeeName={(id) => employees.find((employee) => employee.name === id)?.full_name || id} />}
             </div>
