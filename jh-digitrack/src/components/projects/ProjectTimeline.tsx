@@ -128,19 +128,20 @@ export default function ProjectTimeline({ projectId, itemId, createdBy, createdA
       : <p className="py-5 text-center text-sm text-gray-500">{empty}</p>;
 
   return <section className="space-y-4 border-t pt-5">
-    <Tabs defaultValue="all">
+    <Tabs defaultValue="comments">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-base font-bold">Timeline</h3>
-        <TabsList className="bg-rose-50"><TabsTrigger value="all">All</TabsTrigger><TabsTrigger value="activity">Activity</TabsTrigger><TabsTrigger value="comments">Comments</TabsTrigger></TabsList>
+        <TabsList className="bg-rose-50"><TabsTrigger value="comments">Comments</TabsTrigger><TabsTrigger value="activity">Activity</TabsTrigger><TabsTrigger value="all">All</TabsTrigger></TabsList>
       </div>
-      <TabsContent value="all" className="mt-0">{render(allLogs, "No activity yet")}</TabsContent>
-      <TabsContent value="activity" className="mt-0">{render(activity, "No activity yet")}</TabsContent>
+      <div className="mb-4 flex items-end gap-2 border-b pb-4">
+        <Textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Add a comment..." rows={1}
+          className="min-h-9 resize-none py-1.5"
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitComment(); } }} />
+        <Button onClick={submitComment} size="icon" className="shrink-0 bg-red-700 hover:bg-red-800" disabled={addComment.isPending || !comment.trim()} aria-label="Add comment"><Send className="h-4 w-4" /></Button>
+      </div>
       <TabsContent value="comments" className="mt-0">{render(comments, "No comments yet")}</TabsContent>
+      <TabsContent value="activity" className="mt-0">{render(activity, "No activity yet")}</TabsContent>
+      <TabsContent value="all" className="mt-0">{render(allLogs, "No activity yet")}</TabsContent>
     </Tabs>
-    <div className="flex gap-2 border-t pt-4">
-      <Textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Add a comment..."
-        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitComment(); } }} />
-      <Button onClick={submitComment} size="icon" className="shrink-0 bg-red-700 hover:bg-red-800" disabled={addComment.isPending || !comment.trim()} aria-label="Add comment"><Send className="h-4 w-4" /></Button>
-    </div>
   </section>;
 }
