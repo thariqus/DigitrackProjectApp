@@ -10,13 +10,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCurrentJhUser, useJhUser } from "@/hooks/auth";
 import { useAddComment, useDocDetail, useDocTypeMeta } from "@/hooks/doc";
 import { queryClient } from "@/utils/query-client";
+import { formatDate, formatDateTime } from "./dates";
 
 export type ItemEvent = { itemId: string; description: string; action: string; user: string; at: string };
-type Props = { projectId?: string; itemId?: string; createdBy?: string; createdAt?: string; employeeName?: (employee: string) => string; itemEvents?: ItemEvent[] };
+// readOnly hides the comment box, for a team member's Project that the user can only view.
+type Props = { projectId?: string; itemId?: string; createdBy?: string; createdAt?: string; employeeName?: (employee: string) => string; itemEvents?: ItemEvent[]; readOnly?: boolean };
 type Log = { owner: string; creation: string; comment_type: string; content: string; owner_user_id: string; action?: string };
 type ChildRow = [string, { employee?: string }];
 type ChildRowChange = [string, number, string, [string, string, string][]];
 const versionValue = (fieldtype: string | undefined, value: unknown) => {
+  if (value && fieldtype === "Date") return formatDate(String(value));
+  if (value && fieldtype === "Datetime") return formatDateTime(String(value));
   if (fieldtype === "Check" && [0, 1, "0", "1"].includes(value as number | string)) {
     return Number(value) ? "Yes" : "No";
   }
@@ -39,7 +43,7 @@ const employeeTableChange = (fieldname: string, data: { added?: ChildRow[]; remo
 };
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-export default function ProjectTimeline({ projectId, itemId, createdBy, createdAt, employeeName = (employee) => employee, itemEvents = [] }: Props) {
+export default function ProjectTimeline({ projectId, itemId, createdBy, createdAt, employeeName = (employee) => employee, itemEvents = [], readOnly = false }: Props) {
   const doctype = itemId ? "JH Project Item" : "JH Project";
   const documentName = itemId || projectId || "";
   const [comment, setComment] = useState("");
@@ -53,29 +57,28 @@ export default function ProjectTimeline({ projectId, itemId, createdBy, createdA
     owner: entry.owner, owner_user_id: entry.owner, creation: entry.creation,
     comment_type: entry.comment_type || "Comment", content: entry.content || "",
   }));
+  // One save is one Version, so it is one timeline entry that lists every
+  // field changed in that save, one per line.
   const versions: Log[] = useMemo(() => (detail?.docinfo?.versions ?? []).flatMap((entry: any) => {
     let data: any;
     try { data = JSON.parse(entry.data || "{}"); } catch { return []; }
-    const logs: Log[] = (data.changed ?? []).filter((change: [string, unknown, unknown]) =>
+    const lines: string[] = (data.changed ?? []).filter((change: [string, unknown, unknown]) =>
       !["created_by", "created_at", "item_number"].includes(change[0]),
     ).map((change: [string, unknown, unknown]) => {
       const field = meta?.fields?.find((item: { fieldname: string; fieldtype?: string }) => item.fieldname === change[0]);
-      return {
-        owner: entry.owner, owner_user_id: entry.owner, creation: entry.creation,
-        comment_type: "Version Change",
-        content: `changed <b>${field?.label || change[0]}</b> from ${versionValue(field?.fieldtype, change[1])} to ${versionValue(field?.fieldtype, change[2])}`,
-      };
+      return `changed <b>${field?.label || change[0]}</b> from ${versionValue(field?.fieldtype, change[1])} to ${versionValue(field?.fieldtype, change[2])}`;
     });
     const table = EMPLOYEE_TABLES[doctype];
     const { added, removed } = employeeTableChange(table.fieldname, data);
     const names = (ids: string[]) => ids.map((id) => escapeHtml(employeeName(id))).join(", ");
     const parts = [added.length && `added ${names(added)}`, removed.length && `removed ${names(removed)}`].filter(Boolean);
-    if (parts.length) logs.push({
+    if (parts.length) lines.push(`changed <b>${table.label}</b>: ${parts.join("; ")}`);
+    if (!lines.length) return [];
+    return [{
       owner: entry.owner, owner_user_id: entry.owner, creation: entry.creation,
       comment_type: "Version Change",
-      content: `changed <b>${table.label}</b>: ${parts.join("; ")}`,
-    });
-    return logs;
+      content: lines.join("<br/>"),
+    }];
   }), [detail?.docinfo?.versions, meta?.fields, employeeName, doctype]);
   const creationLogs: Log[] = createdBy && createdAt ? [{
     owner: createdBy, owner_user_id: createdBy, creation: createdAt,
@@ -128,19 +131,20 @@ export default function ProjectTimeline({ projectId, itemId, createdBy, createdA
       : <p className="py-5 text-center text-sm text-gray-500">{empty}</p>;
 
   return <section className="space-y-4 border-t pt-5">
-    <Tabs defaultValue="all">
+    <Tabs defaultValue="comments">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-base font-bold">Timeline</h3>
-        <TabsList className="bg-rose-50"><TabsTrigger value="all">All</TabsTrigger><TabsTrigger value="activity">Activity</TabsTrigger><TabsTrigger value="comments">Comments</TabsTrigger></TabsList>
+        <TabsList className="bg-rose-50"><TabsTrigger value="comments">Comments</TabsTrigger><TabsTrigger value="activity">Activity</TabsTrigger><TabsTrigger value="all">All</TabsTrigger></TabsList>
       </div>
-      <TabsContent value="all" className="mt-0">{render(allLogs, "No activity yet")}</TabsContent>
-      <TabsContent value="activity" className="mt-0">{render(activity, "No activity yet")}</TabsContent>
+      {!readOnly && <div className="mb-4 flex items-end gap-2 border-b pb-4">
+        <Textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Add a comment..." rows={1}
+          className="min-h-9 resize-none py-1.5"
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitComment(); } }} />
+        <Button onClick={submitComment} size="icon" className="shrink-0 bg-red-700 hover:bg-red-800" disabled={addComment.isPending || !comment.trim()} aria-label="Add comment"><Send className="h-4 w-4" /></Button>
+      </div>}
       <TabsContent value="comments" className="mt-0">{render(comments, "No comments yet")}</TabsContent>
+      <TabsContent value="activity" className="mt-0">{render(activity, "No activity yet")}</TabsContent>
+      <TabsContent value="all" className="mt-0">{render(allLogs, "No activity yet")}</TabsContent>
     </Tabs>
-    <div className="flex gap-2 border-t pt-4">
-      <Textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Add a comment..."
-        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitComment(); } }} />
-      <Button onClick={submitComment} size="icon" className="shrink-0 bg-red-700 hover:bg-red-800" disabled={addComment.isPending || !comment.trim()} aria-label="Add comment"><Send className="h-4 w-4" /></Button>
-    </div>
   </section>;
 }

@@ -4,9 +4,15 @@ from typing import Any
 import frappe
 from frappe.utils import cint, escape_html, getdate, now_datetime, nowdate, validate_email_address
 
+from jh_digitrack.api.helpers.email import send_template_email
 from jh_digitrack.jh_digitrack.doctype.jh_project_item.jh_project_item import get_workflow_state
 
+# JH Email Template used by the Email Item participants dialog.
+ITEM_EMAIL_TEMPLATE = "Project Item Email"
+
 SEVERITY_PRIORITY = {"Critical": 1, "High": 2, "Medium": 3, "Low": 4}
+# Set by the system, so a change to them is not a user edit.
+SYSTEM_FIELDS = {"created_by", "created_at", "deleted_at", "deleted_by", "item_number"}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -16,6 +22,8 @@ def soft_delete_item(name: str):
     item.check_permission("write")
     if item.deleted_at:
         frappe.throw("This Item is already deleted")
+    if _has_edits(item.name):
+        frappe.throw("This Item has been edited, so it cannot be deleted")
 
     item.deleted_at = now_datetime()
     item.deleted_by = frappe.session.user
@@ -25,7 +33,8 @@ def soft_delete_item(name: str):
 
 @frappe.whitelist(methods=["GET"])
 def get_project_tabs() -> dict[str, Any]:
-    """Project names for the current user's My Projects and Team Projects tabs."""
+    """Project names for the My Projects tab (editable) and the My Team
+    Projects tab (view only: team members' Projects the user is not on)."""
     from jh_digitrack.permissions import is_project_admin, project_scope
 
     scope = project_scope()
@@ -84,14 +93,7 @@ def get_project_item_audit(project_id: str) -> list[dict[str, Any]]:
             data = json.loads(version.data or "{}")
         except (TypeError, ValueError):
             continue
-        changes = [
-            {"field": field_labels.get(change[0], change[0]), "from": change[1], "to": change[2]}
-            for change in data.get("changed", [])
-            if change[0] not in {"created_by", "created_at", "deleted_at", "deleted_by", "item_number"}
-        ]
-        assignment_change = _assignment_change(data, employee_names)
-        if assignment_change:
-            changes.append(assignment_change)
+        changes = _version_changes(data, field_labels, employee_names)
         if not changes:
             continue
         item = items_by_name[version.docname]
@@ -106,6 +108,39 @@ def get_project_item_audit(project_id: str) -> list[dict[str, Any]]:
 
     audit.sort(key=lambda entry: entry["timestamp"] or "", reverse=True)
     return audit[:5000]
+
+
+def _version_changes(data: dict, field_labels: dict, employee_names: dict) -> list[dict[str, Any]]:
+    """The user-visible changes in one Version. System fields are ignored."""
+    changes = [
+        {"field": field_labels.get(change[0], change[0]), "from": change[1], "to": change[2]}
+        for change in data.get("changed", [])
+        if change[0] not in SYSTEM_FIELDS
+    ]
+    assignment_change = _assignment_change(data, employee_names)
+    if assignment_change:
+        changes.append(assignment_change)
+    return changes
+
+
+def _has_edits(item_name: str) -> bool:
+    """True once the Item has a saved edit. The Item list uses the same rule
+    (an "Item edited" audit entry) to disable its Delete button."""
+    field_labels = {field.fieldname: field.label for field in frappe.get_meta("JH Project Item").fields}
+    employee_names = {}
+    versions = frappe.get_all(
+        "Version",
+        filters={"ref_doctype": "JH Project Item", "docname": item_name},
+        pluck="data",
+    )
+    for raw in versions:
+        try:
+            data = json.loads(raw or "{}")
+        except (TypeError, ValueError):
+            continue
+        if _version_changes(data, field_labels, employee_names):
+            return True
+    return False
 
 
 def _assignment_change(version_data: dict, employee_names: dict) -> dict[str, str] | None:
@@ -143,30 +178,25 @@ def _assignment_change(version_data: dict, employee_names: dict) -> dict[str, st
 def send_project_item_email(
     item_name: str,
     recipients: list[str],
-    cc: list[str] | None = None,
-    bcc: list[str] | None = None,
     message: str = "",
 ) -> dict[str, str]:
     """Email an Item message only to selected participants of its Project."""
     if not item_name or not isinstance(recipients, list) or not recipients:
         frappe.throw("Select at least one To participant")
-    for values in (recipients, cc or [], bcc or []):
-        if not isinstance(values, list) or any(not isinstance(value, str) or not value for value in values):
-            frappe.throw("Recipients must be selected from the Project Participant List")
+    if any(not isinstance(value, str) or not value for value in recipients):
+        frappe.throw("Recipients must be selected from the Project Participant List")
     if not message or not message.strip():
         frappe.throw("Message is required")
 
-    # Each person gets one copy: To wins over CC, and CC over BCC.
     recipients = list(dict.fromkeys(recipients))
-    cc = [name for name in dict.fromkeys(cc or []) if name not in recipients]
-    bcc = [name for name in dict.fromkeys(bcc or []) if name not in recipients and name not in cc]
 
     item = frappe.get_doc("JH Project Item", item_name)
-    item.check_permission("read")
+    # Sending is an action, so a manager who only views a team Project cannot.
+    item.check_permission("write")
     project = frappe.get_doc("JH Project", item.project)
     project.check_permission("read")
     participant_ids = {row.employee for row in project.participants}
-    selected = list(dict.fromkeys(recipients + (cc or []) + (bcc or [])))
+    selected = recipients
     if not set(selected).issubset(participant_ids):
         frappe.throw("Email recipients must be Project participants")
 
@@ -183,23 +213,27 @@ def send_project_item_email(
         if not user.email or not validate_email_address(user.email, throw=False):
             frappe.throw(f"Participant {user.full_name or user.name} needs a valid email address")
 
-    email_by_name = {user.name: user.email for user in users}
-    subject = f"[{item.name}] {item.item_description}"
-    body = (
-        f"<p>{escape_html(message.strip()).replace(chr(10), '<br>')}</p>"
-        f"<hr><p><b>Project:</b> {escape_html(project.name)} — {escape_html(project.project_name)}</p>"
-        f"<p><b>Item:</b> {escape_html(item.name)} — {escape_html(item.item_description)}</p>"
+    # Subject and body come from the JH Email Template ITEM_EMAIL_TEMPLATE.
+    # The template does not autoescape, so user text is escaped here.
+    sender_name = frappe.db.get_value("JH User Master", {"user": frappe.session.user}, "full_name") or frappe.session.user
+    sent = send_template_email(
+        ITEM_EMAIL_TEMPLATE,
+        {
+            "sender_name": escape_html(sender_name),
+            "message": escape_html(message.strip()).replace(chr(10), "<br>"),
+            "project_id": escape_html(project.name),
+            "project_name": escape_html(project.project_name or ""),
+            "item_id": escape_html(item.name),
+            "item_description": escape_html(item.item_description or ""),
+            "item_title": item.item_description or "",
+            "digitrack_url": frappe.utils.get_url("/jh-digitrack/"),
+        },
+        source_document="JH Project Item",
+        recipients=[users_by_name[name].email for name in recipients],
     )
-    frappe.sendmail(
-        recipients=[email_by_name[name] for name in recipients],
-        cc=[email_by_name[name] for name in (cc or [])],
-        bcc=[email_by_name[name] for name in (bcc or [])],
-        subject=subject,
-        message=body,
-        reference_doctype="JH Project Item",
-        reference_name=item.name,
-    )
-    return {"status": "queued"}
+    if not sent:
+        frappe.throw("The email could not be sent. Please try again or contact the administrator.")
+    return {"status": "sent"}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -222,6 +256,9 @@ def approve_rca_and_close(item_name: str, status: str, approval_comments: str) -
     item.rca_approval_comments = approval_comments.strip()
     item.flags.rca_approval = True
     item.save()
+    # The approval comments also go on the Item timeline as a comment.
+    comments = escape_html(item.rca_approval_comments).replace(chr(10), "<br>")
+    item.add_comment("Comment", f"<b>RCA approved and closed:</b> {comments}")
     return {"name": item.name, "status": item.status, "rca_approved_by": item.rca_approved_by}
 
 
@@ -317,6 +354,11 @@ def _get_open_workflow_items(project_id: str) -> list:
     return items
 
 
+def _email_date(value) -> str:
+    """Dates in Project emails use the module's dd-mm-yyyy format."""
+    return getdate(value).strftime("%d-%m-%Y") if value else ""
+
+
 def _update_email_message(project, open_items: list) -> str:
     status_numbers = _get_status_numbers()
     show_priority = project.get("show_status_priority") is None or cint(project.show_status_priority)
@@ -332,8 +374,8 @@ def _update_email_message(project, open_items: list) -> str:
         f"<td>{numbered_cell(status_numbers.get(item.status, 999), item.status)}</td>"
         f"<td>{escape_html(item.requirement_or_defect or '')}</td>"
         f"<td>{numbered_cell(SEVERITY_PRIORITY.get(item.severity, 999), item.severity)}</td>"
-        f"<td>{escape_html(str(item.due_date or ''))}</td>"
-        f"<td>{escape_html(str(item.revised_due_date or ''))}</td>"
+        f"<td>{_email_date(item.due_date)}</td>"
+        f"<td>{_email_date(item.revised_due_date)}</td>"
         f"<td>{escape_html(item.reported_site or '')}</td>"
         f"<td>{'Yes' if item.rca_required else 'No'}</td></tr>"
         for item in open_items
