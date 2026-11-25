@@ -1,7 +1,7 @@
 import type React from "react";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useId } from "react";
 
-import { Cloud, File, X } from "lucide-react";
+import { Cloud, File, Upload, X } from "lucide-react";
 import "react-quill/dist/quill.snow.css";
 import "./quill.css";
 
@@ -12,8 +12,6 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { Attachment } from "@/types/doc";
 
-// Maximum file size in bytes (10MB)
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_FILES = 5;
 
 /**
@@ -28,6 +26,12 @@ interface FileAttachmentHandlerProps {
   getAttachmentOwner?: (fileName: string) => string | undefined;
   currentUser?: string;
   taskOwner?: string;
+  allowedExtensions?: string[];
+  /** Largest allowed file, in MB. */
+  maxFileSizeMb?: number;
+  /** One row with a Browse button and the file names, as in J-Reflect's HR
+   * Excel upload, in place of the thumbnails and the drop zone. */
+  compact?: boolean;
 }
 
 function FileAttachmentHandler({
@@ -38,7 +42,11 @@ function FileAttachmentHandler({
   getAttachmentOwner,
   currentUser,
   taskOwner,
+  allowedExtensions,
+  compact = false,
+  maxFileSizeMb = 10,
 }: FileAttachmentHandlerProps) {
+  const inputId = useId();
   const [files, setFiles] = useState<File[]>([]);
   const [dragActive, setDragActive] = useState(false);
 
@@ -48,12 +56,19 @@ function FileAttachmentHandler({
    * @returns True if file is valid
    */
   const validateFile = useCallback((file: File): boolean => {
-    if (file.size > MAX_FILE_SIZE) {
-      toast.error(`File ${file.name} exceeds the maximum file size of 10MB`);
+    if (allowedExtensions?.length) {
+      const extension = file.name.split(".").pop()?.toLowerCase() || "";
+      if (!allowedExtensions.includes(extension)) {
+        toast.error(`File ${file.name} is not an allowed type`);
+        return false;
+      }
+    }
+    if (file.size > maxFileSizeMb * 1024 * 1024) {
+      toast.error(`File ${file.name} exceeds the maximum file size of ${maxFileSizeMb}MB`);
       return false;
     }
     return true;
-  }, []);
+  }, [allowedExtensions, maxFileSizeMb]);
 
   /**
    * Validates all files against size limits
@@ -156,6 +171,34 @@ function FileAttachmentHandler({
     },
     [onFilesChange]
   );
+
+  const accept = allowedExtensions?.length ? allowedExtensions.map((extension) => `.${extension}`).join(",") : "image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt";
+  const canRemove = (fileName: string) => Boolean(getAttachmentOwner) && [currentUser, taskOwner].includes(getAttachmentOwner!(fileName));
+
+  if (compact) {
+    const chip = (key: string, name: string, onRemove?: () => void, href?: string) => (
+      <span key={key} className="inline-flex max-w-60 items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-1 text-sm">
+        <File className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        {href ? <a href={href} target="_blank" rel="noreferrer" className="truncate hover:underline" title={name}>{name}</a> : <span className="truncate" title={name}>{name}</span>}
+        {onRemove && <button type="button" disabled={disabled} onClick={onRemove} className="shrink-0 text-muted-foreground hover:text-foreground disabled:opacity-50" aria-label={`Remove file ${name}`}><X className="h-3.5 w-3.5" /></button>}
+      </span>
+    );
+    return (
+      <div className="space-y-2">
+        <Label htmlFor={inputId}>Attachments</Label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor={inputId} className={cn("flex items-center gap-2 rounded-md border border-gray-300 px-3 py-1.5 text-sm", disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-gray-50")}>
+            <Upload className="h-4 w-4" />Browse
+            <input id={inputId} disabled={disabled} type="file" multiple className="hidden" onChange={(event) => { handleFileChange(event); event.target.value = ""; }} accept={accept} />
+          </label>
+          {existingFiles.map((file) => chip(file.name, file.file_name, canRemove(file.file_name) ? () => onExistingFileRemove(file) : undefined, file.file_url))}
+          {files.map((file, index) => chip(`new-${index}`, file.name, () => handleRemoveFile(index)))}
+          {!existingFiles.length && !files.length && <span className="text-sm text-gray-500">No file chosen</span>}
+        </div>
+        <p className="text-xs text-gray-500">{allowedExtensions?.length ? `${allowedExtensions.join(", ")} · ` : ""}Up to {MAX_FILES} files, {maxFileSizeMb}MB each</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-2">
@@ -264,7 +307,7 @@ function FileAttachmentHandler({
           className="hidden"
           id="file-upload"
           onChange={handleFileChange}
-          accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+          accept={allowedExtensions?.length ? allowedExtensions.map((extension) => `.${extension}`).join(",") : "image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"}
         />
         <label htmlFor="file-upload" className="cursor-pointer">
           <Cloud className="h-10 w-10 mx-auto mb-2 text-[#94a3b8]" />

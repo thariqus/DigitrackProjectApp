@@ -13,6 +13,10 @@ Usage:
 
 import frappe
 from frappe import _
+from frappe.utils import cint
+
+# Project Item attachments are capped below the site-wide upload limit.
+PROJECT_ITEM_MAX_FILE_SIZE_MB = 5
 
 # Whitelist of allowed file extensions (safe types)
 ALLOWED_EXTENSIONS = {
@@ -229,6 +233,21 @@ def validate_uploaded_file(file_doc):
             _("File upload blocked: Double extension detected (.{0}). This is not allowed for security reasons.").format(dangerous_ext),
             frappe.ValidationError
         )
+
+    if file_doc.attached_to_doctype == "JH Project Item":
+        item_extension = get_file_extension(filename)
+        allowed_item_extensions = {"xls", "xlsx", "pdf", "doc", "docx"}
+        if item_extension not in allowed_item_extensions:
+            frappe.throw(
+                _("Item attachments must be Excel, PDF, or Word documents."),
+                frappe.ValidationError,
+            )
+        # File.before_insert has already saved the content and set file_size.
+        if cint(file_doc.file_size) > PROJECT_ITEM_MAX_FILE_SIZE_MB * 1024 * 1024:
+            frappe.throw(
+                _("Item attachments cannot be larger than {0}MB.").format(PROJECT_ITEM_MAX_FILE_SIZE_MB),
+                frappe.ValidationError,
+            )
 
     # Check if extension is allowed
     is_allowed, ext = is_extension_allowed(filename)

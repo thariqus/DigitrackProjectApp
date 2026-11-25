@@ -4,6 +4,7 @@
 
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
+jh_digitrack.patches.seed_project_item_statuses
 jh_digitrack.patches.task_owner_to_created_by
 jh_digitrack.patches.disable_desk_access_for_jh_digitrack_members
 jh_digitrack.patches.make_all_digitrack_members_website_users
@@ -14,3 +15,5 @@ jh_digitrack.patches.lsp_client_scope_2026_11
 jh_digitrack.patches.lsp_margin_support_groups
 jh_digitrack.patches.lsp_foc_net_ptt
 jh_digitrack.patches.lsp_qps_voucher_gift_qty
+jh_digitrack.patches.property_particulars_vat_two_decimals
+jh_digitrack.patches.sync_timesheet_assignments
