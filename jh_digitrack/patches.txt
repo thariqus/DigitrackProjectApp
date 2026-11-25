@@ -12,3 +12,5 @@ jh_digitrack.patches.add_inbox_user_role_to_all_digitrack_members
 jh_digitrack.patches.add_travel_workflow_user_role_to_all_digitrack_members
 jh_digitrack.patches.lsp_client_scope_2026_11
 jh_digitrack.patches.lsp_margin_support_groups
+jh_digitrack.patches.lsp_foc_net_ptt
+jh_digitrack.patches.lsp_qps_voucher_gift_qty
