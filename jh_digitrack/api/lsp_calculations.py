@@ -6,10 +6,10 @@ Works on a ``Local Sales Promotion`` document or on a dict of its values (child 
 
 Region logic (``LSP Region``):
 - QPS ``Gift Qty from QPS Qty`` (KSA, Bahrain): Gift Qty = Total Qty / QPS Qty rounded down,
-  Proj. Value = Total Qty x Avg Val, Spend = Gift Qty x Gift Value.
-- QPS ``Gift Qty by Remark`` (UAE, Oman, Qatar, Kuwait): Gift Qty is entered (Voucher: one per customer),
-  Proj. Value = Total Qty x Avg Val (UOM "Value": Count x Avg Val), Gold Coin / Other Spend =
-  Count x Gift Qty x Gift Value, Voucher Spend = Count x Gift Value.
+  Proj. Value = Total Qty x Avg. PTT, Spend = Gift Qty x Gift Value.
+- QPS ``Gift Qty by Remark`` (UAE, Oman, Qatar, Kuwait): Gift Qty per Customer is entered for every remark
+  (Gold Coin, Voucher, Other), Proj. Value = Total Qty x Avg. PTT (UOM "Value": Count x Avg. PTT),
+  Spend = Count x Gift Qty per Customer x Gift Value.
 - Margin Support ``Cost less Revised Cost`` (KSA, UAE, Oman, Qatar, Kuwait): Revised Cost = Offer PTT x
   (1 - Req. Margin), Difference = Cost - Revised Cost, Revenue = Qty x Offer PTT.
 - Margin Support ``A&P Support`` (Bahrain): Total Cost = LC + A&P, Moving Cost = Offer PTT x (1 - Margin),
@@ -29,7 +29,6 @@ MS_STANDARD = "Cost less Revised Cost"
 MS_AP = "A&P Support"
 DEFAULT_LOGIC = {"qps_logic": QPS_FROM_QTY, "margin_support_logic": MS_STANDARD, "ms_group_columns": 1}
 
-VOUCHER = "Voucher"
 OTHER_REMARK = "Other"
 UOM_VALUE = "Value"
 SELECT_ALL = "Select All"
@@ -101,11 +100,14 @@ def calc_sell_out(row):
 
 
 def calc_foc(row):
-	"""Scheme "6+1"; Total FOC Qty = Total Qty / (Suggested Qty x FOC Qty), as confirmed by the client."""
+	"""Scheme "6+1"; Total FOC Qty = Total Qty / (Suggested Qty x FOC Qty), as confirmed by the client.
+	Net PTT = Original PTT x Total Qty / (Total Qty + Total FOC Qty): the PTT once the free units are counted."""
 	qty, foc_qty, total_qty = num(_get(row, "suggested_qty")), num(_get(row, "foc_qty")), num(_get(row, "total_qty"))
 	per_scheme = qty * foc_qty
 	_set(row, "foc_scheme", f"{qty_text(qty)}+{qty_text(foc_qty)}" if qty or foc_qty else "")
 	_set(row, "foc_units", total_qty / per_scheme if per_scheme else 0)
+	all_units = total_qty + num(_get(row, "foc_units"))
+	_set(row, "net_ptt", num(_get(row, "original_ptt")) * total_qty / all_units if all_units else 0)
 	_set(row, "sales_exp", total_qty * num(_get(row, "original_ptt")))
 	_set(row, "total_spend", _get(row, "foc_units") * num(_get(row, "cost")))
 	_set(row, "spend_pct", pct(_get(row, "total_spend"), _get(row, "sales_exp")))
@@ -115,12 +117,9 @@ def calc_qps(row, logic: str):
 	total_qty, avg = num(_get(row, "total_qty")), num(_get(row, "avg_value"))
 	gift_value = num(_get(row, "gift_value"))
 	if logic == QPS_BY_REMARK:
+		# Voucher is calculated like Gold Coin: the gift quantity per customer is entered
 		count = num(_get(row, "customer_count"))
-		if _get(row, "remark") == VOUCHER:
-			_set(row, "gift_qty", count)
-			spend = count * gift_value
-		else:
-			spend = count * num(_get(row, "gift_qty")) * gift_value
+		spend = count * num(_get(row, "gift_qty")) * gift_value
 		revenue = count * avg if _get(row, "uom") == UOM_VALUE else total_qty * avg
 	else:
 		qps_qty = num(_get(row, "qps_qty"))
