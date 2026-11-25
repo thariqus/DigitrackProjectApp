@@ -129,11 +129,15 @@ permission_query_conditions = {
     "JH Travel Request": "jh_digitrack.permissions.travel_request_query",
     "JH Project": "jh_digitrack.permissions.project_query",
     "JH Project Item": "jh_digitrack.permissions.project_item_query",
+    "JH Goal Plan": "jh_digitrack.permissions.goal_plan_query",
+    "JH Goal Quarterly Review": "jh_digitrack.permissions.goal_quarterly_review_query",
 }
 
 has_permission = {
     "JH Project": "jh_digitrack.permissions.project_has_permission",
     "JH Project Item": "jh_digitrack.permissions.project_item_has_permission",
+    "JH Goal Plan": "jh_digitrack.permissions.goal_has_permission",
+    "JH Goal Quarterly Review": "jh_digitrack.permissions.goal_has_permission",
 }
 
 # DocType Class
