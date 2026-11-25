@@ -141,3 +141,41 @@ def project_item_has_permission(doc, ptype=None, user=None):
     if (ptype or "read") in VIEW_PTYPES:
         return doc.project in _visible_projects(user)
     return doc.project in project_scope(user)["my"]
+
+
+# ---- Goal plans and quarterly reviews ---------------------------------------
+# An employee sees their own records; a reporting manager sees their direct
+# reports'. Goal admins see everything.
+
+
+def goal_plan_query(user=None):
+    return _goal_query("JH Goal Plan", user)
+
+
+def goal_quarterly_review_query(user=None):
+    return _goal_query("JH Goal Quarterly Review", user)
+
+
+def goal_has_permission(doc, ptype=None, user=None):
+    from jh_digitrack.api.helpers.goal_access import is_goal_admin, jh_user_of
+
+    user = user or frappe.session.user
+    if is_goal_admin(user):
+        return True
+    if doc.is_new() and not doc.employee:
+        return True
+    me = jh_user_of(user)
+    return bool(me) and me in (doc.employee, doc.reporting_manager)
+
+
+def _goal_query(doctype, user):
+    from jh_digitrack.api.helpers.goal_access import is_goal_admin, jh_user_of
+
+    user = user or frappe.session.user
+    if is_goal_admin(user):
+        return ""
+    me = jh_user_of(user)
+    if not me:
+        return "1=0"
+    me = frappe.db.escape(me)
+    return f"(`tab{doctype}`.employee = {me} OR `tab{doctype}`.reporting_manager = {me})"
