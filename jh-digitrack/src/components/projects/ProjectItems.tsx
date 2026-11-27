@@ -64,21 +64,42 @@ const readableComment = (content = "") => {
   return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
 };
 
-/** Earlier Revised Due Dates of an Item, newest first, from its edit history.
- * Leaves out the current one and repeats. */
-function previousRevisedDates(entries: ProjectItemAuditEntry[], current?: string) {
-  const dates: string[] = [];
-  [...entries].sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))).forEach((entry) => entry.changes.forEach((change) => {
-    // Version history keeps dates as dd-mm-yyyy and the Item as yyyy-mm-dd, so compare them formatted.
-    const date = change.field === "Revised Due Date" && change.from ? formatDate(String(change.from), "") : "";
-    if (date && date !== formatDate(current, "") && !dates.includes(date)) dates.push(date);
+type StruckDate = { date: string; by?: string };
+
+/** The struck-through dates under a Revised Due Date, each with who set it:
+ * earlier Revised Due Dates (newest first, no repeats, not the current one)
+ * and the Due Date (Actual). Built from the Item's edit history. */
+function dueDateHistory(entries: ProjectItemAuditEntry[], item: ProjectItem): { revised: StruckDate[]; actual: StruckDate } {
+  // Version history keeps dates as dd-mm-yyyy and the Item as yyyy-mm-dd, so compare them formatted.
+  const day = (value: unknown) => (value ? formatDate(String(value), "") : "");
+  const oldestFirst = [...entries].sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
+  const revisedBy = new Map<string, string>();
+  let actualBy = item.created_by || item.owner;
+  oldestFirst.forEach((entry) => entry.changes.forEach((change) => {
+    if (change.field === "Revised Due Date" && day(change.to)) revisedBy.set(day(change.to), entry.user);
+    if (change.field === "Due Date" && day(change.to) === day(item.due_date)) actualBy = entry.user;
   }));
-  return dates;
+  const current = day(item.revised_due_date);
+  const revised: StruckDate[] = [];
+  [...oldestFirst].reverse().forEach((entry) => entry.changes.forEach((change) => {
+    const date = change.field === "Revised Due Date" ? day(change.from) : "";
+    if (date && date !== current && !revised.some((row) => row.date === date)) revised.push({ date, by: revisedBy.get(date) });
+  }));
+  return { revised, actual: { date: day(item.due_date), by: actualBy } };
 }
 
-function ItemRow({ item, index, page, pageSize, creatorName, participantName, statusNumber, showPriority, statusSteps, previousRevisedDates, statusLabel, canEdit, onOpen, onEdit, onDelete, canDelete }: {
+/** A struck-through earlier date with the first name of who set it; the full name is in the tooltip. */
+function StruckDateLine({ row, label, creatorName }: { row: StruckDate; label: string; creatorName: (id?: string) => string }) {
+  const name = row.by ? creatorName(row.by) : "";
+  return <p className="flex items-center gap-1.5 text-xs text-muted-foreground" title={name ? `${label} · set by ${name}` : label}>
+    <span className="line-through">{row.date}</span>
+    {name && <span className="max-w-[9ch] truncate text-[10px]">{name.split(/[\s@.]/)[0]}</span>}
+  </p>;
+}
+
+function ItemRow({ item, index, page, pageSize, creatorName, participantName, statusNumber, showPriority, statusSteps, dueDates, statusLabel, canEdit, onOpen, onEdit, onDelete, canDelete }: {
   item: ProjectItem; index: number; page: number; pageSize: number; creatorName: (id?: string) => string; participantName: (id: string) => string; statusNumber?: number; showPriority: boolean; canEdit: boolean;
-  statusSteps: StatusStep[]; previousRevisedDates: string[]; statusLabel: (status: string) => string;
+  statusSteps: StatusStep[]; dueDates: { revised: StruckDate[]; actual: StruckDate }; statusLabel: (status: string) => string;
   onOpen: (item: ProjectItem) => void; onEdit: (item: ProjectItem) => void; onDelete: (item: ProjectItem) => void; canDelete: boolean;
 }) {
   const { data: detail } = useDocDetail({ doctype: ITEM_DOCTYPE, name: item.name });
@@ -97,7 +118,7 @@ function ItemRow({ item, index, page, pageSize, creatorName, participantName, st
     <td className="break-words px-2 py-3 font-medium text-[#972e26]">{item.name}</td>
     <td className="px-2 py-3"><p className="whitespace-pre-wrap">{item.item_description}</p><div className="mt-2 space-y-1 border-t pt-1.5">{comments.length ? comments.map((comment: any) => <p key={comment.name} className="line-clamp-1 text-xs text-muted-foreground" title={readableComment(comment.content)}><span className="font-medium">{creatorName(comment.owner)}:</span> {readableComment(comment.content)}</p>) : <span className="text-xs text-muted-foreground">No comments yet</span>}</div></td>
     <td className="px-2 py-3">{item.requirement_or_defect}</td>
-    <td className="whitespace-nowrap px-2 py-3">{item.revised_due_date ? <div className="space-y-0.5"><p className="font-medium" title="Revised Due Date">{formatDate(item.revised_due_date)} <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Revised</span></p>{previousRevisedDates.map((date) => <p key={date} className="text-xs text-muted-foreground line-through" title="Earlier Revised Due Date">{formatDate(date)}</p>)}<p className="text-xs text-muted-foreground line-through" title="Due Date (Actual)">{formatDate(item.due_date)}</p></div> : formatDate(item.due_date)}</td>
+    <td className="whitespace-nowrap px-2 py-3">{item.revised_due_date ? <div className="space-y-0.5"><p className="font-medium" title="Revised Due Date">{formatDate(item.revised_due_date)} <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Revised</span></p>{dueDates.revised.map((row) => <StruckDateLine key={row.date} row={row} label="Earlier Revised Due Date" creatorName={creatorName}/>)}<StruckDateLine row={dueDates.actual} label="Due Date (Actual)" creatorName={creatorName}/></div> : formatDate(item.due_date)}</td>
     <td className="px-2 py-3">{item.reported_site || "—"}</td>
     <td className="px-2 py-3">{assignees.length ? <div className="space-y-0.5">
       {shownAssignees.map((name) => <p key={name} className="truncate" title={name}>{name}</p>)}
@@ -445,7 +466,7 @@ export default function ProjectItems() {
       <table className="w-full min-w-[1270px] table-fixed text-left text-sm">
         <colgroup><col className="w-9"/><col className="w-32"/><col className="w-[220px]"/><col className="w-24"/><col className="w-40"/><col className="w-24"/><col className="w-36"/><col className="w-20"/><col className="w-32"/><col className="w-28"/></colgroup>
         <thead className="border-b text-muted-foreground"><tr><th className="px-2 py-3 text-center">#</th>{([ ["Item ID", "name"], ["Item Description", "item_description"], ["Req/Defect", "requirement_or_defect"], ["Due Date", "due_date"], ["Reported Site", "reported_site"] ] as [string, typeof sortBy][]).map(([label, field]) => <SortableHeader key={field} label={label} active={sortBy === field} direction={sortDirection} onClick={() => toggleSort(field)}/>)}<th className="px-2 py-3 font-medium">Assigned To</th>{([ ["Severity", "severity"], ["Status", "status"] ] as [string, typeof sortBy][]).map(([label, field]) => <SortableHeader key={field} label={label} active={sortBy === field} direction={sortDirection} onClick={() => toggleSort(field)}/>)}<th className="px-2 py-3 text-center">Actions</th></tr></thead>
-        {isLoading ? <tbody><tr><td colSpan={10} className="p-8 text-center text-muted-foreground">Loading items…</td></tr></tbody> : !sortedItems.length ? <tbody><tr><td colSpan={10} className="p-8 text-center text-muted-foreground">{canEdit ? "No items found. Create an item to get started." : "No items found."}</td></tr></tbody> : visibleItems.map((item, index) => <ItemRow key={item.name} item={item} index={index} page={page} pageSize={pageSize} creatorName={creatorName} participantName={participantName} statusNumber={showStatusPriority ? statuses.find((status) => status.name === item.status)?.status_number : undefined} showPriority={showStatusPriority} statusSteps={buildStatusSteps(auditByItem.get(item.name) || [], item.status, item.created_at || item.creation)} previousRevisedDates={previousRevisedDates(auditByItem.get(item.name) || [], item.revised_due_date)} statusLabel={statusLabel} canEdit={canEdit} canDelete={canDelete(item)} onOpen={setSelected} onEdit={beginEdit} onDelete={setDeleteTarget}/>) }
+        {isLoading ? <tbody><tr><td colSpan={10} className="p-8 text-center text-muted-foreground">Loading items…</td></tr></tbody> : !sortedItems.length ? <tbody><tr><td colSpan={10} className="p-8 text-center text-muted-foreground">{canEdit ? "No items found. Create an item to get started." : "No items found."}</td></tr></tbody> : visibleItems.map((item, index) => <ItemRow key={item.name} item={item} index={index} page={page} pageSize={pageSize} creatorName={creatorName} participantName={participantName} statusNumber={showStatusPriority ? statuses.find((status) => status.name === item.status)?.status_number : undefined} showPriority={showStatusPriority} statusSteps={buildStatusSteps(auditByItem.get(item.name) || [], item.status, item.created_at || item.creation)} dueDates={dueDateHistory(auditByItem.get(item.name) || [], item)} statusLabel={statusLabel} canEdit={canEdit} canDelete={canDelete(item)} onOpen={setSelected} onEdit={beginEdit} onDelete={setDeleteTarget}/>) }
         {sortedItems.length > 0 && <tfoot><tr><td colSpan={10} className="border-t"><PaginationControls tasksPerPage={pageSize} setTasksPerPage={(size) => { setPageSize(size); setPage(1); }} totalPages={totalPages} currentPage={page} setCurrentPage={setPage}/></td></tr></tfoot>}
       </table>
     </div>
