@@ -146,6 +146,7 @@ def download_project_items_excel(project_id: str, item_names: list[str] | str) -
     )
     items_by_name = {item.name: item for item in items}
     ordered = [items_by_name[name] for name in item_names if name in items_by_name]
+    _add_assignee_names(ordered)
 
     content = _build_items_workbook(project, ordered, _latest_comments([item.name for item in ordered]))
     return {
@@ -222,6 +223,7 @@ def _build_items_workbook(project, items: list, comments: dict[str, list]) -> by
         ("Due Date (Actual)", 13, lambda item: _email_date(item.due_date)),
         ("Revised Due Date", 13, lambda item: _email_date(item.revised_due_date)),
         ("Reported Site", 16, lambda item: item.reported_site or ""),
+        ("Assigned To", 28, lambda item: item.assignees),
         ("Severity", 13, lambda item: numbered(SEVERITY_PRIORITY.get(item.severity, 99), item.severity) if item.severity else ""),
         ("Status", 16, lambda item: status_label(item.status)),
         ("RCA Required", 10, lambda item: "Yes" if cint(item.rca_required) else "No"),
