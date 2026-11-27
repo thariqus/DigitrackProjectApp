@@ -16,7 +16,7 @@ from frappe import _
 from frappe.utils import cint
 
 # Project Item attachments are capped below the site-wide upload limit.
-PROJECT_ITEM_MAX_FILE_SIZE_MB = 5
+PROJECT_ITEM_MAX_FILE_SIZE_MB = 1
 
 # Whitelist of allowed file extensions (safe types)
 ALLOWED_EXTENSIONS = {
@@ -236,10 +236,10 @@ def validate_uploaded_file(file_doc):
 
     if file_doc.attached_to_doctype == "JH Project Item":
         item_extension = get_file_extension(filename)
-        allowed_item_extensions = {"xls", "xlsx", "pdf", "doc", "docx"}
+        allowed_item_extensions = {"xls", "xlsx", "pdf", "doc", "docx", "png", "jpg", "jpeg"}
         if item_extension not in allowed_item_extensions:
             frappe.throw(
-                _("Item attachments must be Excel, PDF, or Word documents."),
+                _("Item attachments must be Excel, PDF, Word, PNG or JPEG files."),
                 frappe.ValidationError,
             )
         # File.before_insert has already saved the content and set file_size.
