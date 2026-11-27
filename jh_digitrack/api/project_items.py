@@ -10,7 +10,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from jh_digitrack.api.helpers.email import send_template_email
+from jh_digitrack.api.helpers.email import send_notification_email, send_template_email
 from jh_digitrack.jh_digitrack.doctype.jh_project_item.jh_project_item import get_workflow_state
 
 # JH Email Template used by the Email Item participants dialog.
@@ -458,18 +458,20 @@ def _send_scheduled_update_email(project, today) -> None:
 
     creator_email = frappe.db.get_value("User", project.created_by or project.owner, "email")
     cc = [creator_email] if creator_email and creator_email not in recipients else []
-    frappe.sendmail(
-        recipients=recipients,
+    # Sent through send_notification_email so the digest is logged to JH Emails
+    # like the other Project emails. It also lists every participant in the To
+    # header, so it goes out as one shared email they can Reply All to.
+    sent = send_notification_email(
+        "JH Project",
+        recipients,
+        f"Project Update: {project.name} — {project.project_name}",
+        _update_email_message(project, open_items),
         cc=cc,
-        # One shared email: every participant is listed in To, so they can see
-        # who else received it and Reply All. Without this, Frappe writes only
-        # the receiving person into each copy's To header.
-        expose_recipients="header",
-        subject=f"Project Update: {project.name} — {project.project_name}",
-        message=_update_email_message(project, open_items),
-        reference_doctype="JH Project",
-        reference_name=project.name,
+        sender=project.created_by or project.owner,
     )
+    if not sent:
+        # Not marked as sent, so the next daily run tries again.
+        return
     # set_value skips validate and keeps "modified", so open editors are not
     # told the Project changed under them.
     frappe.db.set_value("JH Project", project.name, "last_update_email_sent_on", today, update_modified=False)
