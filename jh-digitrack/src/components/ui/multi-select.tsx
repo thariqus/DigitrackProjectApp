@@ -56,8 +56,18 @@ export function MultiSelectCombobox({
   maxVisible,
 }: MultiSelectProps) {
   const [open, setOpen] = React.useState(false);
-  const visibleSelected = maxVisible === undefined ? selected : selected.slice(0, maxVisible);
+  // "+N more" expands to show every selected badge; "Show less" collapses again.
+  const [expanded, setExpanded] = React.useState(false);
+  const collapsible = maxVisible !== undefined && selected.length > maxVisible;
+  const visibleSelected = collapsible && !expanded ? selected.slice(0, maxVisible) : selected;
   const hiddenCount = selected.length - visibleSelected.length;
+
+  // The chip sits inside the trigger button, so stop the click from opening the list.
+  const toggleExpanded = (event: React.SyntheticEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setExpanded((value) => !value);
+  };
 
   const handleUnselect = (item: string) => {
     onChange(selected.filter((i) => i !== item));
@@ -128,9 +138,27 @@ export function MultiSelectCombobox({
             ) : (
               <span className="text-muted-foreground">{placeholder}</span>
             )}
-            {hiddenCount > 0 && (
-              <Badge variant="outline" className="px-2 py-0.5">
-                +{hiddenCount} more
+            {collapsible && (
+              <Badge
+                asChild
+                variant="outline"
+                className="cursor-pointer px-2 py-0.5 hover:bg-muted"
+              >
+                <span
+                  role="button"
+                  tabIndex={0}
+                  title={expanded ? "Show fewer" : "Show all selected"}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  onClick={toggleExpanded}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") toggleExpanded(e);
+                  }}
+                >
+                  {expanded ? "Show less" : `+${hiddenCount} more`}
+                </span>
               </Badge>
             )}
           </div>

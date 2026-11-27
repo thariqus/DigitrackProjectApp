@@ -1,14 +1,24 @@
+import base64
+import html
 import json
+from io import BytesIO
 from typing import Any
 
 import frappe
-from frappe.utils import cint, escape_html, getdate, now_datetime, nowdate, validate_email_address
+from frappe.utils import cint, escape_html, get_datetime, getdate, now_datetime, nowdate, strip_html, validate_email_address
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
 
 from jh_digitrack.api.helpers.email import send_template_email
 from jh_digitrack.jh_digitrack.doctype.jh_project_item.jh_project_item import get_workflow_state
 
 # JH Email Template used by the Email Item participants dialog.
 ITEM_EMAIL_TEMPLATE = "Project Item Email"
+# JH Email Template sent to an Item's assignees when the Item is created.
+ITEM_ASSIGNED_TEMPLATE = "Project Item Assigned"
+# JH Email Template sent to an Item's assignees on the day the Item is due.
+ITEM_DUE_TODAY_TEMPLATE = "Project Item Due Today"
 
 SEVERITY_PRIORITY = {"Critical": 1, "High": 2, "Medium": 3, "Low": 4}
 # Set by the system, so a change to them is not a user edit.
@@ -110,6 +120,143 @@ def get_project_item_audit(project_id: str) -> list[dict[str, Any]]:
     return audit[:5000]
 
 
+@frappe.whitelist(methods=["POST"])
+def download_project_items_excel(project_id: str, item_names: list[str] | str) -> dict[str, str]:
+    """Styled Excel of a Project's Items, in the order the user sees them.
+
+    item_names is the filtered and sorted list from the Items page, so the file
+    matches the screen. Items the user cannot read, or that belong to another
+    Project, are left out. Returns the file as base64 for the browser to save.
+    """
+    frappe.has_permission(doctype="JH Project", ptype="read", doc=project_id, throw=True)
+    item_names = frappe.parse_json(item_names) if isinstance(item_names, str) else item_names
+    if not isinstance(item_names, list) or any(not isinstance(name, str) for name in item_names):
+        frappe.throw("Invalid Item list")
+    item_names = list(dict.fromkeys(item_names))[:5000]
+
+    project = frappe.get_doc("JH Project", project_id)
+    items = frappe.get_list(
+        "JH Project Item",
+        filters={"project": project_id, "name": ["in", item_names or [""]]},
+        fields=[
+            "name", "item_description", "requirement_or_defect", "due_date", "revised_due_date",
+            "reported_site", "severity", "status", "rca_required", "created_by", "owner", "modified",
+        ],
+        limit_page_length=0,
+    )
+    items_by_name = {item.name: item for item in items}
+    ordered = [items_by_name[name] for name in item_names if name in items_by_name]
+
+    content = _build_items_workbook(project, ordered, _latest_comments([item.name for item in ordered]))
+    return {
+        "filename": f"{project.name}-items-{nowdate()}.xlsx",
+        "content": base64.b64encode(content).decode(),
+    }
+
+
+def _latest_comments(item_names: list[str], limit: int = 2) -> dict[str, list]:
+    """The newest comments of each Item, newest first."""
+    if not item_names:
+        return {}
+    comments = frappe.get_all(
+        "Comment",
+        filters={
+            "reference_doctype": "JH Project Item",
+            "reference_name": ["in", item_names],
+            "comment_type": "Comment",
+        },
+        fields=["reference_name", "owner", "content", "creation"],
+        order_by="creation desc",
+        limit_page_length=0,
+    )
+    latest: dict[str, list] = {}
+    for comment in comments:
+        rows = latest.setdefault(comment.reference_name, [])
+        if len(rows) < limit:
+            rows.append(comment)
+    return latest
+
+
+def _build_items_workbook(project, items: list, comments: dict[str, list]) -> bytes:
+    """Same look as the Time Sheet download: bold white headings on dark blue,
+    thin borders, wrapped text."""
+    show_priority = project.get("show_status_priority") is None or cint(project.show_status_priority)
+    statuses = {
+        row.name: row
+        for row in frappe.get_all("JH Project Item Status", fields=["name", "status_name", "status_number"], limit_page_length=0)
+    }
+    users = {item.created_by or item.owner for item in items} | {
+        comment.owner for rows in comments.values() for comment in rows
+    }
+    names = dict(frappe.get_all(
+        "JH User Master", filters={"user": ["in", list(users) or [""]]}, fields=["user", "full_name"], as_list=True
+    ))
+
+    def person(user):
+        return names.get(user) or user or ""
+
+    def numbered(number, label):
+        return f"{cint(number):02d} · {label}" if show_priority else label
+
+    def status_label(name):
+        status = statuses.get(name)
+        return numbered(status.status_number, status.status_name) if status else (name or "")
+
+    def date_time(value):
+        return get_datetime(value).strftime("%d-%m-%Y %H:%M") if value else ""
+
+    def comment_text(content):
+        return " ".join(html.unescape(strip_html(content or "")).split())
+
+    # Latest comment, a blank line, then the previous one.
+    def comments_cell(item):
+        return "\n\n".join(
+            f"{person(comment.owner)} ({date_time(comment.creation)}): {comment_text(comment.content)}"
+            for comment in comments.get(item.name, [])
+        )
+
+    columns = [
+        ("Item ID", 14, lambda item: item.name),
+        ("Item Description", 40, lambda item: item.item_description or ""),
+        ("Req/Defect", 11, lambda item: item.requirement_or_defect or ""),
+        ("Due Date (Actual)", 13, lambda item: _email_date(item.due_date)),
+        ("Revised Due Date", 13, lambda item: _email_date(item.revised_due_date)),
+        ("Reported Site", 16, lambda item: item.reported_site or ""),
+        ("Severity", 13, lambda item: numbered(SEVERITY_PRIORITY.get(item.severity, 99), item.severity) if item.severity else ""),
+        ("Status", 16, lambda item: status_label(item.status)),
+        ("RCA Required", 10, lambda item: "Yes" if cint(item.rca_required) else "No"),
+        ("Comments", 60, comments_cell),
+        ("Created By", 18, lambda item: person(item.created_by or item.owner)),
+        ("Last Modified", 17, lambda item: date_time(item.modified)),
+    ]
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Project Items"
+    thin = Side(style="thin", color="BFBFBF")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    header_fill = PatternFill("solid", fgColor="1F4E78")
+
+    for col, (label, width, _value) in enumerate(columns, 1):
+        cell = ws.cell(row=1, column=col, value=label)
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = header_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = border
+        ws.column_dimensions[get_column_letter(col)].width = width
+    ws.freeze_panes = "A2"
+
+    for row, item in enumerate(items, 2):
+        for col, (_label, _width, value) in enumerate(columns, 1):
+            cell = ws.cell(row=row, column=col, value=value(item))
+            cell.alignment = Alignment(vertical="top", wrap_text=True)
+            cell.border = border
+
+    output = BytesIO()
+    wb.save(output)
+    return output.getvalue()
+
+
 def _version_changes(data: dict, field_labels: dict, employee_names: dict) -> list[dict[str, Any]]:
     """The user-visible changes in one Version. System fields are ignored."""
     changes = [
@@ -179,16 +326,24 @@ def send_project_item_email(
     item_name: str,
     recipients: list[str],
     message: str = "",
+    cc: list[str] | None = None,
 ) -> dict[str, str]:
-    """Email an Item message only to selected participants of its Project."""
+    """Email an Item message only to selected participants of its Project.
+    CC is optional and, like To, limited to the Project's participants. The
+    sender may also copy themselves, even when they are not a participant."""
     if not item_name or not isinstance(recipients, list) or not recipients:
         frappe.throw("Select at least one To participant")
     if any(not isinstance(value, str) or not value for value in recipients):
         frappe.throw("Recipients must be selected from the Project Participant List")
+    cc = cc or []
+    if not isinstance(cc, list) or any(not isinstance(value, str) or not value for value in cc):
+        frappe.throw("CC must be selected from the Project Participant List")
     if not message or not message.strip():
         frappe.throw("Message is required")
 
     recipients = list(dict.fromkeys(recipients))
+    # Someone in To is not copied again in CC.
+    cc = [name for name in dict.fromkeys(cc) if name not in recipients]
 
     item = frappe.get_doc("JH Project Item", item_name)
     # Sending is an action, so a manager who only views a team Project cannot.
@@ -196,8 +351,9 @@ def send_project_item_email(
     project = frappe.get_doc("JH Project", item.project)
     project.check_permission("read")
     participant_ids = {row.employee for row in project.participants}
-    selected = recipients
-    if not set(selected).issubset(participant_ids):
+    sender_id = frappe.db.get_value("JH User Master", {"user": frappe.session.user}, "name")
+    selected = recipients + cc
+    if not set(recipients).issubset(participant_ids) or not set(cc).issubset(participant_ids | {sender_id} - {None}):
         frappe.throw("Email recipients must be Project participants")
 
     users = frappe.get_list(
@@ -230,6 +386,7 @@ def send_project_item_email(
         },
         source_document="JH Project Item",
         recipients=[users_by_name[name].email for name in recipients],
+        cc=[users_by_name[name].email for name in cc],
     )
     if not sent:
         frappe.throw("The email could not be sent. Please try again or contact the administrator.")
@@ -304,6 +461,10 @@ def _send_scheduled_update_email(project, today) -> None:
     frappe.sendmail(
         recipients=recipients,
         cc=cc,
+        # One shared email: every participant is listed in To, so they can see
+        # who else received it and Reply All. Without this, Frappe writes only
+        # the receiving person into each copy's To header.
+        expose_recipients="header",
         subject=f"Project Update: {project.name} — {project.project_name}",
         message=_update_email_message(project, open_items),
         reference_doctype="JH Project",
@@ -351,7 +512,34 @@ def _get_open_workflow_items(project_id: str) -> list:
         limit_page_length=5000,
     )
     items.sort(key=lambda item: (SEVERITY_PRIORITY.get(item.severity, 999), status_numbers.get(item.status, 999), item.name))
+    _add_assignee_names(items)
     return items
+
+
+def _add_assignee_names(items: list) -> None:
+    """Set item.assignees to the comma-separated names of each Item's Assigned Participants."""
+    if not items:
+        return
+    rows = frappe.get_all(
+        "JH Project Participant",
+        filters={"parenttype": "JH Project Item", "parentfield": "assigned_participants", "parent": ["in", [item.name for item in items]]},
+        fields=["parent", "employee"],
+        order_by="idx asc",
+        limit_page_length=0,
+    )
+    names = dict(frappe.get_all(
+        "JH User Master",
+        filters={"name": ["in", list({row.employee for row in rows})]},
+        fields=["name", "full_name"],
+        as_list=True,
+    )) if rows else {}
+    by_item: dict[str, list[str]] = {}
+    for row in rows:
+        name = names.get(row.employee) or row.employee
+        if name not in by_item.setdefault(row.parent, []):
+            by_item[row.parent].append(name)
+    for item in items:
+        item.assignees = ", ".join(by_item.get(item.name, []))
 
 
 def _email_date(value) -> str:
@@ -377,6 +565,7 @@ def _update_email_message(project, open_items: list) -> str:
         f"<td>{_email_date(item.due_date)}</td>"
         f"<td>{_email_date(item.revised_due_date)}</td>"
         f"<td>{escape_html(item.reported_site or '')}</td>"
+        f"<td>{escape_html(item.get('assignees') or '')}</td>"
         f"<td>{'Yes' if item.rca_required else 'No'}</td></tr>"
         for item in open_items
     )
@@ -385,6 +574,159 @@ def _update_email_message(project, open_items: list) -> str:
         f"{len(open_items)} Item(s) in an Open workflow status, listed by severity.</p>"
         "<table border='1' cellpadding='6' cellspacing='0'><thead><tr>"
         "<th>Item ID</th><th>Description</th><th>Status</th><th>Req/Defect</th><th>Severity</th>"
-        "<th>Item Due Date</th><th>Revised Due Date</th><th>Reported Site</th><th>RCA Required</th>"
+        "<th>Item Due Date</th><th>Revised Due Date</th><th>Reported Site</th><th>Assigned To</th><th>RCA Required</th>"
         f"</tr></thead><tbody>{rows}</tbody></table>"
     )
+
+
+def notify_item_assignees(doc, method=None):
+    """after_insert of JH Project Item: email the new Item's assignees.
+
+    Queued to run after the save commits, so the Item is saved even if the
+    mail server is down, and the email shows the saved values.
+    """
+    frappe.enqueue(
+        "jh_digitrack.api.project_items.send_item_assigned_email",
+        item_name=doc.name,
+        enqueue_after_commit=True,
+    )
+
+
+def send_item_assigned_email(item_name: str) -> None:
+    """Send the Project Item Assigned template to the Item's assignees.
+
+    One email goes to every assignee with a valid email address, except the
+    creator when they assigned the Item to themselves.
+    """
+    item = frappe.get_doc("JH Project Item", item_name)
+    if item.deleted_at:
+        return
+    project = frappe.get_doc("JH Project", item.project)
+    creator = item.created_by or item.owner
+
+    employee_ids = list(dict.fromkeys(row.employee for row in item.assigned_participants))
+    if not employee_ids:
+        return
+    users = frappe.get_all(
+        "JH User Master",
+        filters={"name": ["in", employee_ids]},
+        fields=["name", "full_name", "user", "email"],
+        limit_page_length=len(employee_ids),
+    )
+    names = {user.name: user.full_name or user.name for user in users}
+    recipients = list(dict.fromkeys(
+        user.email
+        for user in users
+        if user.user != creator and user.email and validate_email_address(user.email)
+    ))
+    if not recipients:
+        return
+
+    send_template_email(
+        ITEM_ASSIGNED_TEMPLATE,
+        _item_email_context(item, project, [names.get(employee, employee) for employee in employee_ids]),
+        source_document="JH Project Item",
+        recipients=recipients,
+        sender=creator,
+    )
+
+
+def _item_email_context(item, project, assignee_names: list[str]) -> dict[str, str]:
+    """Template variables shared by the Project Item emails. Values from user
+    input are escaped, because JH Email Templates render without autoescape."""
+    creator = item.created_by or item.owner
+    creator_name = frappe.db.get_value("JH User Master", {"user": creator}, "full_name") or creator
+    return {
+        "creator_name": escape_html(creator_name),
+        "project_id": escape_html(project.name),
+        "project_name": escape_html(project.project_name or ""),
+        "item_id": escape_html(item.name),
+        "item_description": escape_html(item.item_description or "").replace(chr(10), "<br>"),
+        "item_title": item.item_description or "",
+        "requirement_or_defect": escape_html(item.requirement_or_defect or ""),
+        "severity": escape_html(item.severity or ""),
+        "status": escape_html(item.status or ""),
+        "due_date": _email_date(item.due_date),
+        "revised_due_date": _email_date(item.revised_due_date),
+        "reported_site": escape_html(item.reported_site or ""),
+        "rca_required": "Yes" if cint(item.rca_required) else "No",
+        "assignees": escape_html(", ".join(assignee_names)),
+        "created_on": getdate(item.created_at or item.creation).strftime("%d-%m-%Y"),
+        "digitrack_url": frappe.utils.get_url("/jh-digitrack/"),
+    }
+
+
+def send_item_due_today_emails():
+    """Daily job: alert the assignees of every Item that is due today.
+
+    The date in force is the Revised Due Date when set, else the Due Date
+    (Actual). Only Items that are not deleted, whose status has the Open
+    workflow, and whose Project is not Closed or Cancelled are included. Each
+    Item gets one email, to all its assignees with a valid email address.
+    """
+    today = getdate(nowdate())
+    open_statuses = frappe.get_all("JH Project Item Status", filters={"workflow_state": "Open"}, pluck="name")
+    if not open_statuses:
+        return
+    item_names = frappe.get_all(
+        "JH Project Item",
+        filters={"deleted_at": ["is", "not set"], "status": ["in", open_statuses]},
+        or_filters=[
+            ["revised_due_date", "=", today],
+            ["due_date", "=", today],
+        ],
+        pluck="name",
+        limit_page_length=0,
+    )
+    for item_name in item_names:
+        try:
+            _send_item_due_today_email(item_name, today)
+            frappe.db.commit()
+        except Exception:
+            frappe.db.rollback()
+            frappe.log_error(title=f"Project Item due date alert failed for {item_name}")
+
+
+def _send_item_due_today_email(item_name: str, today) -> bool:
+    item = frappe.get_doc("JH Project Item", item_name)
+    # The or_filters above also match an Item whose Due Date (Actual) is today
+    # but that has since been revised to another day: skip it.
+    if getdate(item.revised_due_date or item.due_date) != today:
+        return False
+    # A re-run of the job on the same day must not email the assignees twice.
+    sent_key = f"jh_project_item_due_alert:{item.name}:{today}"
+    if frappe.cache.get_value(sent_key, expires=True):
+        return False
+    project = frappe.get_doc("JH Project", item.project)
+    if project.status in {"Closed", "Cancelled"}:
+        return False
+
+    employee_ids = list(dict.fromkeys(row.employee for row in item.assigned_participants))
+    if not employee_ids:
+        return False
+    users = frappe.get_all(
+        "JH User Master",
+        filters={"name": ["in", employee_ids]},
+        fields=["name", "full_name", "email"],
+        limit_page_length=len(employee_ids),
+    )
+    names = {user.name: user.full_name or user.name for user in users}
+    recipients = list(dict.fromkeys(
+        user.email for user in users if user.email and validate_email_address(user.email)
+    ))
+    if not recipients:
+        return False
+
+    context = _item_email_context(item, project, [names.get(employee, employee) for employee in employee_ids])
+    context["due_on"] = _email_date(today)
+    context["is_revised"] = bool(item.revised_due_date)
+    sent = send_template_email(
+        ITEM_DUE_TODAY_TEMPLATE,
+        context,
+        source_document="JH Project Item",
+        recipients=recipients,
+        sender=item.created_by or item.owner,
+    )
+    if sent:
+        frappe.cache.set_value(sent_key, 1, expires_in_sec=2 * 24 * 60 * 60)
+    return sent

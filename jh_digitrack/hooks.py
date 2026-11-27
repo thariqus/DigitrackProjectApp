@@ -176,6 +176,10 @@ doc_events = {
         "on_update": "jh_digitrack.api.timesheet.sync_project_assignments",
         "on_trash": "jh_digitrack.api.timesheet.remove_project_assignments",
     },
+    # Email the assignees of a new Project Item
+    "JH Project Item": {
+        "after_insert": "jh_digitrack.api.project_items.notify_item_assignees",
+    },
 }     
 
 # Scheduled Tasks
@@ -200,7 +204,8 @@ scheduler_events = {
             "jh_digitrack.api.property_notifications.process_property_notifications"
         ],
         "0 8 * * *": [
-            "jh_digitrack.api.project_items.send_scheduled_update_emails"
+            "jh_digitrack.api.project_items.send_scheduled_update_emails",
+            "jh_digitrack.api.project_items.send_item_due_today_emails"
         ],
         "0 0 * * *": [
             "jh_digitrack.api.helpers.delegation.check_delegation_expiry"
@@ -330,6 +335,8 @@ fixtures = [
             "Property MD FYI",
             "Property MD Approval Request",
             "Project Item Email",
+            "Project Item Assigned",
+            "Project Item Due Today",
         ]]],
     },
 ]

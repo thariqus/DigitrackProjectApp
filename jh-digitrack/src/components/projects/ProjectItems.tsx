@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ArrowLeft, Download, Eye, FileEdit, FileText, ListPlus, Mail, Plus, Trash2, X } from "lucide-react";
-import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/auth";
 import { useDeleteDoc, useDoc, useDocDetail, useDocs, useSaveDoc, useUpdateDoc } from "@/hooks/doc";
@@ -24,6 +23,8 @@ import DeleteConfirmation from "@/components/tasks/ui/DeleteConfirmation";
 import { PaginationControls } from "@/components/tasks/task-table/pagination-controls";
 import SearchBar from "@/components/tasks/ui/SearchBar";
 import FileAttachmentHandler from "@/components/tasks/task-sheet/FileAttachmentHandler";
+// Same Open / Closed count chips as the Meetings page.
+import CountBadge from "@/components/meetings/ui/StatusBadge";
 import ProjectTimeline, { ItemEvent } from "./ProjectTimeline";
 import SearchableFilterButton from "./SearchableFilterButton";
 import SearchableSelect from "./SearchableSelect";
@@ -57,14 +58,27 @@ export type ProjectItem = {
 type ItemForm = Pick<ProjectItem, "item_description" | "requirement_or_defect" | "due_date" | "revised_due_date" | "reported_site" | "severity" | "status" | "rca_required">;
 const EMPTY_FORM: ItemForm = { item_description: "", requirement_or_defect: "FR", due_date: "", revised_due_date: "", reported_site: "", severity: "Medium", status: "Open", rca_required: 0 };
 const dateTime = (value?: string) => formatDateTime(value);
+const MAX_ASSIGNEES_SHOWN = 3;
 const readableComment = (content = "") => {
   const doc = new DOMParser().parseFromString(content, "text/html");
   return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
 };
 
-function ItemRow({ item, index, page, pageSize, creatorName, statusNumber, showPriority, statusSteps, statusLabel, canEdit, onOpen, onEdit, onDelete, canDelete }: {
-  item: ProjectItem; index: number; page: number; pageSize: number; creatorName: (id?: string) => string; statusNumber?: number; showPriority: boolean; canEdit: boolean;
-  statusSteps: StatusStep[]; statusLabel: (status: string) => string;
+/** Earlier Revised Due Dates of an Item, newest first, from its edit history.
+ * Leaves out the current one and repeats. */
+function previousRevisedDates(entries: ProjectItemAuditEntry[], current?: string) {
+  const dates: string[] = [];
+  [...entries].sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))).forEach((entry) => entry.changes.forEach((change) => {
+    // Version history keeps dates as dd-mm-yyyy and the Item as yyyy-mm-dd, so compare them formatted.
+    const date = change.field === "Revised Due Date" && change.from ? formatDate(String(change.from), "") : "";
+    if (date && date !== formatDate(current, "") && !dates.includes(date)) dates.push(date);
+  }));
+  return dates;
+}
+
+function ItemRow({ item, index, page, pageSize, creatorName, participantName, statusNumber, showPriority, statusSteps, previousRevisedDates, statusLabel, canEdit, onOpen, onEdit, onDelete, canDelete }: {
+  item: ProjectItem; index: number; page: number; pageSize: number; creatorName: (id?: string) => string; participantName: (id: string) => string; statusNumber?: number; showPriority: boolean; canEdit: boolean;
+  statusSteps: StatusStep[]; previousRevisedDates: string[]; statusLabel: (status: string) => string;
   onOpen: (item: ProjectItem) => void; onEdit: (item: ProjectItem) => void; onDelete: (item: ProjectItem) => void; canDelete: boolean;
 }) {
   const { data: detail } = useDocDetail({ doctype: ITEM_DOCTYPE, name: item.name });
@@ -72,15 +86,23 @@ function ItemRow({ item, index, page, pageSize, creatorName, statusNumber, showP
     .filter((entry: any) => entry.comment_type === "Comment")
     .sort((a: any, b: any) => new Date(b.creation).getTime() - new Date(a.creation).getTime())
     .slice(0, 2);
+  // List rows don't carry child tables, so the assignees come from the row's detail.
+  const assignees = ((detail?.docs?.[0] as ProjectItem | undefined)?.assigned_participants || []).map((row) => participantName(row.employee));
+  // Show the first few assignees; "+N more" expands the rest in place.
+  const [showAllAssignees, setShowAllAssignees] = useState(false);
+  const shownAssignees = showAllAssignees ? assignees : assignees.slice(0, MAX_ASSIGNEES_SHOWN);
   return <tbody className="group cursor-pointer border-t hover:bg-muted/30" onClick={() => onOpen(item)}>
   <tr className="align-top">
     <td className="px-2 py-3 text-center text-muted-foreground">{(page - 1) * pageSize + index + 1}</td>
     <td className="break-words px-2 py-3 font-medium text-[#972e26]">{item.name}</td>
     <td className="px-2 py-3"><p className="whitespace-pre-wrap">{item.item_description}</p><div className="mt-2 space-y-1 border-t pt-1.5">{comments.length ? comments.map((comment: any) => <p key={comment.name} className="line-clamp-1 text-xs text-muted-foreground" title={readableComment(comment.content)}><span className="font-medium">{creatorName(comment.owner)}:</span> {readableComment(comment.content)}</p>) : <span className="text-xs text-muted-foreground">No comments yet</span>}</div></td>
     <td className="px-2 py-3">{item.requirement_or_defect}</td>
-    <td className="whitespace-nowrap px-2 py-3">{formatDate(item.due_date)}</td>
-    <td className="whitespace-nowrap px-2 py-3">{formatDate(item.revised_due_date)}</td>
+    <td className="whitespace-nowrap px-2 py-3">{item.revised_due_date ? <div className="space-y-0.5"><p className="font-medium" title="Revised Due Date">{formatDate(item.revised_due_date)} <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Revised</span></p>{previousRevisedDates.map((date) => <p key={date} className="text-xs text-muted-foreground line-through" title="Earlier Revised Due Date">{formatDate(date)}</p>)}<p className="text-xs text-muted-foreground line-through" title="Due Date (Actual)">{formatDate(item.due_date)}</p></div> : formatDate(item.due_date)}</td>
     <td className="px-2 py-3">{item.reported_site || "—"}</td>
+    <td className="px-2 py-3">{assignees.length ? <div className="space-y-0.5">
+      {shownAssignees.map((name) => <p key={name} className="truncate" title={name}>{name}</p>)}
+      {assignees.length > MAX_ASSIGNEES_SHOWN && <button type="button" className="mt-0.5 rounded-md border px-2 py-0.5 text-xs hover:bg-muted" title={showAllAssignees ? undefined : assignees.slice(MAX_ASSIGNEES_SHOWN).join(", ")} onClick={(event) => { event.stopPropagation(); setShowAllAssignees((value) => !value); }}>{showAllAssignees ? "Show less" : `+${assignees.length - MAX_ASSIGNEES_SHOWN} more`}</button>}
+    </div> : "—"}</td>
     <td className="px-2 py-3"><SeverityBadge severity={item.severity} showNumber={showPriority}/></td>
     <td className="px-2 py-3"><StatusBadge status={item.deleted_at ? "Deleted" : item.status} number={item.deleted_at ? undefined : statusNumber}/></td>
     <td className="px-3 py-2 text-center" onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-center">
@@ -133,7 +155,7 @@ export default function ProjectItems() {
   const [severityFilter, setSeverityFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [workflowFilter, setWorkflowFilter] = useState<string>("Open");
-  const [sortBy, setSortBy] = useState<"name" | "item_description" | "requirement_or_defect" | "due_date" | "revised_due_date" | "reported_site" | "severity" | "status" | "modified" | "created_at">("modified");
+  const [sortBy, setSortBy] = useState<"name" | "item_description" | "requirement_or_defect" | "due_date" | "reported_site" | "severity" | "status" | "modified" | "created_at">("modified");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [showDeleted, setShowDeleted] = useState(false);
   const [page, setPage] = useState(1);
@@ -144,10 +166,13 @@ export default function ProjectItems() {
   const [statusDeleteTarget, setStatusDeleteTarget] = useState<ItemStatus | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [emailTo, setEmailTo] = useState<string[]>([]);
   const [emailMessage, setEmailMessage] = useState("");
   const [emailSearch, setEmailSearch] = useState("");
+  const [emailCc, setEmailCc] = useState<string[]>([]);
+  const [emailCcSearch, setEmailCcSearch] = useState("");
   const [rcaDialogOpen, setRcaDialogOpen] = useState(false);
   const [rcaComments, setRcaComments] = useState("");
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
@@ -170,6 +195,12 @@ export default function ProjectItems() {
     return status?.workflow_state || "Open";
   };
   const editingLocked = Boolean(editing && workflowOf(editing.status) === "Closed");
+  const liveItems = items.filter((item) => !item.deleted_at);
+  const itemCounts = [
+    { label: "Open", count: liveItems.filter((item) => workflowOf(item.status) === "Open").length },
+    { label: "Closed", count: liveItems.filter((item) => workflowOf(item.status) === "Closed").length },
+    { label: "Deleted", count: items.length - liveItems.length },
+  ];
   const statusesSorted = useMemo(() => [...statuses].sort((a, b) => a.status_number - b.status_number), [statuses]);
   // Older Projects saved before this field existed have no value; treat them as "show".
   const showStatusPriority = project?.show_status_priority !== 0;
@@ -206,7 +237,13 @@ export default function ProjectItems() {
   const assignableOptions = assignableIds.map((id) => ({ value: id, label: participantName(id) }));
   const visibleAssignableOptions = assignableOptions.filter((option) => option.label.toLowerCase().includes(assignedSearch.toLowerCase()));
   const emailOptions = users.filter((user) => user.active !== 0 && Boolean(user.email) && participantIds.includes(user.name)).map((user) => ({ value: user.name, label: `${user.full_name || user.name} · ${user.email}` }));
-  const visibleEmailOptions = emailOptions.filter((option) => option.label.toLowerCase().includes(emailSearch.toLowerCase()));
+  // To and CC each offer only participants not already picked in the other.
+  const visibleEmailOptions = emailOptions.filter((option) => !emailCc.includes(option.value) && option.label.toLowerCase().includes(emailSearch.toLowerCase()));
+  // The sender is copied by default, so CC also offers them when they are not a participant.
+  const senderId = users.find((user) => user.user === currentUser)?.name;
+  const sender = users.find((user) => user.name === senderId && user.active !== 0 && Boolean(user.email));
+  const ccEmailOptions = sender && !emailOptions.some((option) => option.value === sender.name) ? [...emailOptions, { value: sender.name, label: `${sender.full_name || sender.name} · ${sender.email}` }] : emailOptions;
+  const visibleCcOptions = ccEmailOptions.filter((option) => !emailTo.includes(option.value) && option.label.toLowerCase().includes(emailCcSearch.toLowerCase()));
   // Each list offers only people not already picked in the other two.
   const lastModified = useMemo(() => {
     const records = [
@@ -228,6 +265,8 @@ export default function ProjectItems() {
     let comparison = 0;
     if (sortBy === "severity") comparison = (SEVERITY_NUMBERS[a.severity] || 99) - (SEVERITY_NUMBERS[b.severity] || 99);
     else if (sortBy === "status") comparison = (statuses.find((status) => status.name === a.status)?.status_number || 999) - (statuses.find((status) => status.name === b.status)?.status_number || 999);
+    // Due Date sorts by the date in force: the revised one when set, else the actual one.
+    else if (sortBy === "due_date") comparison = String(a.revised_due_date || a.due_date || "").localeCompare(String(b.revised_due_date || b.due_date || ""));
     else comparison = String(a[sortBy] || "").localeCompare(String(b[sortBy] || ""));
     return comparison * (sortDirection === "asc" ? 1 : -1);
   }), [filteredItems, sortBy, sortDirection, statuses]);
@@ -344,8 +383,8 @@ export default function ProjectItems() {
   const submitEmail = async () => {
     if (!selected || !emailTo.length || !emailMessage.trim()) return toast.error("Choose at least one To participant and enter a message");
     try {
-      await sendEmail.mutateAsync({ item_name: selected.name, recipients: emailTo, message: emailMessage.trim() });
-      toast.success("Item email sent"); setEmailOpen(false); setEmailTo([]); setEmailMessage("");
+      await sendEmail.mutateAsync({ item_name: selected.name, recipients: emailTo, cc: emailCc, message: emailMessage.trim() });
+      toast.success("Item email sent"); setEmailOpen(false); setEmailTo([]); setEmailCc([]); setEmailMessage("");
     } catch (error) { console.error(error); toast.error(errorMessage(error, "Could not send Item email")); }
   };
   const currentAttachments = editingDetail?.docinfo?.attachments ?? [];
@@ -361,9 +400,12 @@ export default function ProjectItems() {
         <p className="text-sm text-muted-foreground">{project.name}</p>
         <h1 className="text-2xl font-semibold tracking-tight">{project.project_name}</h1>
       </div>
-      {projectTabs && !canEdit && <span className="flex items-center rounded-md border bg-muted/40 px-3 py-1.5 text-sm text-muted-foreground"><Eye className="mr-2 h-4 w-4"/>View only: a project of your team</span>}
+      <div className="flex flex-wrap items-center justify-end gap-2 self-end">
+        {projectTabs && !canEdit && <span className="flex items-center rounded-md border bg-muted/40 px-3 py-1.5 text-sm text-muted-foreground"><Eye className="mr-2 h-4 w-4"/>View only: a project of your team</span>}
+        {itemCounts.map(({ label, count }) => <div key={label} className="flex rounded-md bg-gray-200"><CountBadge status={label}/><CountBadge status={String(count)}/></div>)}
+      </div>
     </div>
-    <div className="grid gap-3 rounded-md border bg-white p-4 text-sm sm:grid-cols-3">
+    <div className="grid gap-3 rounded-md border border-rose-100 border-l-4 border-l-[#972e26] bg-rose-50/70 p-4 text-sm sm:grid-cols-3">
       <div><span className="text-muted-foreground">Project created by</span><p className="mt-1 font-medium">{creatorName(project.created_by || project.owner)} · {dateTime(project.creation)}</p></div>
       <div><span className="text-muted-foreground">Project / Items last modified</span><p className="mt-1 font-medium">{creatorName(lastModified?.modified_by || lastModified?.owner)} · {dateTime(lastModified?.modified)}</p></div>
       <div><span className="text-muted-foreground">Items / Deleted</span><p className="mt-1 font-medium">{items.filter((item) => !item.deleted_at).length} / {items.filter((item) => item.deleted_at).length}</p></div>
@@ -381,18 +423,29 @@ export default function ProjectItems() {
       <SearchableFilterButton label="Workflow" value={workflowFilter} options={WORKFLOW_OPTIONS} onChange={(value) => { setWorkflowFilter(value); setPage(1); }} />
       <SearchableFilterButton label="Status" value={statusFilter} options={[...statusesSorted.map((status) => ({ value: status.name, label: statusLabel(status.name) })), { value: "Deleted", label: "Deleted" }]} onChange={(value) => { setStatusFilter(value); setPage(1); }} />
       {canEdit && <Button variant="outline" className="h-10 border-dashed" disabled onClick={() => { setNewStatusNumber(String(Math.max(0, ...statuses.map((status) => status.status_number)) + 1)); setStatusDialogOpen(true); }}><ListPlus className="mr-2 h-4 w-4"/>Manage Statuses</Button>}
-      <Button variant="outline" className="h-10" onClick={() => {
-        const rows = sortedItems.map((item) => ({ "Item ID": item.name, "Item Description": item.item_description, "Req/Defect": item.requirement_or_defect, "Due Date (Actual)": formatDate(item.due_date, ""), "Revised Due Date": formatDate(item.revised_due_date, ""), "Reported Site": item.reported_site || "", Severity: severityLabel(item.severity, showStatusPriority), Status: statusLabel(item.status), "RCA Required": item.rca_required ? "Yes" : "No", "Created By": item.created_by || item.owner || "", "Last Modified": item.modified || "" }));
-        const sheet = XLSX.utils.json_to_sheet(rows); const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, "Project Items"); XLSX.writeFile(book, `${project.name}-items-${new Date().toISOString().slice(0, 10)}.xlsx`);
-      }}><Download className="mr-2 h-4 w-4"/>Download Excel</Button>
+      <Button variant="outline" className="h-10" disabled={downloading} onClick={async () => {
+        // The server builds the styled file (like the Time Sheet download) from the Items in on-screen order.
+        setDownloading(true);
+        try {
+          const { message } = await frappeClient.api.post("jh_digitrack.api.project_items.download_project_items_excel", { project_id: project.name, item_names: sortedItems.map((item) => item.name) });
+          const bytes = Uint8Array.from(atob(message.content), (char) => char.charCodeAt(0));
+          const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+          const link = document.createElement("a"); link.href = url; link.download = message.filename;
+          document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+        } catch (error) {
+          toast.error(errorMessage(error, "Could not download the Excel file"));
+        } finally {
+          setDownloading(false);
+        }
+      }}><Download className="mr-2 h-4 w-4"/>{downloading ? "Preparing…" : "Download Excel"}</Button>
     </div>
 
     <div className="overflow-x-auto rounded-md border bg-white">
       <div className="flex items-center justify-between gap-3 border-b bg-rose-50/70 px-4 py-2"><div><h2 className="font-semibold">Items</h2><p className="text-xs text-muted-foreground">{project.name} · {project.project_name} · Project due: {formatDate(project.due_date, "Not set")}</p></div>{canEdit && <Button className="bg-[#972e26] hover:bg-[#972e26]/90" onClick={beginCreate}><Plus className="mr-2 h-4 w-4"/>Create Item</Button>}</div>
-      <table className="w-full min-w-[1180px] table-fixed text-left text-sm">
-        <colgroup><col className="w-9"/><col className="w-32"/><col className="w-[220px]"/><col className="w-24"/><col className="w-28"/><col className="w-28"/><col className="w-24"/><col className="w-20"/><col className="w-32"/><col className="w-28"/></colgroup>
-        <thead className="border-b text-muted-foreground"><tr><th className="px-2 py-3 text-center">#</th>{([ ["Item ID", "name"], ["Item Description", "item_description"], ["Req/Defect", "requirement_or_defect"], ["Due Date (Actual)", "due_date"], ["Revised Due Date", "revised_due_date"], ["Reported Site", "reported_site"], ["Severity", "severity"], ["Status", "status"] ] as [string, typeof sortBy][]).map(([label, field]) => <SortableHeader key={field} label={label} active={sortBy === field} direction={sortDirection} onClick={() => toggleSort(field)}/>)}<th className="px-2 py-3 text-center">Actions</th></tr></thead>
-        {isLoading ? <tbody><tr><td colSpan={10} className="p-8 text-center text-muted-foreground">Loading items…</td></tr></tbody> : !sortedItems.length ? <tbody><tr><td colSpan={10} className="p-8 text-center text-muted-foreground">{canEdit ? "No items found. Create an item to get started." : "No items found."}</td></tr></tbody> : visibleItems.map((item, index) => <ItemRow key={item.name} item={item} index={index} page={page} pageSize={pageSize} creatorName={creatorName} statusNumber={showStatusPriority ? statuses.find((status) => status.name === item.status)?.status_number : undefined} showPriority={showStatusPriority} statusSteps={buildStatusSteps(auditByItem.get(item.name) || [], item.status, item.created_at || item.creation)} statusLabel={statusLabel} canEdit={canEdit} canDelete={canDelete(item)} onOpen={setSelected} onEdit={beginEdit} onDelete={setDeleteTarget}/>) }
+      <table className="w-full min-w-[1270px] table-fixed text-left text-sm">
+        <colgroup><col className="w-9"/><col className="w-32"/><col className="w-[220px]"/><col className="w-24"/><col className="w-40"/><col className="w-24"/><col className="w-36"/><col className="w-20"/><col className="w-32"/><col className="w-28"/></colgroup>
+        <thead className="border-b text-muted-foreground"><tr><th className="px-2 py-3 text-center">#</th>{([ ["Item ID", "name"], ["Item Description", "item_description"], ["Req/Defect", "requirement_or_defect"], ["Due Date", "due_date"], ["Reported Site", "reported_site"] ] as [string, typeof sortBy][]).map(([label, field]) => <SortableHeader key={field} label={label} active={sortBy === field} direction={sortDirection} onClick={() => toggleSort(field)}/>)}<th className="px-2 py-3 font-medium">Assigned To</th>{([ ["Severity", "severity"], ["Status", "status"] ] as [string, typeof sortBy][]).map(([label, field]) => <SortableHeader key={field} label={label} active={sortBy === field} direction={sortDirection} onClick={() => toggleSort(field)}/>)}<th className="px-2 py-3 text-center">Actions</th></tr></thead>
+        {isLoading ? <tbody><tr><td colSpan={10} className="p-8 text-center text-muted-foreground">Loading items…</td></tr></tbody> : !sortedItems.length ? <tbody><tr><td colSpan={10} className="p-8 text-center text-muted-foreground">{canEdit ? "No items found. Create an item to get started." : "No items found."}</td></tr></tbody> : visibleItems.map((item, index) => <ItemRow key={item.name} item={item} index={index} page={page} pageSize={pageSize} creatorName={creatorName} participantName={participantName} statusNumber={showStatusPriority ? statuses.find((status) => status.name === item.status)?.status_number : undefined} showPriority={showStatusPriority} statusSteps={buildStatusSteps(auditByItem.get(item.name) || [], item.status, item.created_at || item.creation)} previousRevisedDates={previousRevisedDates(auditByItem.get(item.name) || [], item.revised_due_date)} statusLabel={statusLabel} canEdit={canEdit} canDelete={canDelete(item)} onOpen={setSelected} onEdit={beginEdit} onDelete={setDeleteTarget}/>) }
         {sortedItems.length > 0 && <tfoot><tr><td colSpan={10} className="border-t"><PaginationControls tasksPerPage={pageSize} setTasksPerPage={(size) => { setPageSize(size); setPage(1); }} totalPages={totalPages} currentPage={page} setCurrentPage={setPage}/></td></tr></tfoot>}
       </table>
     </div>
@@ -427,7 +480,7 @@ export default function ProjectItems() {
                 <div className="space-y-2"><Label htmlFor="reported-site">Reported Site</Label><Input id="reported-site" value={form.reported_site} onChange={(e) => setForm({ ...form, reported_site: e.target.value })}/></div>
               </div>
               <div className="flex items-center gap-3"><input id="rca-required" type="checkbox" className="h-4 w-4 accent-[#972e26]" checked={Boolean(form.rca_required)} disabled={Boolean(editing?.rca_required) || editingLocked} onChange={(event) => setForm({ ...form, rca_required: event.target.checked ? 1 : 0 })}/><Label htmlFor="rca-required">RCA Required</Label><input id="rca-verified" type="checkbox" className="ml-4 h-4 w-4 accent-emerald-600" checked={Boolean(editing?.rca_approved)} disabled readOnly/><Label htmlFor="rca-verified" className="text-muted-foreground">RCA Verified</Label>{Boolean(editing?.rca_approved) && <span className="text-sm text-emerald-700">By {creatorName(editing.rca_approved_by)} · {dateTime(editing.rca_approved_at)}</span>}</div>
-              <FileAttachmentHandler compact maxFileSizeMb={5} key={editing?.name || "new-item"} allowedExtensions={["xls", "xlsx", "pdf", "doc", "docx"]} existingFiles={currentAttachments} onFilesChange={setNewFiles} onExistingFileRemove={removeAttachment} getAttachmentOwner={attachmentOwner} currentUser={currentUser} taskOwner={editing?.owner}/>
+              <FileAttachmentHandler compact maxFileSizeMb={1} key={editing?.name || "new-item"} allowedExtensions={["xls", "xlsx", "pdf", "doc", "docx", "png", "jpg", "jpeg"]} existingFiles={currentAttachments} onFilesChange={setNewFiles} onExistingFileRemove={removeAttachment} getAttachmentOwner={attachmentOwner} currentUser={currentUser} taskOwner={editing?.owner}/>
               </div>
               {editing && <div className="mt-5 lg:mt-0 lg:max-h-[calc(100vh-230px)] lg:overflow-y-auto lg:border-l lg:pl-6 lg:[&>section]:border-t-0 lg:[&>section]:pt-0">
                 <ProjectTimeline itemId={editing.name} createdBy={editing.created_by || editing.owner} createdAt={editing.created_at || editing.creation} employeeName={participantName} />
@@ -445,7 +498,7 @@ export default function ProjectItems() {
           {canEdit && !selected?.deleted_at && <Button variant="ghost" size="icon" aria-label="Email item participants" onClick={() => {
             // Start with the Item's assignees in To; anyone can be moved or removed.
             const assignees = ((selectedDetail?.docs?.[0] as ProjectItem | undefined)?.assigned_participants || []).map((row) => row.employee);
-            setEmailTo(assignees.filter((id) => emailOptions.some((option) => option.value === id))); setEmailMessage(""); setEmailOpen(true);
+            setEmailTo(assignees.filter((id) => id !== sender?.name && emailOptions.some((option) => option.value === id))); setEmailCc(sender ? [sender.name] : []); setEmailCcSearch(""); setEmailMessage(""); setEmailOpen(true);
           }}><Mail className="h-5 w-5"/></Button>}
           {canEdit && !selected?.deleted_at && <Button variant="ghost" size="icon" aria-label="Edit item" onClick={() => selected && beginEdit(selected)}><FileEdit className="h-5 w-5"/></Button>}
           {selected && !selected.deleted_at && canDelete(selected) && <Button variant="ghost" size="icon" aria-label="Delete item" onClick={() => setDeleteTarget(selected)}><Trash2 className="h-5 w-5"/></Button>}
@@ -458,7 +511,7 @@ export default function ProjectItems() {
         </div>
       </SheetContent>
     </Sheet>
-    <Dialog open={emailOpen} onOpenChange={setEmailOpen}><DialogContent className="sm:max-w-2xl"><DialogHeader><DialogTitle>Email Item participants</DialogTitle><DialogDescription>Choose recipients from this Project’s Participant List and add a message.</DialogDescription></DialogHeader><div className="space-y-4"><div><Label>To <span className="text-red-600">*</span></Label><MultiSelectCombobox options={visibleEmailOptions} selectedOptions={emailOptions} selected={emailTo} onChange={setEmailTo} onSearch={setEmailSearch} searchKeyword={emailSearch} placeholder="Select To participants" emptyMessage="No project participants with email addresses."/></div><div><Label htmlFor="item-email-message">Message <span className="text-red-600">*</span></Label><Textarea id="item-email-message" value={emailMessage} className="field-sizing-fixed h-[260px] resize-y" onChange={(event) => setEmailMessage(event.target.value)} placeholder="Write a message about this Item…"/></div></div><DialogFooter><Button variant="outline" onClick={() => setEmailOpen(false)}>Cancel</Button><Button disabled={sendEmail.isPending} onClick={submitEmail} className="bg-[#972e26] hover:bg-[#972e26]/90">{sendEmail.isPending ? "Sending…" : "Send Email"}</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={emailOpen} onOpenChange={setEmailOpen}><DialogContent className="sm:max-w-2xl"><DialogHeader><DialogTitle>Email Item participants</DialogTitle><DialogDescription>Choose recipients from this Project’s Participant List and add a message.</DialogDescription></DialogHeader><div className="space-y-4"><div><Label>To <span className="text-red-600">*</span></Label><MultiSelectCombobox options={visibleEmailOptions} selectedOptions={emailOptions} selected={emailTo} onChange={setEmailTo} onSearch={setEmailSearch} searchKeyword={emailSearch} placeholder="Select To participants" emptyMessage="No project participants with email addresses."/></div><div><Label>CC</Label><MultiSelectCombobox options={visibleCcOptions} selectedOptions={ccEmailOptions} selected={emailCc} onChange={setEmailCc} onSearch={setEmailCcSearch} searchKeyword={emailCcSearch} placeholder="Copy other participants for information (optional)" emptyMessage="No other project participants with email addresses."/></div><div><Label htmlFor="item-email-message">Message <span className="text-red-600">*</span></Label><Textarea id="item-email-message" value={emailMessage} className="field-sizing-fixed h-[260px] resize-y" onChange={(event) => setEmailMessage(event.target.value)} placeholder="Write a message about this Item…"/></div></div><DialogFooter><Button variant="outline" onClick={() => setEmailOpen(false)}>Cancel</Button><Button disabled={sendEmail.isPending} onClick={submitEmail} className="bg-[#972e26] hover:bg-[#972e26]/90">{sendEmail.isPending ? "Sending…" : "Send Email"}</Button></DialogFooter></DialogContent></Dialog>
     <Dialog open={rcaDialogOpen} onOpenChange={setRcaDialogOpen}><DialogContent><DialogHeader><DialogTitle>Verify RCA and close Item</DialogTitle><DialogDescription>Moving an Item marked RCA Required to a Closed workflow status needs an approval comment. The Item is then locked until it is moved back to an Open workflow status. The approver, time, and comment will be saved in the Item audit trail.</DialogDescription></DialogHeader><div className="space-y-2"><Label htmlFor="rca-approval-comments">Approval comments <span className="text-red-600">*</span></Label><Textarea id="rca-approval-comments" rows={4} value={rcaComments} onChange={(event) => setRcaComments(event.target.value)} placeholder="Summarize the RCA verification or approval…"/></div><DialogFooter><Button variant="outline" onClick={() => setRcaDialogOpen(false)}>Cancel</Button><Button disabled={saving || !rcaComments.trim()} onClick={approveAndClose} className="bg-[#972e26] hover:bg-[#972e26]/90">{saving ? "Saving…" : "Verify RCA and Close"}</Button></DialogFooter></DialogContent></Dialog>
     <Dialog open={statusDialogOpen} onOpenChange={setStatusDialogOpen}><DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>Manage Item Statuses</DialogTitle><DialogDescription>Statuses are numbered for sorting. Every status needs a Workflow, which cannot be changed after the status is created. Items in an Open workflow status are included in the Project's update email. A status in use by an Item cannot be removed. Keep at least one Open and one Closed workflow status.</DialogDescription></DialogHeader><div className="flex items-start gap-3 rounded-md border bg-muted/30 px-3 py-2"><input id="show-status-priority" type="checkbox" className="mt-0.5 h-4 w-4 accent-[#972e26]" checked={showStatusPriority} disabled={!project || updateProject.isPending} onChange={(event) => toggleStatusPriority(event.target.checked)}/><div><Label htmlFor="show-status-priority">Show priority</Label></div></div><div className="max-h-56 space-y-2 overflow-y-auto">{statusesSorted.map((status) => <div key={status.name} className="flex items-center justify-between rounded-md border px-3 py-2"><span className="min-w-0 flex-1 truncate">{String(status.status_number).padStart(2, "0")} · {status.status_name}</span><span className={`shrink-0 rounded-md px-2 py-0.5 text-xs ${status.workflow_state === "Closed" ? "bg-emerald-50 text-emerald-700" : "bg-blue-50 text-blue-700"}`}>{status.workflow_state || "Open"}</span><Button variant="ghost" size="icon" aria-label={`Remove ${status.status_name}`} onClick={() => setStatusDeleteTarget(status)}><Trash2 className="h-4 w-4"/></Button></div>)}</div><div className="grid gap-3 border-t pt-4 sm:grid-cols-[1fr_100px_140px]"><div><Label htmlFor="new-item-status">Status Name</Label><Input id="new-item-status" value={newStatusName} onChange={(event) => setNewStatusName(event.target.value)} placeholder="e.g. Security Testing"/></div><div><Label htmlFor="new-item-status-number">Sort Number</Label><Input id="new-item-status-number" type="number" min="1" value={newStatusNumber} onChange={(event) => setNewStatusNumber(event.target.value)}/></div><div><Label htmlFor="new-item-status-workflow">Workflow <span className="text-red-600">*</span></Label><SearchableSelect id="new-item-status-workflow" options={WORKFLOW_OPTIONS} value={newStatusWorkflow} onChange={(value) => setNewStatusWorkflow(value as WorkflowState)} placeholder="Select workflow"/></div></div><DialogFooter><Button disabled={statusSaving} onClick={addStatus}><Plus className="mr-2 h-4 w-4"/>{statusSaving ? "Adding…" : "Add Status"}</Button></DialogFooter></DialogContent></Dialog>
     <DeleteConfirmation open={Boolean(statusDeleteTarget)} onOpenChange={(open) => !open && setStatusDeleteTarget(null)} taskName={statusDeleteTarget?.status_name} itemLabel="status" description={<>Remove the status <b>{statusDeleteTarget?.status_name}</b>? Item statuses are shared by <b>every Project</b>, so it will no longer be available in any of them.</>} onConfirm={() => statusDeleteTarget && removeStatus(statusDeleteTarget)}/>
