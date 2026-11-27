@@ -6,7 +6,7 @@ export const useSoftDeleteProjectItem = () => useMutation({
   mutationFn: (name: string) => frappe.api.post("jh_digitrack.api.project_items.soft_delete_item", { name }),
 });
 
-export type SendProjectItemEmail = { item_name: string; recipients: string[]; message: string };
+export type SendProjectItemEmail = { item_name: string; recipients: string[]; cc: string[]; message: string };
 export const useSendProjectItemEmail = () => useMutation({
   mutationKey: ["SendProjectItemEmail"],
   mutationFn: (payload: SendProjectItemEmail) => frappe.api.post("jh_digitrack.api.project_items.send_project_item_email", payload),
