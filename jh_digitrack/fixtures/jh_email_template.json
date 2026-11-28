@@ -57,10 +57,10 @@
   "docstatus": 0,
   "doctype": "JH Email Template",
   "enabled": 1,
-  "modified": "2026-11-23 13:00:00.000000",
+  "modified": "2026-11-28 11:00:00.000000",
   "module": "General",
   "name": "Project Item Email",
-  "subject": "[{{ item_id }}] {{ item_title }}",
+  "subject": "[{{ item_id }}] Message from {{ sender_name }}",
   "template_name": "Project Item Email",
   "variables": "sender_name - full name of the user who sent it\nmessage - the typed message (HTML-escaped, line breaks as <br>)\nproject_id, project_name - the Project\nitem_id - the Item ID, e.g. PRJ0004#03\nitem_description - the Item description (HTML-escaped, for the body)\nitem_title - the Item description as plain text (for the subject)\ndigitrack_url - link to JH DigiTrack"
  },
@@ -70,10 +70,10 @@
   "docstatus": 0,
   "doctype": "JH Email Template",
   "enabled": 1,
-  "modified": "2026-11-26 13:00:00.000000",
+  "modified": "2026-11-28 11:00:00.000000",
   "module": "General",
   "name": "Project Item Assigned",
-  "subject": "[{{ item_id }}] New Item assigned to you: {{ item_title }}",
+  "subject": "[{{ item_id }}] New Item assigned to you",
   "template_name": "Project Item Assigned",
   "variables": "creator_name - full name of the user who created the Item\nproject_id, project_name - the Project\nitem_id - the Item ID, e.g. PRJ0004#03\nitem_description - the Item description (HTML-escaped, line breaks as <br>)\nitem_title - the Item description as plain text (for the subject)\nrequirement_or_defect, severity, status, reported_site - Item fields\ndue_date, revised_due_date - dd-mm-yyyy, empty when not set\nrca_required - Yes or No\nassignees - names of all Assigned Participants\ncreated_on - creation date, dd-mm-yyyy\ndigitrack_url - link to JH DigiTrack"
  },
@@ -83,10 +83,10 @@
   "docstatus": 0,
   "doctype": "JH Email Template",
   "enabled": 1,
-  "modified": "2026-11-26 13:00:00.000000",
+  "modified": "2026-11-28 11:00:00.000000",
   "module": "General",
   "name": "Project Item Due Today",
-  "subject": "[{{ item_id }}] Due today: {{ item_title }}",
+  "subject": "[{{ item_id }}] Item due today ({{ due_on }})",
   "template_name": "Project Item Due Today",
   "variables": "creator_name - full name of the user who created the Item\nproject_id, project_name - the Project\nitem_id - the Item ID, e.g. PRJ0004#03\nitem_description - the Item description (HTML-escaped, line breaks as <br>)\nitem_title - the Item description as plain text (for the subject)\nrequirement_or_defect, severity, status, reported_site - Item fields\ndue_date, revised_due_date - dd-mm-yyyy, empty when not set\nrca_required - Yes or No\nassignees - names of all Assigned Participants\ncreated_on - creation date, dd-mm-yyyy\ndigitrack_url - link to JH DigiTrack\ndue_on - the date in force (today), dd-mm-yyyy\nis_revised - true when the Item has a Revised Due Date"
  }
