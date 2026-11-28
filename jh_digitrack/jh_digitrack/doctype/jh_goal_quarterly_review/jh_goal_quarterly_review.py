@@ -27,7 +27,9 @@ class JHGoalQuarterlyReview(Document):
 		self.status = "Approved"
 
 	def on_submit(self):
-		self.get_plan().update_achievement()
+		plan = self.get_plan()
+		plan.add_quarter_goals(self)
+		plan.update_achievement()
 
 	def on_cancel(self):
 		self.get_plan().update_achievement()
@@ -39,21 +41,47 @@ class JHGoalQuarterlyReview(Document):
 		return plan
 
 	def sync_items_from_plan(self, plan):
-		"""Goals, weightage and targets always come from the approved plan; only actuals are entered here."""
+		"""Plan goals keep their name, U/D, yearly target and quarter target from the approved plan.
+		Each goal's weightage can change for the quarter, and goals can be added to it."""
 		target_field = f"{(self.quarter or '').lower()}_target"
 		goals = {goal.name: goal for goal in plan.goals}
 		if not self.items:
 			for goal in plan.goals:
-				self.append("items", {"plan_item": goal.name, "actual": None})
+				self.append("items", {"plan_item": goal.name, "weightage": goal.weightage, "actual": None})
+		perspectives = {p.perspective for p in plan.perspectives}
 		for item in self.items:
+			if not item.plan_item:
+				if item.perspective not in perspectives:
+					frappe.throw(_("Row {0}: {1} is not a perspective in the yearly plan.").format(item.idx, item.perspective))
+				continue
 			goal = goals.get(item.plan_item)
 			if not goal:
 				frappe.throw(_("Row {0}: this goal is not in the yearly plan.").format(item.idx))
 			item.perspective = goal.perspective
 			item.goal = goal.goal
+			item.description = goal.description
+			item.measure = goal.measure
 			item.direction = goal.direction
-			item.weightage = goal.weightage
-			item.target = goal.get(target_field)
+			item.yearly_target = goal.yearly_target
+			# A goal added in an earlier quarter has no planned target; the employee sets it each quarter.
+			if not goal.added_in:
+				item.target = goal.get(target_field)
+
+	def validate_for_approval(self):
+		"""Perspective weightage is fixed by the plan; the quarter's goals must still add up to it."""
+		if not (self.employee_comment or "").strip():
+			frappe.throw(_("A comment is required before sending for approval."))
+		plan = self.get_plan()
+		totals = {}
+		for item in self.items:
+			totals[item.perspective] = totals.get(item.perspective, 0) + flt(item.weightage)
+		for row in plan.perspectives:
+			if abs(totals.get(row.perspective, 0) - flt(row.weightage)) > 0.01:
+				frappe.throw(
+					_("Goals under {0} total {1}%, but the perspective is {2}%.").format(
+						frappe.bold(row.perspective), totals.get(row.perspective, 0), flt(row.weightage)
+					)
+				)
 
 	def calculate(self):
 		total = 0.0

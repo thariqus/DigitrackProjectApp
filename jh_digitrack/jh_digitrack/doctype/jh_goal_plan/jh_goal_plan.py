@@ -39,6 +39,10 @@ class JHGoalPlan(Document):
 
 	def validate_for_approval(self):
 		"""Weightage rules from the goal sheet; checked before sending and on approval."""
+		if not self.goals:
+			frappe.throw(_("Add at least one goal."))
+		if not (self.employee_comment or "").strip():
+			frappe.throw(_("A comment is required before sending for approval."))
 		if abs(self.total_weightage - 100) > TOLERANCE:
 			frappe.throw(_("Perspective weightage must total 100%. It is now {0}%.").format(self.total_weightage))
 		goal_totals = self.goal_weightage_by_perspective()
@@ -50,6 +54,35 @@ class JHGoalPlan(Document):
 						frappe.bold(row.perspective), goals_total, flt(row.weightage)
 					)
 				)
+
+	def add_quarter_goals(self, review):
+		"""Goals added in an approved quarter join the yearly plan, tagged with that quarter.
+		They take weightage 0 here: the approved perspective and goal weightage stay locked,
+		and the goal counts in the quarter score with the weightage set in the quarter."""
+		target_field = f"{review.quarter.lower()}_target"
+		goals = {goal.name: goal for goal in self.goals}
+		added = []
+		for item in review.items:
+			goal = goals.get(item.plan_item)
+			if goal:
+				if goal.added_in:
+					# A goal added in an earlier quarter gets its target for this quarter.
+					goal.set(target_field, flt(item.target))
+					goal.yearly_target = sum(flt(goal.get(f"{q}_target")) for q in ("q1", "q2", "q3", "q4"))
+				continue
+			row = self.append("goals", {
+				"perspective": item.perspective, "goal": item.goal, "description": item.description,
+				"measure": item.measure, "direction": item.direction, "weightage": 0,
+				"added_in": review.quarter, "yearly_target": flt(item.target), target_field: flt(item.target),
+			})
+			added.append((item, row))
+		# Only this server path changes an approved plan's goals.
+		self.flags.ignore_validate_update_after_submit = True
+		self.flags.ignore_permissions = True
+		self.save()
+		self.flags.ignore_validate_update_after_submit = False
+		for item, row in added:
+			item.db_set("plan_item", row.name, update_modified=False)
 
 	def update_achievement(self):
 		"""Roll approved quarterly actuals up into the plan: sum of actuals vs yearly target."""

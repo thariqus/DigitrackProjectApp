@@ -1,181 +1,98 @@
 import { useEffect, useState } from "react";
-// import { useNavigate } from "react-router";
 import { FaStar } from "react-icons/fa";
+import Badge from "@/components/ui/badge/Badge";
 import Pagination from "../../components/Pagination";
-import { useCurrentUser, useCurrentPmsEmployee } from "../../hooks/auth";
+import { useCurrentUser } from "../../hooks/auth";
 import frappeClient from "@/utils/frappe-client";
 
-export default function SelfEvaluationHistory() {
-  // const navigate = useNavigate();
-  const { data: currentEmployee } = useCurrentPmsEmployee();
-  const { data: currentUser } = useCurrentUser();
+type HistoryRow = { year: string; status: string; final_rating: number | null };
 
-  const [rows, setRows] = useState<any[]>([]);
+// Done = green, still with a manager or HR = amber, not started yet = grey.
+function statusColor(status: string) {
+  if (status === "Evaluation Submitted") return "success";
+  if (/Review|HR|Evaluation Started|Evaluation Pending|Goal Submitted/.test(status)) return "warning";
+  return "light";
+}
+
+export default function SelfEvaluationHistory() {
+  const { data: currentUser } = useCurrentUser();
+  const [rows, setRows] = useState<HistoryRow[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
+
   useEffect(() => {
-    async function loadData() {
-      if (!currentUser) return;
-
-      const res: any = await frappeClient.api.get(
-        "jh_digitrack.api.pms_report.get_self_evaluation_history",
-        { current_user: currentUser }
-      );
-
-      const message = res?.message;
-
-      if (message && message.assessments) {
-        const formatted = message.assessments.map((a: any) => ({
-          year: a.year,
-          status: a.status,
-          final_rating: a.final_rating,
-        }));
-
-        setRows(formatted);
-      }
-    }
-
-    loadData();
+    if (!currentUser) return;
+    frappeClient.api
+      .get("jh_digitrack.api.pms_report.get_self_evaluation_history", { current_user: currentUser })
+      .then((res: any) => {
+        const assessments = res?.message?.assessments ?? [];
+        setRows(assessments.map((a: any) => ({ year: a.year, status: a.status, final_rating: a.final_rating })));
+      });
   }, [currentUser]);
 
-  // const handleRowClick = (row: any) => {
-  //   localStorage.setItem(
-  //     "SelectedEmployee",
-  //     JSON.stringify({
-  //       id: currentEmployee?.employee_code,
-  //       name: currentEmployee?.full_name,
-  //     })
-  //   );
-
-  //   localStorage.setItem("SelectedYear", row.year);
-  //   localStorage.setItem("SelectedStatus", row.status);
-  //   localStorage.setItem("CameFromView", "1");
-
-  //   navigate("/employeegoalevaluation");
-  // };
-
-  // Pagination Logic
-  const totalPages = Math.ceil(rows.length / rowsPerPage);
-  const indexOfLast = currentPage * rowsPerPage;
-  const indexOfFirst = indexOfLast - rowsPerPage;
-  const currentRows = rows.slice(indexOfFirst, indexOfLast);
-
-  const handlePageChange = (page: number) => {
-    if (page >= 1 && page <= totalPages) {
-      setCurrentPage(page);
-    }
-  };
-  // const handleDownload = (
-  //   e: React.MouseEvent,
-  //   row: any,
-  //   type: "xlsx" | "pdf"
-  // ) => {
-  //   e.stopPropagation();
-
-  //   if (!currentEmployee?.employee_code) return;
-
-  //   if (type === "xlsx") {
-  //     const url =
-  //       `/api/method/jh_digitrack.api.report_download.download_self_evaluation_excel` +
-  //       `?year=${row.year}&employee_code=${currentEmployee.employee_code}`;
-
-  //     window.open(url, "_blank");
-  //   }
-    
-  //   if (type === "pdf") {
-  //     const url =
-  //       `/api/method/jh_digitrack.api.report_download.download_self_evaluation_pdf` +
-  //       `?year=${row.year}&employee_code=${currentEmployee.employee_code}`;
-
-  //     window.open(url, "_blank");
-  //   } else {
-  //       console.warn("PDF download not implemented");
-  //     }
-  // };
+  const totalPages = Math.max(1, Math.ceil(rows.length / rowsPerPage));
+  const currentRows = rows.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
+  const handlePageChange = (page: number) => page >= 1 && page <= totalPages && setCurrentPage(page);
 
   return (
-    <div className="bg-white min-h-screen border rounded-lg px-6 py-4">
+    <div className="flex w-full flex-col [contain:inline-size] lg:h-[calc(100dvh-5rem)]">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-white">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-rose-50/70 px-4 py-3">
+          <div>
+            <h1 className="text-lg font-semibold text-gray-800">My Evaluation History</h1>
+            <p className="mt-0.5 text-xs text-gray-500">Your yearly evaluations and the final rating once the cycle is closed.</p>
+          </div>
+          <span className="text-sm text-gray-600">{rows.length} {rows.length === 1 ? "year" : "years"}</span>
+        </div>
 
-      {/* Header */}
-      <h1 className="text-primary text-lg font-semibold mb-2">
-        Self Evaluation History
-      </h1>
-
-      {/* Table */}
-      <div className="border rounded-lg w-full overflow-x-auto">
-        {/* <table className="w-full text-sm"> */}
-        <table className="w-full text-sm table-fixed">
-
-          <thead className="bg-gray-100 text-xs text-gray-700">
-            <tr>
-              <th className="py-3 px-2 text-left w-[30%]">Year</th>
-              <th className="py-3 px-2 text-left w-[70%]">Final Rating</th>
-              {/* <th className="py-3 px-2 text-center w-[30%]">Download</th> */}
-            </tr>
-          </thead>
-
-          <tbody>
-            {currentRows.length === 0 && (
-              <tr>
-                <td colSpan={2}className="p-4 text-center text-gray-500">
-                  No records found
-                </td>
-              </tr>
-            )}
-
-            {currentRows.map((row, i) => (
-              <tr
-                key={i}
-                className="border-b hover:bg-gray-50 cursor-pointer text-xs"
-                // onClick={() => handleRowClick(row)}
-              >
-                <td className="px-2 py-2 w-[30%]">{row.year}</td>
-
-                <td className="px-2 py-2 w-[70%] text-left">
-                  {row.final_rating ? (
-                    <div className="flex items-center gap-0.5" title={`${row.final_rating}/5`}>
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <FaStar
-                          key={star}
-                          className={`h-3.5 w-3.5 ${star <= Math.round(row.final_rating) ? "text-amber-400" : "text-gray-200"}`}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    "-"
-                  )}
-                </td>
-
-                {/* <td className="px-2 py-2 w-[30%] text-center whitespace-nowrap">
-                  <span
-                    className="text-primary hover:underline cursor-pointer"
-                    onClick={(e) => handleDownload(e, row, "xlsx")}
-                  >
-                    .xlsx
-                  </span>
-                  <span className="mx-1 text-gray-400">|</span>
-                  <span
-                    className="text-primary hover:underline cursor-pointer"
-                    onClick={(e) => handleDownload(e, row, "pdf")}
-                  >
-                    .pdf
-                  </span>
-                </td> */}
-              </tr>
-
-            ))}
-          </tbody>
-        </table>
-
-        {/* Pagination */}
-        <Pagination
-          rowsPerPage={rowsPerPage}
-          setRowsPerPage={setRowsPerPage}
-          currentPage={currentPage}
-          setCurrentPage={setCurrentPage}
-          totalPages={totalPages}
-          handlePageChange={handlePageChange}
-        />
+        <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+          <div className="min-h-40 w-full flex-1 overflow-auto rounded-lg border">
+            <table className="w-full table-fixed text-sm">
+              <thead className="sticky top-0 z-10 border-b bg-gray-50 text-xs text-gray-600">
+                <tr>
+                  <th className="w-1/4 px-3 py-3 text-left">Year</th>
+                  <th className="px-3 py-3 text-left">Status</th>
+                  <th className="px-3 py-3 text-left">Final rating</th>
+                </tr>
+              </thead>
+              <tbody>
+                {currentRows.length === 0 && (
+                  <tr><td colSpan={3} className="p-6 text-center text-gray-500">No evaluations yet</td></tr>
+                )}
+                {currentRows.map((row) => (
+                  <tr key={row.year} className="border-b hover:bg-gray-50">
+                    <td className="px-3 py-3 font-medium text-gray-800">{row.year}</td>
+                    <td className="px-3 py-3"><Badge size="sm" color={statusColor(row.status)}>{row.status}</Badge></td>
+                    <td className="px-3 py-3">
+                      {row.final_rating ? (
+                        <div className="flex items-center gap-2" title={`${row.final_rating} / 5`}>
+                          <span className="flex gap-0.5">
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <FaStar key={star} className={`size-3.5 ${star <= Math.round(row.final_rating!) ? "text-amber-400" : "text-gray-200"}`} />
+                            ))}
+                          </span>
+                          <span className="text-xs text-gray-600">{row.final_rating} / 5</span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-400">Not released yet</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="shrink-0">
+            <Pagination
+              rowsPerPage={rowsPerPage}
+              setRowsPerPage={setRowsPerPage}
+              currentPage={currentPage}
+              setCurrentPage={setCurrentPage}
+              totalPages={totalPages}
+              handlePageChange={handlePageChange}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );
