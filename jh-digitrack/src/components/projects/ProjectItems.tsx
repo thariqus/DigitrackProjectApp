@@ -59,6 +59,9 @@ type ItemForm = Pick<ProjectItem, "item_description" | "requirement_or_defect" |
 const EMPTY_FORM: ItemForm = { item_description: "", requirement_or_defect: "FR", due_date: "", revised_due_date: "", reported_site: "", severity: "Medium", status: "Open", rca_required: 0 };
 const dateTime = (value?: string) => formatDateTime(value);
 const MAX_ASSIGNEES_SHOWN = 3;
+const MAX_COMMENTS_SHOWN = 2;
+// A collapsed comment is cut to one line; past this many characters it is likely cut, so offer "more".
+const COMMENT_CLAMP_CHARS = 60;
 const readableComment = (content = "") => {
   const doc = new DOMParser().parseFromString(content, "text/html");
   return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
@@ -103,10 +106,15 @@ function ItemRow({ item, index, page, pageSize, creatorName, participantName, st
   onOpen: (item: ProjectItem) => void; onEdit: (item: ProjectItem) => void; onDelete: (item: ProjectItem) => void; canDelete: boolean;
 }) {
   const { data: detail } = useDocDetail({ doctype: ITEM_DOCTYPE, name: item.name });
-  const comments = [...(detail?.docinfo?.comments ?? [])]
+  const allComments = [...(detail?.docinfo?.comments ?? [])]
     .filter((entry: any) => entry.comment_type === "Comment")
-    .sort((a: any, b: any) => new Date(b.creation).getTime() - new Date(a.creation).getTime())
-    .slice(0, 2);
+    .sort((a: any, b: any) => new Date(b.creation).getTime() - new Date(a.creation).getTime());
+  // Collapsed: the latest two comments, one line each. "more" shows every comment in full; "less" folds back.
+  const [showAllComments, setShowAllComments] = useState(false);
+  const comments = showAllComments ? allComments : allComments.slice(0, MAX_COMMENTS_SHOWN);
+  const hiddenComments = allComments.length - MAX_COMMENTS_SHOWN;
+  const commentsExpandable = hiddenComments > 0 || allComments.slice(0, MAX_COMMENTS_SHOWN).some((comment: { content?: string }) => readableComment(comment.content).length > COMMENT_CLAMP_CHARS);
+  const toggleComments = (event: React.MouseEvent) => { event.stopPropagation(); setShowAllComments((value) => !value); };
   // List rows don't carry child tables, so the assignees come from the row's detail.
   const assignees = ((detail?.docs?.[0] as ProjectItem | undefined)?.assigned_participants || []).map((row) => participantName(row.employee));
   // Show the first few assignees; "+N more" expands the rest in place.
@@ -116,8 +124,8 @@ function ItemRow({ item, index, page, pageSize, creatorName, participantName, st
   <tr className="align-top">
     <td className="px-2 py-3 text-center text-muted-foreground">{(page - 1) * pageSize + index + 1}</td>
     <td className="break-words px-2 py-3 font-medium text-[#972e26]">{item.name}</td>
-    <td className="px-2 py-3"><p className="whitespace-pre-wrap">{item.item_description}</p><div className="mt-2 space-y-1 border-t pt-1.5">{comments.length ? comments.map((comment: any) => <p key={comment.name} className="line-clamp-1 text-xs text-muted-foreground" title={readableComment(comment.content)}><span className="font-medium">{creatorName(comment.owner)}:</span> {readableComment(comment.content)}</p>) : <span className="text-xs text-muted-foreground">No comments yet</span>}</div></td>
-    <td className="px-2 py-3">{item.requirement_or_defect}</td>
+    <td className="px-2 py-3"><p className="whitespace-pre-wrap">{item.item_description}</p><div className="mt-2 space-y-1 border-t pt-1.5">{comments.length ? <>{comments.map((comment: any) => <p key={comment.name} className={`text-xs text-muted-foreground ${showAllComments ? "whitespace-pre-wrap break-words" : "line-clamp-1"} ${commentsExpandable ? "cursor-pointer hover:text-foreground" : ""}`} title={showAllComments ? undefined : readableComment(comment.content)} onClick={commentsExpandable ? toggleComments : undefined}><span className="font-medium">{creatorName(comment.owner)}:</span> {readableComment(comment.content)}</p>)}{commentsExpandable && <button type="button" className="text-xs font-medium text-[#972e26] hover:underline" onClick={toggleComments}>{showAllComments ? "less" : hiddenComments > 0 ? `+${hiddenComments} more` : "more"}</button>}</> : <span className="text-xs text-muted-foreground">No comments yet</span>}</div></td>
+    <td className="px-2 py-3"><p>{item.requirement_or_defect}</p><p className="mt-1 text-[11px] leading-tight text-muted-foreground" title="Created By">by {creatorName(item.created_by || item.owner)}</p></td>
     <td className="whitespace-nowrap px-2 py-3">{item.revised_due_date ? <div className="space-y-0.5"><p className="font-medium" title="Revised Due Date">{formatDate(item.revised_due_date)} <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Revised</span></p>{dueDates.revised.map((row) => <StruckDateLine key={row.date} row={row} label="Earlier Revised Due Date" creatorName={creatorName}/>)}<StruckDateLine row={dueDates.actual} label="Due Date (Actual)" creatorName={creatorName}/></div> : formatDate(item.due_date)}</td>
     <td className="px-2 py-3">{item.reported_site || "—"}</td>
     <td className="px-2 py-3">{assignees.length ? <div className="space-y-0.5">
@@ -156,6 +164,8 @@ export default function ProjectItems() {
   const navigate = useNavigate();
   const { data: project, isLoading: loadingProject, refetch: refetchProject } = useDoc<Project>({ doctype: "JH Project", name: projectId, disabled: !projectId });
   const { data: items = [], isLoading, refetch } = useDocs<ProjectItem>({ doctype: ITEM_DOCTYPE, fields: ["*"], filters: [["project", "=", projectId]], orderBy: { field: "modified", order: "desc" }, limit: 5000, enabled: Boolean(projectId) });
+  // One row per (Item, assignee), so the grid can sort and filter by Assigned To without loading each Item.
+  const { data: assigneeRows = [] } = useDocs<{ name: string; employee?: string; idx?: number }>({ doctype: ITEM_DOCTYPE, fields: ["name", "assigned_participants.employee as employee", "assigned_participants.idx as idx"], filters: [["project", "=", projectId]], orderBy: { field: "`tabJH Project Item`.name" as "name", order: "asc" }, limit: 0, enabled: Boolean(projectId) });
   const { data: statuses = [], refetch: refetchStatuses } = useDocs<ItemStatus>({ doctype: "JH Project Item Status", fields: ["name", "status_name", "status_number", "workflow_state"], orderBy: { field: "status_number", order: "asc" }, limit: 500 });
   const { data: auditLogs = [], isLoading: loadingAudit } = useProjectItemAudit(projectId);
   const { data: projectTabs } = useProjectTabs();
@@ -175,8 +185,9 @@ export default function ProjectItems() {
   const [typeFilter, setTypeFilter] = useState("");
   const [severityFilter, setSeverityFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [assigneeFilter, setAssigneeFilter] = useState("");
   const [workflowFilter, setWorkflowFilter] = useState<string>("Open");
-  const [sortBy, setSortBy] = useState<"name" | "item_description" | "requirement_or_defect" | "due_date" | "reported_site" | "severity" | "status" | "modified" | "created_at">("modified");
+  const [sortBy, setSortBy] = useState<"name" | "item_description" | "requirement_or_defect" | "due_date" | "reported_site" | "severity" | "status" | "modified" | "created_at" | "assignees">("modified");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [showDeleted, setShowDeleted] = useState(false);
   const [page, setPage] = useState(1);
@@ -273,24 +284,44 @@ export default function ProjectItems() {
     ].filter((record) => record.modified);
     return records.sort((left, right) => new Date(right.modified!).getTime() - new Date(left.modified!).getTime())[0];
   }, [project?.modified, project?.modified_by, project?.owner, items]);
+  // Item name -> its assignees' employee ids, in the order they were added.
+  const assigneeIdsByItem = useMemo(() => {
+    const map = new Map<string, string[]>();
+    [...assigneeRows].sort((a, b) => (a.idx || 0) - (b.idx || 0)).forEach((row) => {
+      if (!row.employee) return;
+      const ids = map.get(row.name) || [];
+      if (!ids.includes(row.employee)) map.set(row.name, [...ids, row.employee]);
+    });
+    return map;
+  }, [assigneeRows]);
+  const assigneeNamesOf = (itemName: string) => (assigneeIdsByItem.get(itemName) || []).map(participantName).join(", ");
+  const assigneeOptions = Array.from(new Set(Array.from(assigneeIdsByItem.values()).flat()))
+    .map((id) => ({ value: id, label: participantName(id) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
   const filteredItems = useMemo(() => {
     const searchText = search.toLowerCase();
     return items.filter((item) => (showDeleted || !item.deleted_at)
       && (!typeFilter || item.requirement_or_defect === typeFilter)
       && (!severityFilter || item.severity === severityFilter)
+      && (!assigneeFilter || (assigneeIdsByItem.get(item.name) || []).includes(assigneeFilter))
       && (!statusFilter || (statusFilter === "Deleted" ? Boolean(item.deleted_at) : !item.deleted_at && item.status === statusFilter))
       && (!workflowFilter || Boolean(item.deleted_at) || workflowOf(item.status) === workflowFilter)
-      && (!searchText || `${item.name} ${item.item_description} ${item.requirement_or_defect} ${item.severity} ${item.status} ${item.reported_site || ""}`.toLowerCase().includes(searchText)));
-  }, [items, showDeleted, typeFilter, severityFilter, statusFilter, workflowFilter, statuses, search]);
+      && (!searchText || `${item.name} ${item.item_description} ${item.requirement_or_defect} ${item.severity} ${item.status} ${item.reported_site || ""} ${assigneeNamesOf(item.name)} ${creatorName(item.created_by || item.owner)}`.toLowerCase().includes(searchText)));
+  }, [items, showDeleted, typeFilter, severityFilter, assigneeFilter, assigneeIdsByItem, statusFilter, workflowFilter, statuses, search, users]);
   const sortedItems = useMemo(() => [...filteredItems].sort((a, b) => {
     let comparison = 0;
     if (sortBy === "severity") comparison = (SEVERITY_NUMBERS[a.severity] || 99) - (SEVERITY_NUMBERS[b.severity] || 99);
     else if (sortBy === "status") comparison = (statuses.find((status) => status.name === a.status)?.status_number || 999) - (statuses.find((status) => status.name === b.status)?.status_number || 999);
     // Due Date sorts by the date in force: the revised one when set, else the actual one.
+    // Assigned To sorts by the assignee names as listed; Items with no one assigned go last.
+    else if (sortBy === "assignees") {
+      const an = assigneeNamesOf(a.name), bn = assigneeNamesOf(b.name);
+      comparison = !an || !bn ? (an ? -1 : bn ? 1 : 0) * (sortDirection === "asc" ? 1 : -1) : an.localeCompare(bn);
+    }
     else if (sortBy === "due_date") comparison = String(a.revised_due_date || a.due_date || "").localeCompare(String(b.revised_due_date || b.due_date || ""));
     else comparison = String(a[sortBy] || "").localeCompare(String(b[sortBy] || ""));
     return comparison * (sortDirection === "asc" ? 1 : -1);
-  }), [filteredItems, sortBy, sortDirection, statuses]);
+  }), [filteredItems, sortBy, sortDirection, statuses, assigneeIdsByItem, users]);
   const totalPages = Math.ceil(sortedItems.length / pageSize);
   const visibleItems = sortedItems.slice((page - 1) * pageSize, page * pageSize);
   useEffect(() => {
@@ -440,6 +471,7 @@ export default function ProjectItems() {
     </div>
     <div className="flex flex-wrap items-center gap-3">
       <SearchableFilterButton label="Req/Defect" value={typeFilter} options={TYPES.map((value) => ({ value, label: value }))} onChange={(value) => { setTypeFilter(value); setPage(1); }} />
+      <SearchableFilterButton label="Assigned To" value={assigneeFilter} options={assigneeOptions} onChange={(value) => { setAssigneeFilter(value); setPage(1); }} />
       <SearchableFilterButton label="Severity" value={severityFilter} options={SEVERITIES.map((value) => ({ value, label: severityLabel(value, showStatusPriority) }))} onChange={(value) => { setSeverityFilter(value); setPage(1); }} />
       <SearchableFilterButton label="Workflow" value={workflowFilter} options={WORKFLOW_OPTIONS} onChange={(value) => { setWorkflowFilter(value); setPage(1); }} />
       <SearchableFilterButton label="Status" value={statusFilter} options={[...statusesSorted.map((status) => ({ value: status.name, label: statusLabel(status.name) })), { value: "Deleted", label: "Deleted" }]} onChange={(value) => { setStatusFilter(value); setPage(1); }} />
@@ -465,7 +497,7 @@ export default function ProjectItems() {
       <div className="flex items-center justify-between gap-3 border-b bg-rose-50/70 px-4 py-2"><div><h2 className="font-semibold">Items</h2><p className="text-xs text-muted-foreground">{project.name} · {project.project_name} · Project due: {formatDate(project.due_date, "Not set")}</p></div>{canEdit && <Button className="bg-[#972e26] hover:bg-[#972e26]/90" onClick={beginCreate}><Plus className="mr-2 h-4 w-4"/>Create Item</Button>}</div>
       <table className="w-full min-w-[1270px] table-fixed text-left text-sm">
         <colgroup><col className="w-9"/><col className="w-32"/><col className="w-[220px]"/><col className="w-24"/><col className="w-40"/><col className="w-24"/><col className="w-36"/><col className="w-20"/><col className="w-32"/><col className="w-28"/></colgroup>
-        <thead className="border-b text-muted-foreground"><tr><th className="px-2 py-3 text-center">#</th>{([ ["Item ID", "name"], ["Item Description", "item_description"], ["Req/Defect", "requirement_or_defect"], ["Due Date", "due_date"], ["Reported Site", "reported_site"] ] as [string, typeof sortBy][]).map(([label, field]) => <SortableHeader key={field} label={label} active={sortBy === field} direction={sortDirection} onClick={() => toggleSort(field)}/>)}<th className="px-2 py-3 font-medium">Assigned To</th>{([ ["Severity", "severity"], ["Status", "status"] ] as [string, typeof sortBy][]).map(([label, field]) => <SortableHeader key={field} label={label} active={sortBy === field} direction={sortDirection} onClick={() => toggleSort(field)}/>)}<th className="px-2 py-3 text-center">Actions</th></tr></thead>
+        <thead className="border-b text-muted-foreground"><tr><th className="px-2 py-3 text-center">#</th>{([ ["Item ID", "name"], ["Item Description", "item_description"], ["Req/Defect", "requirement_or_defect"], ["Due Date", "due_date"], ["Reported Site", "reported_site"] ] as [string, typeof sortBy][]).map(([label, field]) => <SortableHeader key={field} label={label} active={sortBy === field} direction={sortDirection} onClick={() => toggleSort(field)}/>)}<SortableHeader label="Assigned To" active={sortBy === "assignees"} direction={sortDirection} onClick={() => toggleSort("assignees")}/>{([ ["Severity", "severity"], ["Status", "status"] ] as [string, typeof sortBy][]).map(([label, field]) => <SortableHeader key={field} label={label} active={sortBy === field} direction={sortDirection} onClick={() => toggleSort(field)}/>)}<th className="px-2 py-3 text-center">Actions</th></tr></thead>
         {isLoading ? <tbody><tr><td colSpan={10} className="p-8 text-center text-muted-foreground">Loading items…</td></tr></tbody> : !sortedItems.length ? <tbody><tr><td colSpan={10} className="p-8 text-center text-muted-foreground">{canEdit ? "No items found. Create an item to get started." : "No items found."}</td></tr></tbody> : visibleItems.map((item, index) => <ItemRow key={item.name} item={item} index={index} page={page} pageSize={pageSize} creatorName={creatorName} participantName={participantName} statusNumber={showStatusPriority ? statuses.find((status) => status.name === item.status)?.status_number : undefined} showPriority={showStatusPriority} statusSteps={buildStatusSteps(auditByItem.get(item.name) || [], item.status, item.created_at || item.creation)} dueDates={dueDateHistory(auditByItem.get(item.name) || [], item)} statusLabel={statusLabel} canEdit={canEdit} canDelete={canDelete(item)} onOpen={setSelected} onEdit={beginEdit} onDelete={setDeleteTarget}/>) }
         {sortedItems.length > 0 && <tfoot><tr><td colSpan={10} className="border-t"><PaginationControls tasksPerPage={pageSize} setTasksPerPage={(size) => { setPageSize(size); setPage(1); }} totalPages={totalPages} currentPage={page} setCurrentPage={setPage}/></td></tr></tfoot>}
       </table>
