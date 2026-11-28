@@ -1,0 +1,82 @@
+import type { ReactNode, SelectHTMLAttributes } from "react";
+import { ChevronDown } from "lucide-react";
+
+// Button styles copied from the DigiTrack Items screen (#972e26 primary).
+export const BTN_PRIMARY =
+  "inline-flex h-9 items-center justify-center gap-2 rounded-md bg-[#972e26] px-4 text-sm font-medium text-white shadow-xs transition hover:bg-[#972e26]/90 disabled:pointer-events-none disabled:opacity-50";
+export const BTN_OUTLINE =
+  "inline-flex h-9 items-center justify-center gap-2 rounded-md border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 shadow-xs transition hover:bg-gray-50 disabled:pointer-events-none disabled:opacity-50";
+export const BTN_ICON =
+  "inline-flex size-8 items-center justify-center rounded-md text-gray-500 transition hover:bg-gray-100 hover:text-gray-800";
+
+// Fields are a value on an underline, not a box.
+const LINE =
+  "rounded-none border-0 border-b border-gray-300 bg-transparent px-1 text-sm text-gray-800 placeholder:text-gray-400 hover:border-gray-500 focus:border-[#972e26] focus:outline-none disabled:text-gray-500";
+export const INPUT_CLASS = `w-full ${LINE} h-8`;
+// Long text (description, comment) goes in a fixed-height box that scrolls.
+export const BOX_TEXTAREA_CLASS =
+  "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 placeholder:text-gray-400 focus:border-[#972e26] focus:outline-none focus:ring-[3px] focus:ring-[#972e26]/20 disabled:bg-gray-50 disabled:text-gray-500 resize-none overflow-y-auto";
+// No spinner arrows on numbers. Number fields take only their own small width
+// (set by the caller), so the underline stays compact while editing.
+const NO_SPINNER = "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
+export const NUMBER_CLASS = `${LINE} h-8 text-right ${NO_SPINNER}`;
+// In the goals tables the underline shows only while the field is being edited.
+const QUIET_NUMBER_CLASS = `rounded-none border-0 border-b border-transparent bg-transparent px-1 h-8 text-right text-sm text-gray-800 placeholder:text-gray-300 focus:border-[#972e26] focus:outline-none disabled:text-gray-500 ${NO_SPINNER}`;
+
+// A goal name in the tables: plain text, with the underline shown only while it is being edited.
+export const QUIET_TEXTAREA_CLASS =
+  "w-full resize-none overflow-y-auto rounded-none border-0 border-b border-transparent bg-transparent px-1 py-1.5 text-sm font-medium text-gray-800 placeholder:text-gray-400 focus:border-[#972e26] focus:outline-none";
+
+// Shows an empty field instead of 0, and selects the value on click so typing
+// replaces a filled-in value (e.g. a split quarter target) instead of adding to it.
+export function NumberInput({ label, value, onChange, className = "w-12", disabled, quiet }: {
+  label: string; value: number; onChange: (v: number) => void; className?: string; disabled?: boolean; quiet?: boolean;
+}) {
+  return (
+    <input aria-label={label} type="number" inputMode="decimal" placeholder="0" className={`${quiet ? QUIET_NUMBER_CLASS : NUMBER_CLASS} ${className}`}
+      value={value ? value : ""} disabled={disabled} onFocus={(e) => e.target.select()}
+      onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))} />
+  );
+}
+
+export function FieldLabel({ htmlFor, children, required }: { htmlFor?: string; children: ReactNode; required?: boolean }) {
+  return (
+    <label htmlFor={htmlFor} className="block text-xs font-medium text-gray-500">
+      {children}{required && <span className="text-red-600"> *</span>}
+    </label>
+  );
+}
+
+export function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={BTN_ICON}>
+      {children}
+    </button>
+  );
+}
+
+// The browser's own arrow sits at a different place in each browser, so draw ours 3px inside the right edge.
+export function SelectBox({ className = "", children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <div className="relative">
+      <select {...props} className={`${INPUT_CLASS} appearance-none pr-6 ${className}`}>
+        {children}
+      </select>
+      <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-[3px] top-1/2 size-4 -translate-y-1/2 text-gray-500" />
+    </div>
+  );
+}
+
+// U/D in the goals tables: only as wide as one letter and its chevron.
+export function DirectionSelect({ value, onChange }: { value: "U" | "D"; onChange: (value: "U" | "D") => void }) {
+  return (
+    <div className="relative inline-block">
+      <select aria-label="U/D" value={value} onChange={(e) => onChange(e.target.value as "U" | "D")}
+        className="h-8 w-9 appearance-none rounded-none border-0 border-b border-gray-300 bg-transparent pl-1 pr-4 text-sm text-gray-800 hover:border-gray-500 focus:border-[#972e26] focus:outline-none">
+        <option value="U">U</option>
+        <option value="D">D</option>
+      </select>
+      <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-[3px] top-1/2 size-3.5 -translate-y-1/2 text-gray-500" />
+    </div>
+  );
+}

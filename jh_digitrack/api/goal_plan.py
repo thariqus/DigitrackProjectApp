@@ -19,11 +19,13 @@ def send_for_approval(doctype, name):
 	check_can_act_as_employee(doc)
 	if doc.status not in ("Draft", "Rejected"):
 		frappe.throw(_("Only a draft or rejected record can be sent for approval."))
-	if doctype == "JH Goal Plan":
-		doc.validate_for_approval()
+	doc.validate_for_approval()
 	doc.status = "Pending Approval"
 	doc.sent_for_approval_on = now_datetime()
 	doc.save(ignore_permissions=True)
+	# Testing only: with "goal_auto_approve": 1 in site_config.json, sending approves straight away.
+	if frappe.conf.get("goal_auto_approve"):
+		_submit_as_approved(doc, comment="Auto-approved (testing)")
 	return doc.status
 
 
@@ -32,12 +34,7 @@ def approve(doctype, name, comment=None):
 	doc = _get_open_doc(doctype, name)
 	check_can_act_as_manager(doc)
 	_check_pending(doc)
-	if comment:
-		doc.manager_comment = comment
-	doc.approved_by = frappe.session.user
-	doc.approved_on = now_datetime()
-	doc.flags.ignore_permissions = True
-	doc.submit()
+	_submit_as_approved(doc, comment)
 	return doc.status
 
 
@@ -71,6 +68,15 @@ def _get_open_doc(doctype, name):
 	if doc.docstatus != 0:
 		frappe.throw(_("{0} is already approved.").format(name))
 	return doc
+
+
+def _submit_as_approved(doc, comment=None):
+	if comment:
+		doc.manager_comment = comment
+	doc.approved_by = frappe.session.user
+	doc.approved_on = now_datetime()
+	doc.flags.ignore_permissions = True
+	doc.submit()
 
 
 def _check_pending(doc):

@@ -1,9 +1,10 @@
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, useLocation } from "react-router";
 import JHICON from "../images/j-reflect-icon.png";
 import jaleelholdings from "../images/j-reflect-icon.png";
 import { useCurrentPmsEmployee } from "../hooks/auth";
+import { useMyGoalPlan, type GoalStatus } from "../hooks/goalplan";
 import { CiCalendar } from "react-icons/ci";
 import {
   ChevronDown,
@@ -23,7 +24,22 @@ type NavItem = {
   icon: React.ReactNode;
   path?: string;
   fromAdmin?: boolean;
+  subItems?: { name: string; path: string }[];
 };
+
+// Status dot shown beside Yearly Goals and each quarter: the same colours as the status badge.
+const STATUS_DOT: Record<GoalStatus, string> = {
+  "Not Started": "border border-gray-300 bg-white",
+  Draft: "bg-gray-400",
+  "Pending Approval": "bg-warning-500",
+  Approved: "bg-success-500",
+  Rejected: "bg-error-500",
+};
+
+function StatusDot({ status }: { status?: GoalStatus }) {
+  if (!status) return null;
+  return <span title={status} aria-label={status} className={`ml-auto size-2.5 shrink-0 rounded-full ${STATUS_DOT[status]}`} />;
+}
  
 // const masterItems: NavItem[] = [
 //   {
@@ -72,6 +88,12 @@ const selfItems: NavItem[] = [
     path: "/self-evaluation",
     fromAdmin: false,
   },
+  {
+    icon: <CiCalendar />,
+    name: "Yearly Goals",
+    path: "/my-goals",
+    subItems: ["Q1", "Q2", "Q3", "Q4"].map((q) => ({ name: q, path: `/my-goals/${q.toLowerCase()}` })),
+  },
   // {
   //   icon: <MdOutlineAssignmentTurnedIn />,
   //   name: "Goal Assignment",
@@ -115,6 +137,28 @@ const AppSidebar: React.FC = () => {
   const { isExpanded, isMobileOpen, isHovered } = useSidebar();
   const location = useLocation();
   const { data: employee } = useCurrentPmsEmployee();
+  const isSelf = Boolean(employee?.pms_employee || employee?.self_assessment);
+  const { data: myPlan } = useMyGoalPlan(undefined, isSelf);
+  const quarterStatus: Record<string, GoalStatus> = Object.fromEntries(
+    (myPlan?.quarters ?? []).map((q) => [`/my-goals/${q.quarter.toLowerCase()}`, q.status])
+  );
+  const yearlyStatus = myPlan ? myPlan.plan?.status ?? "Not Started" : undefined;
+  // Quarters open one at a time: Q1 once the yearly plan is approved, each next one once the one before is approved.
+  const visibleSubItems = (nav: NavItem) => {
+    if (nav.path !== "/my-goals") return nav.subItems ?? [];
+    if (yearlyStatus !== "Approved") return [];
+    const shown = [];
+    for (const sub of nav.subItems ?? []) {
+      shown.push(sub);
+      if (quarterStatus[sub.path] !== "Approved") break;
+    }
+    return shown;
+  };
+  // A menu with sub-items opens while hovered, and stays open on its own pages.
+  const [hoveredMenu, setHoveredMenu] = useState<string | null>(null);
+  const showSubItems = (nav: NavItem) =>
+    (isExpanded || isHovered || isMobileOpen) &&
+    (hoveredMenu === nav.name || (nav.path !== undefined && location.pathname.startsWith(nav.path)));
  
   // const isActive = useCallback(
   //   (path: string) => location.pathname === path,
@@ -155,16 +199,11 @@ const AppSidebar: React.FC = () => {
   const renderMenuItems = (items: NavItem[], hasLink = true) => (
     <ul className="flex flex-col gap-4">
       {items.map((nav) => (
-        <li key={nav.name}>
+        <li key={nav.name}
+          onMouseEnter={nav.subItems ? () => setHoveredMenu(nav.name) : undefined}
+          onMouseLeave={nav.subItems ? () => setHoveredMenu(null) : undefined}>
           {hasLink && nav.path ? (
-            // <Link
-            //   to={nav.path}
-            //   className={`menu-item group text-xs ${
-            //     isActive(nav.path)
-            //       ? "menu-item-active"
-            //       : "menu-item-inactive"
-            //   }`}
-            // >
+            <>
             <Link
               to={nav.path}
               state={{ fromAdmin: nav.fromAdmin || false }}
@@ -183,9 +222,30 @@ const AppSidebar: React.FC = () => {
                 {nav.icon}
               </span>
               {(isExpanded || isHovered || isMobileOpen) && (
-                <span className="menu-item-text">{nav.name}</span>
+                <>
+                  <span className="menu-item-text">{nav.name}</span>
+                  {nav.path === "/my-goals" && <StatusDot status={yearlyStatus} />}
+                </>
               )}
             </Link>
+            {nav.subItems && showSubItems(nav) && visibleSubItems(nav).length > 0 && (
+              <ul className="mt-2 ml-9 flex flex-col gap-1">
+                {visibleSubItems(nav).map((sub) => (
+                  <li key={sub.path}>
+                    <Link
+                      to={sub.path}
+                      className={`menu-dropdown-item text-xs ${
+                        location.pathname === sub.path ? "menu-dropdown-item-active" : "menu-dropdown-item-inactive"
+                      }`}
+                    >
+                      {sub.name}
+                      <StatusDot status={quarterStatus[sub.path]} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            </>
           ) : (
             <div
               className={`menu-item group text-xs menu-item-inactive cursor-default`}

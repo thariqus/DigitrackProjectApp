@@ -47,6 +47,8 @@ import DashboardRedirect from "@/components/DashboardRedirect"
 import Reports from "./pages/pages/Reports";
 import SelfEvaluationRedirect from "@/components/SelfEvaluationRedirect"
 import SelfEvaluationHistory from "./pages/pages/SelfEvaluationHistory";
+import MyGoalPlan from "./pages/pages/MyGoalPlan";
+import MyQuarterGoals from "./pages/pages/MyQuarterGoals";
 import AdminSettings from "./pages/AdminSettings";
 import AdminView from "./pages/pages/AdminView";
 import ManagerYearlySubmission from "./pages/ManagerYearlySubmission";
@@ -100,6 +102,8 @@ function AppWrapper() {
             <Route path="/dashboard-redirect" element={<DashboardRedirect />} />
             <Route path="/self-evaluation" element={<SelfEvaluationRedirect />} />
             <Route path="/self-evaluation-history" element={<SelfEvaluationHistory />} />
+            <Route path="/my-goals" element={<MyGoalPlan />} />
+            <Route path="/my-goals/:quarter" element={<MyQuarterGoals />} />
             <Route path="/pms" element={<Reports />} />
             <Route path="/goallist" element={<GoalList />} />
             <Route path="/goalassignment" element={<GoalAssignment />} />
