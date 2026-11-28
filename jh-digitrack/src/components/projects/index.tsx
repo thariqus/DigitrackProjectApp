@@ -52,8 +52,11 @@ function Projects() {
   const { data: projects = [], isLoading, refetch } = useDocs<Project>({
     doctype: "JH Project", fields: ["*"], limit: 500,
   });
-  const { data: projectItems = [], isLoading: itemsLoading, isError: itemsError } = useDocs<{ name: string; project: string }>({
-    doctype: "JH Project Item", fields: ["name", "project"], limit: 5000,
+  const { data: projectItems = [], isLoading: itemsLoading, isError: itemsError } = useDocs<{ name: string; project: string; status?: string; deleted_at?: string }>({
+    doctype: "JH Project Item", fields: ["name", "project", "status", "deleted_at"], limit: 5000,
+  });
+  const { data: itemStatuses = [], isLoading: statusesLoading } = useDocs<{ name: string; workflow_state?: "Open" | "Closed" }>({
+    doctype: "JH Project Item Status", fields: ["name", "workflow_state"], limit: 500,
   });
   const { data: employees = [] } = useDocs<JHUserMaster>({
     doctype: "JH User Master", fields: ["name", "full_name", "employee_code", "active", "email", "user"], limit: 0, // 0 = no limit: list every employee
@@ -71,7 +74,7 @@ function Projects() {
   const [dueDateFilter, setDueDateFilter] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [sortBy, setSortBy] = useState<"name" | "project_name" | "status" | "due_date" | "created_by" | "modified">("modified");
+  const [sortBy, setSortBy] = useState<"name" | "project_name" | "status" | "open_items" | "due_date" | "created_by" | "modified">("modified");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [modal, setModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
@@ -90,6 +93,16 @@ function Projects() {
   const creatorOptions = Array.from(new Set(projects.map((project) => project.created_by || project.owner).filter((creator): creator is string => Boolean(creator))))
     .map((creator) => ({ value: creator, label: creatorName(creator) }));
   const projectsWithItems = new Set(projectItems.map((item) => item.project));
+  // Open Items = not deleted and in a status with the Open workflow (same rule as the Items page and the update email).
+  // A status missing from the list counts as Open, matching workflowOf() on the Items page.
+  const openItemCounts = useMemo(() => {
+    const closedStatuses = new Set(itemStatuses.filter((status) => status.workflow_state === "Closed").map((status) => status.name));
+    const counts = new Map<string, number>();
+    projectItems.forEach((item) => {
+      if (!item.deleted_at && !closedStatuses.has(item.status || "")) counts.set(item.project, (counts.get(item.project) || 0) + 1);
+    });
+    return counts;
+  }, [projectItems, itemStatuses]);
   const myProjects = useMemo(() => new Set(projectTabs?.my ?? []), [projectTabs]);
   const teamProjects = useMemo(() => new Set(projectTabs?.team ?? []), [projectTabs]);
   // Team Projects are view only; admins can edit every Project.
@@ -107,10 +120,11 @@ function Projects() {
         : true;
     return matchesSearch && matchesStatus && matchesCreator && matchesDueDate && matchesTab;
   }).sort((a, b) => {
+    if (sortBy === "open_items") return ((openItemCounts.get(a.name) || 0) - (openItemCounts.get(b.name) || 0)) * (sortDirection === "asc" ? 1 : -1);
     const av = sortBy === "created_by" ? creatorName(a.created_by || a.owner) : (a[sortBy] || "");
     const bv = sortBy === "created_by" ? creatorName(b.created_by || b.owner) : (b[sortBy] || "");
     return String(av).localeCompare(String(bv)) * (sortDirection === "asc" ? 1 : -1);
-  }), [projects, search, statusFilter, createdByFilter, dueDateFilter, activeTab, myProjects, teamProjects, sortBy, sortDirection, employees]);
+  }), [projects, search, statusFilter, createdByFilter, dueDateFilter, activeTab, myProjects, teamProjects, sortBy, sortDirection, employees, openItemCounts]);
   const toggleSort = (field: typeof sortBy) => { if (sortBy === field) setSortDirection(sortDirection === "asc" ? "desc" : "asc"); else { setSortBy(field); setSortDirection("asc"); } setCurrentPage(1); };
   const totalPages = Math.ceil(shown.length / pageSize);
   const visibleProjects = shown.slice((currentPage - 1) * pageSize, currentPage * pageSize);
@@ -197,9 +211,9 @@ function Projects() {
       <SearchableFilterButton label="Created By" value={createdByFilter} options={creatorOptions} onChange={(value) => { setCreatedByFilter(value); setCurrentPage(1); }} searchPlaceholder="Search users..." />
       <SearchableFilterButton label="Due Date" icon="calendar" value={dueDateFilter} options={[{ value: "upcoming", label: "Upcoming" }, { value: "overdue", label: "Overdue" }, { value: "none", label: "No Due Date" }]} onChange={(value) => { setDueDateFilter(value); setCurrentPage(1); }} />
     </div>
-    <div className="overflow-x-auto rounded-md border bg-white"><table className="w-full min-w-[950px] text-left text-sm"><thead className="border-b text-muted-foreground"><tr><th className="px-3 py-3">#</th><SortableHeader label="Project ID" active={sortBy === "name"} direction={sortDirection} onClick={() => toggleSort("name")}/><SortableHeader label="Project Name" active={sortBy === "project_name"} direction={sortDirection} onClick={() => toggleSort("project_name")}/><SortableHeader label="Status" active={sortBy === "status"} direction={sortDirection} onClick={() => toggleSort("status")}/><SortableHeader label="Due Date" active={sortBy === "due_date"} direction={sortDirection} onClick={() => toggleSort("due_date")}/><SortableHeader label="Created By" active={sortBy === "created_by"} direction={sortDirection} onClick={() => toggleSort("created_by")}/><th className="px-3 py-3 text-center">Actions</th></tr></thead><tbody className="divide-y">
-      {isLoading || tabsLoading ? <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">Loading projects…</td></tr> : shown.length === 0 ? <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">{activeTab === "team-projects" ? "No team projects found. Projects of your team members appear here." : "No projects found. Create one to get started."}</td></tr> : visibleProjects.map((p, index) => <tr key={p.name} className="cursor-pointer hover:bg-muted/30" onClick={() => navigate(`/jh-digitrack/projects/${encodeURIComponent(p.name)}/items`)}><td className="px-3 py-3">{(currentPage - 1) * pageSize + index + 1}</td><td className="px-3 py-3 font-medium">{p.name}</td><td className="px-3 py-3 font-medium">{p.project_name}</td><td className="px-3 py-3"><span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs text-blue-700">{p.status}</span></td><td className="px-3 py-3">{formatDate(p.due_date)}</td><td className="px-3 py-3" title={p.created_by || p.owner}>{creatorName(p.created_by || p.owner) || "—"}</td><td className="px-3 py-2 text-center"><div className="flex justify-center">{!canEdit(p) && <span className="flex h-9 items-center rounded-md px-2 text-xs text-muted-foreground"><Eye className="mr-1 h-3.5 w-3.5"/>View only</span>}{canEdit(p) && <Button variant="ghost" size="icon" aria-label={`Edit ${p.project_name}`} onClick={(event) => { event.stopPropagation(); beginEdit(p); }}><FileEdit className="h-4 w-4"/></Button>}{canEdit(p) && p.owner === currentUser && !itemsLoading && !itemsError && !projectsWithItems.has(p.name) && <Button variant="ghost" size="icon" aria-label={`Delete ${p.project_name}`} onClick={(event) => { event.stopPropagation(); setDeleteTarget(p); }}><Trash2 className="h-4 w-4"/></Button>}</div></td></tr>)}</tbody>
-      {shown.length > 0 && <tfoot><tr><td colSpan={7} className="border-t"><PaginationControls tasksPerPage={pageSize} setTasksPerPage={(size) => { setPageSize(size); setCurrentPage(1); }} totalPages={totalPages} currentPage={currentPage} setCurrentPage={setCurrentPage}/></td></tr></tfoot>}
+    <div className="overflow-x-auto rounded-md border bg-white"><table className="w-full min-w-[1050px] text-left text-sm"><thead className="border-b text-muted-foreground"><tr><th className="px-3 py-3">#</th><SortableHeader label="Project ID" active={sortBy === "name"} direction={sortDirection} onClick={() => toggleSort("name")}/><SortableHeader label="Project Name" active={sortBy === "project_name"} direction={sortDirection} onClick={() => toggleSort("project_name")}/><SortableHeader label="Status" active={sortBy === "status"} direction={sortDirection} onClick={() => toggleSort("status")}/><SortableHeader label="Open Items" align="center" active={sortBy === "open_items"} direction={sortDirection} onClick={() => toggleSort("open_items")}/><SortableHeader label="Due Date" active={sortBy === "due_date"} direction={sortDirection} onClick={() => toggleSort("due_date")}/><SortableHeader label="Created By" active={sortBy === "created_by"} direction={sortDirection} onClick={() => toggleSort("created_by")}/><th className="px-3 py-3 text-center">Actions</th></tr></thead><tbody className="divide-y">
+      {isLoading || tabsLoading ? <tr><td colSpan={8} className="p-8 text-center text-muted-foreground">Loading projects…</td></tr> : shown.length === 0 ? <tr><td colSpan={8} className="p-8 text-center text-muted-foreground">{activeTab === "team-projects" ? "No team projects found. Projects of your team members appear here." : "No projects found. Create one to get started."}</td></tr> : visibleProjects.map((p, index) => <tr key={p.name} className="cursor-pointer hover:bg-muted/30" onClick={() => navigate(`/jh-digitrack/projects/${encodeURIComponent(p.name)}/items`)}><td className="px-3 py-3">{(currentPage - 1) * pageSize + index + 1}</td><td className="px-3 py-3 font-medium">{p.name}</td><td className="px-3 py-3 font-medium">{p.project_name}</td><td className="px-3 py-3"><span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs text-blue-700">{p.status}</span></td><td className="px-3 py-3 text-center">{itemsLoading || statusesLoading ? "…" : itemsError ? "—" : <span className={openItemCounts.get(p.name) ? "font-medium text-[#972e26]" : "text-muted-foreground"}>{openItemCounts.get(p.name) || 0}</span>}</td><td className="px-3 py-3">{formatDate(p.due_date)}</td><td className="px-3 py-3" title={p.created_by || p.owner}>{creatorName(p.created_by || p.owner) || "—"}</td><td className="px-3 py-2 text-center"><div className="flex justify-center">{!canEdit(p) && <span className="flex h-9 items-center rounded-md px-2 text-xs text-muted-foreground"><Eye className="mr-1 h-3.5 w-3.5"/>View only</span>}{canEdit(p) && <Button variant="ghost" size="icon" aria-label={`Edit ${p.project_name}`} onClick={(event) => { event.stopPropagation(); beginEdit(p); }}><FileEdit className="h-4 w-4"/></Button>}{canEdit(p) && p.owner === currentUser && !itemsLoading && !itemsError && !projectsWithItems.has(p.name) && <Button variant="ghost" size="icon" aria-label={`Delete ${p.project_name}`} onClick={(event) => { event.stopPropagation(); setDeleteTarget(p); }}><Trash2 className="h-4 w-4"/></Button>}</div></td></tr>)}</tbody>
+      {shown.length > 0 && <tfoot><tr><td colSpan={8} className="border-t"><PaginationControls tasksPerPage={pageSize} setTasksPerPage={(size) => { setPageSize(size); setCurrentPage(1); }} totalPages={totalPages} currentPage={currentPage} setCurrentPage={setCurrentPage}/></td></tr></tfoot>}
     </table></div>
 
     <Sheet open={modal} onOpenChange={setModal}>
