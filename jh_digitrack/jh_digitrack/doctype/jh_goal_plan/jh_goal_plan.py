@@ -15,6 +15,7 @@ from jh_digitrack.api.helpers.goal_access import (
 	is_goal_manager,
 )
 from jh_digitrack.api.helpers.goal_achievement import weighted_score, year_value, ytd
+from jh_digitrack.api.helpers.goal_settings import goal_settings
 
 # Allowed rounding difference when comparing weightage totals.
 TOLERANCE = 0.01
@@ -154,7 +155,7 @@ class JHGoalPlan(Document):
 			return
 		if not (is_goal_employee(self) or is_goal_manager(self)):
 			frappe.throw(_("You can create a goal plan only for yourself or your team."), frappe.PermissionError)
-		settings = frappe.get_single("JH Goal Settings")
+		settings = goal_settings()
 		if not settings.plan_window_open:
 			frappe.throw(_("Yearly goal planning is not open."))
 		if settings.open_year and str(self.year) != str(settings.open_year):

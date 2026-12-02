@@ -39,8 +39,6 @@ class GoalAssessment(Document):
                 goal_doc.goal_assigned = 0
                 goal_doc.save(ignore_permissions=True)
 
-        frappe.db.commit()
-
 
     def on_trash(self):
     
@@ -56,8 +54,6 @@ class GoalAssessment(Document):
                     goal_doc = frappe.get_doc("JH Goal Master", goal_id)
                     goal_doc.goal_assigned = 0
                     goal_doc.save(ignore_permissions=True)
-
-        frappe.db.commit()
 
 
     def on_update(self):

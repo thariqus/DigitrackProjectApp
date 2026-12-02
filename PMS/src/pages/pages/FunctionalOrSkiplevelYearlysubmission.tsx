@@ -12,6 +12,7 @@ import {
   IoTrendingUpOutline,
   IoSchoolOutline,
   IoRibbonOutline,
+  IoWarningOutline,
   IoSearchOutline,
 } from 'react-icons/io5';
 import Pagination from '@/components/Pagination';
@@ -19,7 +20,7 @@ import { StageReviewCard } from '@/components/StageReviewReadOnly';
 
 const MAX_COMMENT_LENGTH = 500;
 
-type ReviewFlagKey = "eligibleForIncrement" | "trainingRequirementsIdentified" | "eligibleForPromotion";
+type ReviewFlagKey = "eligibleForIncrement" | "trainingRequirementsIdentified" | "eligibleForPromotion" | "pip";
 
 interface SkipLevelReview {
   rating: number;
@@ -35,7 +36,16 @@ const REVIEW_CHECKBOXES: { key: ReviewFlagKey; label: string; icon: typeof IoTre
   { key: "eligibleForIncrement", label: "Eligible for Increment", icon: IoTrendingUpOutline },
   { key: "trainingRequirementsIdentified", label: "Training Required", icon: IoSchoolOutline },
   { key: "eligibleForPromotion", label: "Eligible for Promotion", icon: IoRibbonOutline },
+  { key: "pip", label: "PIP (Performance Improvement Plan)", icon: IoWarningOutline },
 ];
+
+// Goal Assessment field behind each checkbox.
+const FLAG_FIELDS: Record<ReviewFlagKey, string> = {
+  eligibleForIncrement: "eligible_for_increment",
+  trainingRequirementsIdentified: "training_requirement_identified",
+  eligibleForPromotion: "eligible_for_promotion",
+  pip: "pip",
+};
 
 function FunctionalOrSkiplevelYearlysubmission() {
 
@@ -443,12 +453,7 @@ function FunctionalOrSkiplevelYearlysubmission() {
                             checklist: REVIEW_CHECKBOXES.map(({ key, label }) => ({
                               key,
                               label,
-                              value:
-                                key === "eligibleForIncrement"
-                                  ? !!emp.eligible_for_increment
-                                  : key === "trainingRequirementsIdentified"
-                                  ? !!emp.training_requirement_identified
-                                  : !!emp.eligible_for_promotion,
+                              value: !!(emp as any)[FLAG_FIELDS[key]],
                             })),
                             comment: emp.comment,
                             attachments: managerAttachments,
