@@ -5,6 +5,8 @@ import JHICON from "../images/j-reflect-icon.png";
 import jaleelholdings from "../images/j-reflect-icon.png";
 import { useCurrentPmsEmployee } from "../hooks/auth";
 import { useMyGoalPlan, type GoalStatus } from "../hooks/goalplan";
+import { useGoalYear } from "../hooks/goalYear";
+import StatusDot from "../components/goalplan/StatusDot";
 import { CiCalendar } from "react-icons/ci";
 import {
   ChevronDown,
@@ -27,19 +29,6 @@ type NavItem = {
   subItems?: { name: string; path: string }[];
 };
 
-// Status dot shown beside Yearly Goals and each quarter: the same colours as the status badge.
-const STATUS_DOT: Record<GoalStatus, string> = {
-  "Not Started": "border border-gray-300 bg-white",
-  Draft: "bg-gray-400",
-  "Pending Approval": "bg-warning-500",
-  Approved: "bg-success-500",
-  Rejected: "bg-error-500",
-};
-
-function StatusDot({ status }: { status?: GoalStatus }) {
-  if (!status) return null;
-  return <span title={status} aria-label={status} className={`ml-auto size-2.5 shrink-0 rounded-full ${STATUS_DOT[status]}`} />;
-}
  
 // const masterItems: NavItem[] = [
 //   {
@@ -70,6 +59,11 @@ const managerItems: NavItem[] = [
     icon: <CiCalendar />,
     name: "Yearly Submission",
     path: "/yearlysubmission",
+  },
+  {
+    icon: <MdOutlineAssignmentTurnedIn />,
+    name: "Goal Approvals",
+    path: "/team-goals",
   },
 ];
  
@@ -138,7 +132,7 @@ const AppSidebar: React.FC = () => {
   const location = useLocation();
   const { data: employee } = useCurrentPmsEmployee();
   const isSelf = Boolean(employee?.pms_employee || employee?.self_assessment);
-  const { data: myPlan } = useMyGoalPlan(undefined, isSelf);
+  const { data: myPlan } = useMyGoalPlan(useGoalYear(), isSelf);
   const quarterStatus: Record<string, GoalStatus> = Object.fromEntries(
     (myPlan?.quarters ?? []).map((q) => [`/my-goals/${q.quarter.toLowerCase()}`, q.status])
   );
@@ -178,7 +172,7 @@ const AppSidebar: React.FC = () => {
     (nav: NavItem) => {
       if (!nav.path) return false;
  
-      if (nav.path.startsWith("/self")) {
+      if (nav.path.startsWith("/self") || nav.path === "/team-goals") {
         return location.pathname.startsWith(nav.path);
       }
  
@@ -224,7 +218,7 @@ const AppSidebar: React.FC = () => {
               {(isExpanded || isHovered || isMobileOpen) && (
                 <>
                   <span className="menu-item-text">{nav.name}</span>
-                  {nav.path === "/my-goals" && <StatusDot status={yearlyStatus} />}
+                  {nav.path === "/my-goals" && <StatusDot status={yearlyStatus} className="ml-auto" />}
                 </>
               )}
             </Link>
@@ -239,7 +233,7 @@ const AppSidebar: React.FC = () => {
                       }`}
                     >
                       {sub.name}
-                      <StatusDot status={quarterStatus[sub.path]} />
+                      <StatusDot status={quarterStatus[sub.path]} className="ml-auto" />
                     </Link>
                   </li>
                 ))}

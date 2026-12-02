@@ -37,11 +37,13 @@ export function GoalNameCell({ label, value, editable, expanded, onToggle, onCha
   );
 }
 
-// The line under a goal: Description (wraps, scrolls up and down) and Measure,
-// starting at the same left edge as the goal name.
-export function GoalDetailRow({ id, columns, description, measure, editable, onDescription, onMeasure }: {
+// The line under a goal: Description (wraps, scrolls up and down), Measure and Support required,
+// starting at the same left edge as the goal name. `children` adds more blocks, such as the document.
+export function GoalDetailRow({ id, columns, description, measure, editable, onDescription, onMeasure,
+  support, supportEditable = false, onSupport, children }: {
   id: string; columns: number; description?: string; measure?: string; editable: boolean;
   onDescription: (value: string) => void; onMeasure: (value: string) => void;
+  support?: string; supportEditable?: boolean; onSupport?: (value: string) => void; children?: ReactNode;
 }) {
   return (
     <tr className="border-b bg-gray-50/40">
@@ -49,14 +51,7 @@ export function GoalDetailRow({ id, columns, description, measure, editable, onD
         <div className="flex flex-wrap items-start gap-4">
           <div className="min-w-0 flex-[3_1_360px]">
             <FieldLabel htmlFor={`${id}-description`}>Description</FieldLabel>
-            {editable ? (
-              <textarea id={`${id}-description`} className={`${BOX_TEXTAREA_CLASS} mt-1 h-12`} value={description ?? ""}
-                onChange={(e) => onDescription(e.target.value)} />
-            ) : (
-              <div className="mt-1 h-12 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-600">
-                {description || "-"}
-              </div>
-            )}
+            <LongText id={`${id}-description`} value={description} editable={editable} onChange={onDescription} />
           </div>
           <div className="min-w-0 flex-[1_1_200px]">
             <FieldLabel htmlFor={`${id}-measure`}>Measure</FieldLabel>
@@ -66,13 +61,30 @@ export function GoalDetailRow({ id, columns, description, measure, editable, onD
               <p className="mt-1 whitespace-normal break-words text-sm text-gray-700">{measure || "-"}</p>
             )}
           </div>
+          {onSupport && (
+            <div className="min-w-0 flex-[2_1_260px]">
+              <FieldLabel htmlFor={`${id}-support`}>Support required</FieldLabel>
+              <LongText id={`${id}-support`} value={support} editable={supportEditable} onChange={onSupport} />
+            </div>
+          )}
+          {children}
         </div>
       </td>
     </tr>
   );
 }
 
+function LongText({ id, value, editable, onChange }: { id: string; value?: string; editable: boolean; onChange: (value: string) => void }) {
+  return editable ? (
+    <textarea id={id} className={`${BOX_TEXTAREA_CLASS} mt-1 h-12`} value={value ?? ""} onChange={(e) => onChange(e.target.value)} />
+  ) : (
+    <div id={id} className="mt-1 h-12 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+      {value || "-"}
+    </div>
+  );
+}
+
 // Marks a goal that was added in a quarter, not in the approved yearly plan.
 export function AddedTag({ quarter }: { quarter: string }) {
-  return <span className="mt-0.5 inline-block rounded bg-success-50 px-1.5 py-0.5 text-[11px] font-medium text-success-700">Added in {quarter}</span>;
+  return <span className="mt-0.5 inline-block rounded bg-st-approved-soft px-1.5 py-0.5 text-[11px] font-medium text-st-approved">Added in {quarter}</span>;
 }

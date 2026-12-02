@@ -10,8 +10,11 @@
   "goal",
   "description",
   "measure",
+  "support_required",
+  "uom",
   "direction",
   "weightage",
+  "added_in",
   "column_targets",
   "yearly_target",
   "q1_target",
@@ -19,6 +22,7 @@
   "q3_target",
   "q4_target",
   "section_achievement",
+  "ytd_target",
   "actual_to_date",
   "achievement_pct",
   "weighted_score"
@@ -135,13 +139,42 @@
    "fieldtype": "Float",
    "label": "Weighted Score",
    "read_only": 1
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Select",
+   "label": "UOM",
+   "options": "\nPercentage\nNumber\nText"
+  },
+  {
+   "description": "Quarter the goal was added in; empty for goals in the approved plan",
+   "fieldname": "added_in",
+   "fieldtype": "Select",
+   "label": "Added In",
+   "no_copy": 1,
+   "options": "\nQ1\nQ2\nQ3\nQ4",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "description": "Target of the approved quarters: sum, or average for Percentage",
+   "fieldname": "ytd_target",
+   "fieldtype": "Float",
+   "label": "YTD Target",
+   "read_only": 1
+  },
+  {
+   "description": "Support the employee needs to deliver this goal",
+   "fieldname": "support_required",
+   "fieldtype": "Small Text",
+   "label": "Support Required"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-11-28 16:11:18.914861",
+ "modified": "2026-12-02 11:40:18.732369",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "JH Goal Plan Item",

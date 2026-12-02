@@ -1,13 +1,14 @@
 import { Fragment, useState } from "react";
 import type { PlanPerspective, QuarterInfo } from "@/hooks/goalplan";
 import { AddedTag, GoalDetailRow, GoalNameCell } from "./GoalCells";
+import GoalAttachment from "./GoalAttachment";
 
 interface Props {
   quarter: QuarterInfo;
   perspectives: PlanPerspective[];
 }
 
-const COLUMNS = 7;
+const COLUMNS = 9;
 
 // An approved quarter, read-only: target, actual and what was achieved per goal.
 export default function QuarterResultTable({ quarter, perspectives }: Props) {
@@ -16,15 +17,17 @@ export default function QuarterResultTable({ quarter, perspectives }: Props) {
 
   return (
     <div className="min-h-40 w-full flex-1 overflow-auto rounded-lg border">
-      <table className="w-full min-w-[800px] table-fixed text-sm">
+      <table className="w-full min-w-[900px] table-fixed text-sm">
         <thead className="sticky top-0 z-10 border-b bg-gray-50 text-xs text-gray-600">
           <tr>
             <th className="w-1/4 px-3 py-3 text-left">Goal</th>
+            <th className="w-28 px-1 py-3 text-center">UOM</th>
             <th className="px-1 py-3 text-center">U/D</th>
             <th className="px-1 py-3 text-right leading-tight">Weightage %</th>
             <th className="px-1 py-3 text-right leading-tight">{quarter.quarter} target</th>
             <th className="px-1 py-3 text-right leading-tight">Actual</th>
             <th className="px-1 py-3 text-right leading-tight">Achievement</th>
+            <th className="px-1 py-3 text-right leading-tight">YTD %</th>
             <th className="px-3 py-3 text-right leading-tight">Score</th>
           </tr>
         </thead>
@@ -48,16 +51,20 @@ export default function QuarterResultTable({ quarter, perspectives }: Props) {
                       onToggle={() => setActive(active === index ? null : index)} onChange={() => {}}>
                       {item.added_in && <AddedTag quarter={item.added_in} />}
                     </GoalNameCell>
+                    <td className="px-1 py-2 text-center">{item.uom || "-"}</td>
                     <td className="px-1 py-2 text-center">{item.direction}</td>
                     <td className="px-1 py-2 text-right">{item.weightage}%</td>
-                    <td className="px-1 py-2 text-right">{item.target}</td>
-                    <td className="px-1 py-2 text-right">{item.actual}</td>
+                    <td className="px-1 py-2 text-right">{item.uom === "Text" ? "-" : item.target}</td>
+                    <td className="px-1 py-2 text-right">{item.actual}{item.uom === "Text" && "%"}</td>
                     <td className="px-1 py-2 text-right font-medium">{item.achievement_pct ?? 0}%</td>
+                    <td className="px-1 py-2 text-right text-gray-600">{item.ytd_pct ?? 0}%</td>
                     <td className="px-3 py-2 text-right">{item.weighted_score ?? 0}</td>
                   </tr>
                   {active === index && (
                     <GoalDetailRow id={`rgoal-${index}`} columns={COLUMNS} description={item.description} measure={item.measure}
-                      editable={false} onDescription={() => {}} onMeasure={() => {}} />
+                      editable={false} onDescription={() => {}} onMeasure={() => {}} support={item.support_required} onSupport={() => {}}>
+                      <GoalAttachment id={`rgoal-${index}-doc`} url={item.attachment} editable={false} onChange={() => {}} />
+                    </GoalDetailRow>
                   )}
                 </Fragment>
               )),

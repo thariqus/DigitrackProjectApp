@@ -1,19 +1,18 @@
-import Badge from "@/components/ui/badge/Badge";
 import type { GoalStatus } from "@/hooks/goalplan";
 
-// Pending = amber, Approved = green, Rejected = red; anything else grey.
-const STATUS_COLOR = {
-  Draft: "light",
-  "Not Started": "light",
-  "Pending Approval": "warning",
-  Approved: "success",
-  Rejected: "error",
-} as const;
+// Goal status colours (index.css "st-" tokens), toned to the maroon theme.
+const STATUS_STYLE: Record<GoalStatus, string> = {
+  Draft: "bg-st-draft-soft text-st-draft",
+  "Not Started": "bg-st-draft-soft text-st-draft",
+  "Pending Approval": "bg-st-pending-soft text-st-pending",
+  Approved: "bg-st-approved-soft text-st-approved",
+  Rejected: "bg-st-rejected-soft text-st-rejected",
+};
 
 export default function StatusBadge({ status }: { status: GoalStatus }) {
   return (
-    <Badge size="sm" color={STATUS_COLOR[status] ?? "light"}>
+    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-theme-xs font-medium ${STATUS_STYLE[status] ?? STATUS_STYLE.Draft}`}>
       {status === "Pending Approval" ? "Pending" : status}
-    </Badge>
+    </span>
   );
 }

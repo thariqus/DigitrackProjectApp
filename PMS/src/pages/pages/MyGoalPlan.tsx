@@ -1,65 +1,58 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, ArrowRight, Save, Send } from "lucide-react";
-import Alert from "@/components/ui/alert/Alert";
+import { ArrowLeft, ArrowRight, MessageSquareText, Save, Send } from "lucide-react";
+import Notice from "@/components/goalplan/Notice";
 import StatusBadge from "@/components/goalplan/StatusBadge";
+import AddPerspective from "@/components/goalplan/AddPerspective";
 import PerspectiveTable from "@/components/goalplan/PerspectiveTable";
-import GoalTable from "@/components/goalplan/GoalTable";
+import GoalTable, { yearFromQuarters } from "@/components/goalplan/GoalTable";
 import QuarterBreakdown from "@/components/goalplan/QuarterBreakdown";
+import { RatingBadge } from "@/components/goalplan/rating";
 import SendDialog from "@/components/goalplan/SendDialog";
 import QuarterResultTable from "@/components/goalplan/QuarterResultTable";
 import HistoryPanel, { HistoryButton } from "@/components/goalplan/HistoryPanel";
-import EditButton from "@/components/goalplan/EditButton";
-import { BTN_OUTLINE, BTN_PRIMARY, SelectBox } from "@/components/goalplan/fields";
-import { saveMyPlan, sendPlanForApproval, useMyGoalPlan, type PlanGoal, type PlanPerspective } from "@/hooks/goalplan";
+import PinnedComment from "@/components/goalplan/PinnedComment";
+import YearSelect from "@/components/goalplan/YearSelect";
+import { sumWeight } from "@/components/goalplan/weightage";
+import { useGoalYear, useKeepGoalYear } from "@/hooks/goalYear";
+import { BTN_OUTLINE, BTN_PRIMARY } from "@/components/goalplan/fields";
+import { saveMyPlan, sendPlanForApproval, useMyGoalPlan, type MyPlanResponse, type PlanGoal } from "@/hooks/goalplan";
 
 export default function MyGoalPlan() {
-  const [year, setYear] = useState<string>();
+  const year = useGoalYear();
   const { data, isLoading, refetch } = useMyGoalPlan(year);
-  const [perspectives, setPerspectives] = useState<PlanPerspective[]>([]);
+  useKeepGoalYear(data?.year);
   const [goals, setGoals] = useState<PlanGoal[]>([]);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  // A rejected plan opens read-only; the edit icon unlocks it for changes and sending again.
-  const [editing, setEditing] = useState(false);
-  // Step 1 sets the perspective weightage; "Goals →" moves to the goals table.
+  const [panel, setPanel] = useState<"history" | "review" | null>(null);
+  // Step 1 shows the perspective weightage; "Goals →" moves to the goals table.
   const [view, setView] = useState<"perspectives" | "goals">("perspectives");
   // Goals view tab: the yearly plan, or one approved quarter's achievement.
   const [tab, setTab] = useState("Plan");
 
-  // Every perspective is listed; the plan's saved weightage fills in where it has one.
+  // Only a changed plan resets the form, so adding a perspective keeps unsaved goals.
   useEffect(() => {
     if (!data) return;
-    const saved = data.plan?.perspectives ?? [];
-    const names = [...data.perspective_options, ...saved.map((p) => p.perspective).filter((p) => !data.perspective_options.includes(p))];
-    setPerspectives(names.map((name) => ({ perspective: name, weightage: saved.find((p) => p.perspective === name)?.weightage ?? 0 })));
     setGoals(data.plan?.goals ?? []);
     setComment(data.plan?.employee_comment ?? "");
     setTab("Plan");
-    setEditing(false);
-  }, [data]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.plan, data?.year]);
 
   if (isLoading || !data) return null;
 
   const plan = data.plan;
-  const rejected = plan?.status === "Rejected";
-  const editable = plan ? plan.editable && (!rejected || editing) : data.planning_open;
-  const editButton = rejected && plan?.editable && !editing
-    ? <EditButton label="Edit and send again" onClick={() => setEditing(true)} />
-    : null;
+  const editable = plan ? plan.editable : data.planning_open;
 
-  const blockers = sendBlockers(perspectives, goals);
+  const perspectives = planPerspectives(data, goals, editable);
+  const blockers = sendBlockers(goals);
   const approvedQuarters = data.quarters.filter((q) => q.status === "Approved");
   const shownQuarter = approvedQuarters.find((q) => q.quarter === tab);
-  // Goals can be filled only once the perspective weightage is complete.
-  const perspectivesDone = perspectives.reduce((sum, p) => sum + Number(p.weightage || 0), 0) === 100;
 
   const save = async (employeeComment = comment) => {
-    // Perspectives without weightage are not part of the plan.
-    const used = perspectives.filter((p) => Number(p.weightage) > 0 || goals.some((g) => g.perspective === p.perspective));
-    const name = await saveMyPlan({ year: data.year, perspectives: used, goals, employee_comment: employeeComment });
+    const name = await saveMyPlan({ year: data.year, goals, employee_comment: employeeComment });
     await refetch();
     return name;
   };
@@ -84,17 +77,11 @@ export default function MyGoalPlan() {
           <div className="min-w-0">
             <div className="flex items-center gap-3">
               <h1 className="text-lg font-semibold text-gray-800">Yearly Goals</h1>
-              {data.years.length > 1 ? (
-                <SelectBox aria-label="Year" className="min-w-32 font-medium" value={data.year} onChange={(e) => setYear(e.target.value)}>
-                  {data.years.map((y) => <option key={y} value={y}>{y}</option>)}
-                </SelectBox>
-              ) : (
-                <span className="text-lg font-semibold text-gray-800">{data.year}</span>
-              )}
+              <YearSelect year={data.year} years={data.years} />
               <StatusBadge status={plan?.status ?? "Not Started"} />
             </div>
             <p className="mt-0.5 text-xs text-gray-500">
-              {plan?.manager_name ? `Reporting manager: ${plan.manager_name}` : "Set your perspectives and goals, then send them for approval."}
+              {plan?.manager_name ? `Reporting manager: ${plan.manager_name}` : "Set your goals, then send them for approval."}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -110,13 +97,20 @@ export default function MyGoalPlan() {
                 </button>
               </>
             )}
-            {plan && <HistoryButton onClick={() => setHistoryOpen(true)} />}
+            {plan && (
+              <>
+                <button type="button" className={`${BTN_OUTLINE} h-8 px-3`} onClick={() => setPanel("review")}>
+                  <MessageSquareText className="size-4" /> Last review
+                </button>
+                <HistoryButton onClick={() => setPanel("history")} />
+              </>
+            )}
           </div>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
           {!plan && !data.planning_open && (
-            <Alert variant="info" title="Goal planning is not open" message="You can create your yearly goals once HR opens planning." />
+            <Notice tone="info" title="Goal planning is not open" message="You can create your yearly goals once HR opens planning." />
           )}
           {editable && blockers.length > 0 && (
             <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
@@ -124,11 +118,15 @@ export default function MyGoalPlan() {
             </div>
           )}
           {plan?.status === "Rejected" && (
-            <Alert variant="error" title="Rejected by your manager"
-              message={`${plan.manager_comment || "Please revise and send again."}${editing ? "" : " Use the edit icon to make changes."}`} />
+            <Notice tone="rejected" title="Rejected by your manager"
+              message={plan.manager_comment || "Please revise and send again."} />
+          )}
+          {plan?.weightage_revised_on && (
+            <Notice tone="info" title={`Weightage changed by an admin on ${plan.weightage_revised_on.slice(0, 10)}`}
+              message={`${plan.weightage_revision_note ?? ""} Approved quarters keep their weightage; the next quarter starts from the new one.`} />
           )}
           {plan?.status === "Pending Approval" && (
-            <Alert variant="warning" title="Waiting for approval" message="Your manager is reviewing this plan. It can't be changed now." />
+            <Notice tone="pending" title="Waiting for approval" message="Your manager is reviewing this plan. It can't be changed now." />
           )}
 
 
@@ -139,16 +137,17 @@ export default function MyGoalPlan() {
                 <div className="flex min-w-0 flex-[1_1_360px] max-w-xl flex-col gap-1.5">
                   <div className="flex items-center gap-1">
                     <h2 className="font-semibold text-gray-800">Perspective weightage</h2>
-                    {editButton}
+                    {data.can_add_perspective && <div className="ml-auto"><AddPerspective onAdded={refetch} /></div>}
                   </div>
-                  <PerspectiveTable perspectives={perspectives} goals={goals} editable={editable} onChange={setPerspectives} />
+                  <PerspectiveTable perspectives={perspectives} />
                 </div>
                 {plan?.status === "Approved" && (
                   <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="font-semibold text-gray-800">Quarterly breakdown</h2>
                       <span className="text-xs text-gray-600">
-                        Yearly score so far: <span className="font-semibold text-gray-800">{plan.yearly_score ?? 0}</span> / 100
+                        YTD score: <span className="font-semibold text-gray-800">{plan.yearly_score ?? 0}</span> / 100
+                        {plan.provisional_rating && <> · <RatingBadge prefix="Provisional:" rating={plan.provisional_rating} /></>}
                       </span>
                     </div>
                     <QuarterBreakdown quarters={data.quarters} openQuarter={data.open_quarter} />
@@ -161,7 +160,7 @@ export default function MyGoalPlan() {
                 </button>
                 <span className="text-xs text-gray-500">
                   {goals.length} {goals.length === 1 ? "goal" : "goals"}
-                  {editable && !perspectivesDone && " · fill the perspective weightage to 100% to add goals"}
+                  {editable && " · the perspective weightage is the total of its goals"}
                 </span>
               </div>
             </section>
@@ -186,26 +185,23 @@ export default function MyGoalPlan() {
                 ) : (
                   <div className="flex items-center gap-1">
                     <h2 className="font-semibold text-gray-800">Goals</h2>
-                    {editButton}
                   </div>
                 )}
               </div>
-              {editable && !perspectivesDone && (
-                <div className="shrink-0 rounded-md border border-warning-200 bg-warning-50 px-3 py-2 text-xs text-warning-700">
-                  Fill the perspective weightage to 100% before adding or editing goals.
-                </div>
+              {!shownQuarter && plan?.status === "Approved" && (
+                <PinnedComment status={plan.status} comment={plan.manager_comment} by={plan.status === "Approved" ? plan.approved_by_name : plan.manager_name} />
               )}
               {shownQuarter ? (
                 <QuarterResultTable quarter={shownQuarter} perspectives={perspectives} />
               ) : (
-                <GoalTable goals={goals} perspectives={perspectives} editable={editable && perspectivesDone} onChange={setGoals} />
+                <GoalTable goals={goals} perspectives={perspectives} editable={editable} onChange={setGoals} showYtd={plan?.status === "Approved"} />
               )}
             </section>
           )}
         </div>
       </div>
 
-      <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} doctype="JH Goal Plan"
+      <HistoryPanel open={panel !== null} onClose={() => setPanel(null)} commentsOnly={panel === "review"} doctype="JH Goal Plan"
         name={plan?.name} title={`Yearly Goals ${data.year}`} />
 
       <SendDialog
@@ -227,16 +223,27 @@ export default function MyGoalPlan() {
   );
 }
 
+// Every perspective is listed. While editing, its weightage is the total of its goals.
+function planPerspectives(data: MyPlanResponse, goals: PlanGoal[], editable: boolean) {
+  const saved = data.plan?.perspectives ?? [];
+  const used = [...saved, ...goals].map((row) => row.perspective);
+  return [...new Set([...data.perspective_options, ...used])].map((perspective) => ({
+    perspective,
+    weightage: editable
+      ? sumWeight(goals.filter((g) => g.perspective === perspective))
+      : saved.find((p) => p.perspective === perspective)?.weightage ?? 0,
+  }));
+}
+
 // Why the plan can't be sent yet; empty when it can.
-function sendBlockers(perspectives: PlanPerspective[], goals: PlanGoal[]) {
+function sendBlockers(goals: PlanGoal[]) {
   const reasons: string[] = [];
-  const total = perspectives.reduce((sum, p) => sum + Number(p.weightage || 0), 0);
-  if (total !== 100) reasons.push(`perspective weightage is ${total}%, needs 100%`);
-  for (const p of perspectives) {
-    const goalsTotal = goals.filter((g) => g.perspective === p.perspective).reduce((sum, g) => sum + Number(g.weightage || 0), 0);
-    if (goalsTotal !== Number(p.weightage || 0)) reasons.push(`${p.perspective} goals are ${goalsTotal}% of ${p.weightage}%`);
-  }
+  const total = sumWeight(goals);
+  if (total !== 100) reasons.push(`goal weightage is ${total}%, needs 100%`);
   if (!goals.length) reasons.push("add at least one goal");
+  if (goals.some((g) => g.uom === "Percentage" && Math.abs(yearFromQuarters(g) - Number(g.yearly_target || 0)) > 0.01))
+    reasons.push("a Percentage goal's yearly target must be the average of its quarters: enter the yearly target again");
+  if (goals.some((g) => !g.uom)) reasons.push("every goal needs a UOM");
   if (goals.some((g) => !g.goal.trim())) reasons.push("every goal needs a name");
   return reasons;
 }

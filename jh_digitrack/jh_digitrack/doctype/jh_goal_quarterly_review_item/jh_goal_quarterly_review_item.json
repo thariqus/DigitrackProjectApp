@@ -11,6 +11,7 @@
   "goal",
   "description",
   "measure",
+  "uom",
   "direction",
   "weightage",
   "yearly_target",
@@ -18,7 +19,12 @@
   "actual",
   "achievement_pct",
   "weighted_score",
-  "remarks"
+  "ytd_target",
+  "ytd_actual",
+  "ytd_pct",
+  "remarks",
+  "support_required",
+  "attachment"
  ],
  "fields": [
   {
@@ -109,13 +115,47 @@
    "fieldtype": "Float",
    "label": "Yearly Target",
    "read_only": 1
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Select",
+   "label": "UOM",
+   "options": "\nPercentage\nNumber\nText"
+  },
+  {
+   "fieldname": "ytd_target",
+   "fieldtype": "Float",
+   "label": "YTD Target",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ytd_actual",
+   "fieldtype": "Float",
+   "label": "YTD Actual",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ytd_pct",
+   "fieldtype": "Percent",
+   "label": "YTD Achievement %",
+   "read_only": 1
+  },
+  {
+   "fieldname": "support_required",
+   "fieldtype": "Small Text",
+   "label": "Support Required"
+  },
+  {
+   "fieldname": "attachment",
+   "fieldtype": "Attach",
+   "label": "Supporting Document"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-11-26 11:17:44.915783",
+ "modified": "2026-12-02 11:40:19.172067",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "JH Goal Quarterly Review Item",
