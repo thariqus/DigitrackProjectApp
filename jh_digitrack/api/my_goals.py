@@ -4,38 +4,44 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from jh_digitrack.api.helpers.goal_access import jh_user_of
+from jh_digitrack.api.helpers.goal_access import is_goal_admin, jh_user_of
+from jh_digitrack.api.helpers.goal_rating import rating_for_score
 
 QUARTERS = ("Q1", "Q2", "Q3", "Q4")
 EDITABLE_STATUSES = ("Draft", "Rejected")
 PLAN_FIELDS = (
 	"name", "status", "docstatus", "employee_name", "manager_name", "total_weightage",
-	"yearly_score", "employee_comment", "manager_comment",
+	"yearly_score", "employee_comment", "manager_comment", "weightage_revised_on", "weightage_revision_note",
 )
 QUARTER_ITEM_FIELDS = (
-	"plan_item", "perspective", "goal", "description", "measure", "direction", "weightage",
-	"yearly_target", "target", "actual", "achievement_pct", "weighted_score",
+	"name", "plan_item", "perspective", "goal", "description", "measure", "uom", "direction", "weightage",
+	"yearly_target", "target", "actual", "achievement_pct", "weighted_score", "ytd_target", "ytd_actual", "ytd_pct",
+	"support_required", "attachment",
 )
 GOAL_FIELDS = (
-	"name", "perspective", "goal", "description", "measure", "direction", "weightage", "added_in", "yearly_target",
-	"q1_target", "q2_target", "q3_target", "q4_target", "actual_to_date", "achievement_pct", "weighted_score",
+	"name", "perspective", "goal", "description", "measure", "support_required", "uom", "direction", "weightage", "added_in", "yearly_target",
+	"q1_target", "q2_target", "q3_target", "q4_target", "ytd_target", "actual_to_date", "achievement_pct", "weighted_score",
 )
 
 
 @frappe.whitelist(methods=["GET"])
 def get_my_plan(year=None):
+	me = _me()
+	return plan_response(me, pick_year(goal_years([me]), [me], year))
+
+
+def plan_response(employee, year=None):
+	"""An employee's yearly plan with its quarters; shared by the employee's and the manager's screens."""
 	settings = frappe.get_single("JH Goal Settings")
 	year = year or settings.open_year
-	me = _me()
-	plan_name = _plan_name(me, year)
+	plan_name = _plan_name(employee, year)
 	plan = frappe.get_doc("JH Goal Plan", plan_name) if frappe.db.exists("JH Goal Plan", plan_name) else None
-	# Years the employee can switch between: their plans plus the open year.
-	years = set(frappe.get_all("JH Goal Plan", filters={"employee": me}, pluck="year")) | {settings.open_year}
 	return {
 		"year": year,
-		"years": sorted((y for y in years if y), reverse=True),
+		"years": goal_years([employee]),
 		"planning_open": bool(settings.plan_window_open) and str(year) == str(settings.open_year),
 		"open_quarter": settings.open_quarter,
+		"can_add_perspective": is_goal_admin(),
 		"perspective_options": frappe.get_all(
 			"JH Goal Perspective", filters={"disabled": 0}, order_by="sequence asc", pluck="name"
 		),
@@ -45,7 +51,7 @@ def get_my_plan(year=None):
 
 
 @frappe.whitelist(methods=["POST"])
-def save_my_plan(year, perspectives, goals, employee_comment=None):
+def save_my_plan(year, goals, employee_comment=None):
 	me = _me()
 	plan_name = _plan_name(me, year)
 	if frappe.db.exists("JH Goal Plan", plan_name):
@@ -57,10 +63,6 @@ def save_my_plan(year, perspectives, goals, employee_comment=None):
 		doc.employee = me
 		doc.year = str(year)
 
-	doc.set("perspectives", [
-		{"perspective": row.get("perspective"), "weightage": flt(row.get("weightage"))}
-		for row in frappe.parse_json(perspectives) or []
-	])
 	doc.set("goals", [_goal_row(row) for row in frappe.parse_json(goals) or []])
 	doc.employee_comment = employee_comment
 	doc.save()
@@ -69,11 +71,16 @@ def save_my_plan(year, perspectives, goals, employee_comment=None):
 
 @frappe.whitelist(methods=["GET"])
 def get_my_quarter(quarter, year=None):
-	"""The employee's review for one quarter; before it is first saved, the goals come from the yearly plan."""
+	me = _me()
+	return quarter_response(me, quarter, pick_year(goal_years([me]), [me], year))
+
+
+def quarter_response(employee, quarter, year=None):
+	"""An employee's review for one quarter; before it is first saved, the goals come from the yearly plan."""
 	quarter = _check_quarter(quarter)
 	settings = frappe.get_single("JH Goal Settings")
 	year = year or settings.open_year
-	plan_name = _plan_name(_me(), year)
+	plan_name = _plan_name(employee, year)
 	plan = frappe.get_doc("JH Goal Plan", plan_name) if frappe.db.exists("JH Goal Plan", plan_name) else None
 	response = {"year": year, "quarter": quarter, "is_open": settings.open_quarter == quarter, "plan_approved": False}
 	if not plan:
@@ -94,18 +101,26 @@ def get_my_quarter(quarter, year=None):
 		if review
 		else _planned_items(plan, quarter)
 	)
+	earlier = plan.approved_rows_by_goal(before=quarter)
 	for item in items:
 		# The quarter a goal was first added in (unset for goals from the approved plan).
 		item["added_in"] = added_in.get(item["plan_item"]) or (None if item["plan_item"] else quarter)
+		# The approved quarters before this one, so the screen can show YTD while editing.
+		rows = earlier.get(item["plan_item"], []) if item["plan_item"] else []
+		item["earlier_targets"] = [r.target for r in rows]
+		item["earlier_actuals"] = [r.actual for r in rows]
 	status = review.status if review else "Not Started"
+	ready = plan.is_quarter_ready(quarter)
 	return {
 		**response,
 		"plan_approved": True,
+		"previous_approved": ready,
 		"name": review.name if review else None,
 		"status": status,
-		"editable": status in EDITABLE_STATUSES + ("Not Started",) and (bool(review) or response["is_open"]),
+		"editable": status in EDITABLE_STATUSES + ("Not Started",) and (bool(review) or (response["is_open"] and ready)),
 		"items": items,
 		"quarter_score": review.quarter_score if review else None,
+		"ytd_score": review.ytd_score if review else None,
 		"employee_comment": review.employee_comment if review else "",
 		"manager_comment": review.manager_comment if review else "",
 	}
@@ -133,19 +148,50 @@ def save_my_quarter(quarter, items, employee_comment=None, year=None):
 	return doc.name
 
 
+def goal_years(employees):
+	"""Years these employees have plans for, plus the open year."""
+	years = set(frappe.get_all("JH Goal Plan", filters={"employee": ["in", employees or [""]]}, pluck="year"))
+	years.add(frappe.db.get_single_value("JH Goal Settings", "open_year"))
+	return sorted((str(y) for y in years if y), reverse=True)
+
+
+def pick_year(years, employees, year=None):
+	"""The asked-for year when it exists, else the year worked on last, else the open year."""
+	if year and str(year) in years:
+		return str(year)
+	plans = frappe.get_all(
+		"JH Goal Plan",
+		filters={"employee": ["in", employees or [""]], "docstatus": ["<", 2]},
+		fields=["name", "year", "modified"],
+	)
+	year_of = {plan.name: plan.year for plan in plans}
+	activity = [(plan.modified, plan.year) for plan in plans]
+	for review in frappe.get_all(
+		"JH Goal Quarterly Review",
+		filters={"goal_plan": ["in", list(year_of) or [""]], "docstatus": ["<", 2]},
+		fields=["goal_plan", "modified"],
+	):
+		activity.append((review.modified, year_of[review.goal_plan]))
+	return str(max(activity)[1] if activity else frappe.db.get_single_value("JH Goal Settings", "open_year"))
+
+
 def _planned_items(plan, quarter):
 	"""The quarter's goals as the yearly plan has them, before a review is saved."""
 	target_field = f"{quarter.lower()}_target"
+	weightage = plan.starting_weightage(quarter)
 	return [
 		{"plan_item": g.name, "perspective": g.perspective, "goal": g.goal, "description": g.description,
-		 "measure": g.measure, "direction": g.direction, "weightage": g.weightage,
+		 "measure": g.measure, "uom": g.uom, "direction": g.direction, "weightage": weightage[g.name],
 		 "yearly_target": g.yearly_target, "target": g.get(target_field), "actual": 0}
 		for g in plan.goals
 	]
 
 
 def _quarter_item_row(row):
-	values = {field: row.get(field) for field in ("plan_item", "perspective", "goal", "description", "measure")}
+	values = {
+		field: row.get(field)
+		for field in ("plan_item", "perspective", "goal", "description", "measure", "uom", "support_required", "attachment")
+	}
 	values["direction"] = "D" if row.get("direction") == "D" else "U"
 	for field in ("weightage", "target", "actual"):
 		values[field] = flt(row.get(field))
@@ -160,7 +206,7 @@ def _check_quarter(quarter):
 
 
 def _goal_row(row):
-	values = {field: row.get(field) for field in ("perspective", "goal", "description", "measure")}
+	values = {field: row.get(field) for field in ("perspective", "goal", "description", "measure", "support_required", "uom")}
 	values["direction"] = "D" if row.get("direction") == "D" else "U"
 	for field in ("weightage", "yearly_target", "q1_target", "q2_target", "q3_target", "q4_target"):
 		values[field] = flt(row.get(field))
@@ -170,6 +216,10 @@ def _goal_row(row):
 def _plan_payload(plan):
 	payload = {field: plan.get(field) for field in PLAN_FIELDS}
 	payload["editable"] = plan.docstatus == 0 and plan.status in EDITABLE_STATUSES
+	payload["approved_by_name"] = frappe.utils.get_fullname(plan.approved_by) if plan.approved_by else None
+	# Provisional: from the YTD score, once a quarter is approved.
+	has_quarter = frappe.db.exists("JH Goal Quarterly Review", {"goal_plan": plan.name, "docstatus": 1})
+	payload["provisional_rating"] = rating_for_score(plan.yearly_score) if has_quarter else None
 	payload["perspectives"] = [
 		{"perspective": p.perspective, "weightage": p.weightage, "weighted_score": p.weighted_score}
 		for p in plan.perspectives

@@ -30,7 +30,7 @@ frappe.ui.form.on("JH Goal Quarterly Review", {
 		}
 
 		if (frm.doc.status === "Pending Approval") {
-			frm.add_custom_button(__("Approve"), () => run("approve"), __("Approval"));
+			frm.add_custom_button(__("Approve"), () => approve(frm, run), __("Approval"));
 			frm.add_custom_button(
 				__("Reject"),
 				() =>
@@ -44,3 +44,14 @@ frappe.ui.form.on("JH Goal Quarterly Review", {
 		}
 	},
 });
+
+// Text goals are rated by the manager while approving.
+function approve(frm, run) {
+	const text_goals = frm.doc.items.filter((item) => item.uom === "Text");
+	if (!text_goals.length) return run("approve");
+	frappe.prompt(
+		text_goals.map((item) => ({ fieldname: item.name, fieldtype: "Percent", label: item.goal, reqd: 1 })),
+		(values) => run("approve", { text_ratings: values }),
+		__("Rate the Text goals (0 to 100%)")
+	);
+}

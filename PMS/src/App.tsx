@@ -49,9 +49,12 @@ import SelfEvaluationRedirect from "@/components/SelfEvaluationRedirect"
 import SelfEvaluationHistory from "./pages/pages/SelfEvaluationHistory";
 import MyGoalPlan from "./pages/pages/MyGoalPlan";
 import MyQuarterGoals from "./pages/pages/MyQuarterGoals";
+import TeamGoals from "./pages/pages/TeamGoals";
+import TeamMemberGoals from "./pages/pages/TeamMemberGoals";
 import AdminSettings from "./pages/AdminSettings";
 import AdminView from "./pages/pages/AdminView";
 import ManagerYearlySubmission from "./pages/ManagerYearlySubmission";
+import GoalPlanOnly from "./components/goalplan/GoalPlanOnly";
 import FunctionalOrSkiplevelYearlysubmission from "./pages/pages/FunctionalOrSkiplevelYearlysubmission";
 import HrSubmission from "./pages/HrSubmission";
 function AppWrapper() {
@@ -102,8 +105,10 @@ function AppWrapper() {
             <Route path="/dashboard-redirect" element={<DashboardRedirect />} />
             <Route path="/self-evaluation" element={<SelfEvaluationRedirect />} />
             <Route path="/self-evaluation-history" element={<SelfEvaluationHistory />} />
-            <Route path="/my-goals" element={<MyGoalPlan />} />
-            <Route path="/my-goals/:quarter" element={<MyQuarterGoals />} />
+            <Route path="/my-goals" element={<GoalPlanOnly><MyGoalPlan /></GoalPlanOnly>} />
+            <Route path="/my-goals/:quarter" element={<GoalPlanOnly><MyQuarterGoals /></GoalPlanOnly>} />
+            <Route path="/team-goals" element={<TeamGoals />} />
+            <Route path="/team-goals/:employee" element={<TeamMemberGoals />} />
             <Route path="/pms" element={<Reports />} />
             <Route path="/goallist" element={<GoalList />} />
             <Route path="/goalassignment" element={<GoalAssignment />} />

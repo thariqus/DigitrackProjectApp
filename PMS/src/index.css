@@ -168,6 +168,20 @@ layer(base);
   --z-index-9999: 9999;
   --z-index-99999: 99999;
   --z-index-999999: 999999;
+
+  /* Goal status colours, toned to the J-Reflect maroon (#972e26) theme. */
+  --color-st-approved: #2f6b4f;
+  --color-st-approved-soft: #eef4f0;
+  --color-st-approved-line: #bcd5c6;
+  --color-st-pending: #a8641c;
+  --color-st-pending-soft: #fbf4e9;
+  --color-st-pending-line: #e9cfa8;
+  --color-st-rejected: #972e26;
+  --color-st-rejected-soft: #fbefed;
+  --color-st-rejected-line: #e7b9b4;
+  --color-st-draft: #7c726d;
+  --color-st-draft-soft: #f4f2f1;
+  --color-st-draft-line: #d8d2ce;
 }
 
 /*

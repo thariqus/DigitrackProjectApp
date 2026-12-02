@@ -1,18 +1,15 @@
 import type { PlanPerspective } from "@/hooks/goalplan";
-import { NumberInput } from "./fields";
+import { sumWeight } from "./weightage";
 
 interface Props {
   perspectives: PlanPerspective[];
-  goals: { perspective: string; weightage: number }[]; // yearly goals or a quarter's goals
-  editable: boolean;
-  onChange: (rows: PlanPerspective[]) => void;
+  // A quarter's goals, checked against the plan's fixed weightage. The yearly weightage is itself the goals' total.
+  quarterGoals?: { perspective: string; weightage: number }[];
 }
 
-// Every perspective is listed; one with no weightage is simply not used.
-export default function PerspectiveTable({ perspectives, goals, editable, onChange }: Props) {
-  const total = perspectives.reduce((sum, p) => sum + Number(p.weightage || 0), 0);
-  const update = (index: number, weightage: number) =>
-    onChange(perspectives.map((row, i) => (i === index ? { ...row, weightage } : row)));
+// Read-only: a perspective's weightage comes from its goals.
+export default function PerspectiveTable({ perspectives, quarterGoals }: Props) {
+  const total = sumWeight(perspectives);
 
   return (
     <div className="w-full overflow-x-auto rounded-lg border">
@@ -20,41 +17,29 @@ export default function PerspectiveTable({ perspectives, goals, editable, onChan
         <thead className="border-b bg-gray-50 text-xs text-gray-600">
           <tr>
             <th className="px-3 py-2 text-left">Perspective</th>
-            <th className="px-3 py-2 text-right w-28">Weightage %</th>
-            <th className="px-3 py-2 text-right w-32">Goals total %</th>
+            <th className="px-3 py-2 text-right w-28">Weightage</th>
+            {quarterGoals && <th className="px-3 py-2 text-right w-32">Goals total</th>}
           </tr>
         </thead>
         <tbody>
-          {perspectives.map((row, i) => {
-            const goalsTotal = goals
-              .filter((g) => g.perspective === row.perspective)
-              .reduce((sum, g) => sum + Number(g.weightage || 0), 0);
-            const used = Number(row.weightage || 0) > 0;
-            const matches = goalsTotal === Number(row.weightage || 0);
+          {perspectives.map((row) => {
+            const weightage = Number(row.weightage || 0);
+            const goalsTotal = sumWeight((quarterGoals ?? []).filter((g) => g.perspective === row.perspective));
+            const goalsColor = !weightage ? "text-gray-400" : goalsTotal === weightage ? "text-st-approved" : "text-st-rejected";
             return (
               <tr key={row.perspective} className="border-b">
-                <td className={`px-3 py-1 ${used ? "text-gray-800" : "text-gray-400"}`}>{row.perspective}</td>
-                <td className="px-3 py-1 text-right">
-                  {editable ? (
-                    // At 100% the unused perspectives are locked; lower another one first.
-                    <NumberInput label={`Weightage for ${row.perspective}`} value={row.weightage} onChange={(v) => update(i, v)}
-                      disabled={total >= 100 && !used} className="w-12" quiet />
-                  ) : (
-                    row.weightage
-                  )}
-                </td>
-                <td className={`px-3 py-1 text-right font-medium ${!used ? "text-gray-400" : matches ? "text-success-600" : "text-error-600"}`}>
-                  {used ? `${goalsTotal} / ${row.weightage}` : "-"}
-                </td>
+                <td className={`px-3 py-2 ${weightage ? "text-gray-800" : "text-gray-400"}`}>{row.perspective}</td>
+                <td className={`px-3 py-2 text-right ${weightage ? "font-medium text-gray-800" : "text-gray-400"}`}>{weightage}%</td>
+                {quarterGoals && <td className={`px-3 py-2 text-right font-medium ${goalsColor}`}>{goalsTotal}% / {weightage}%</td>}
               </tr>
             );
           })}
         </tbody>
         <tfoot className="border-t bg-gray-50">
           <tr>
-            <td className="px-3 py-2 text-xs font-medium text-gray-700">Grand total (must be 100%)</td>
-            <td className={`px-3 py-2 text-right font-semibold ${total === 100 ? "text-success-600" : "text-error-600"}`}>{total}%</td>
-            <td />
+            <td className="px-3 py-2 text-xs font-medium text-gray-700">Total (must be 100%)</td>
+            <td className={`px-3 py-2 text-right font-semibold ${total === 100 ? "text-st-approved" : "text-st-rejected"}`}>{total}%</td>
+            {quarterGoals && <td />}
           </tr>
         </tfoot>
       </table>

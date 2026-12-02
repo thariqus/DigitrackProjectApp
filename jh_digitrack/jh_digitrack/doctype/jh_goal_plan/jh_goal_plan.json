@@ -31,6 +31,11 @@
   "column_approval",
   "approved_by",
   "approved_on",
+  "section_revision",
+  "weightage_revised_on",
+  "weightage_revised_by",
+  "column_revision",
+  "weightage_revision_note",
   "amended_from"
  ],
  "fields": [
@@ -95,10 +100,12 @@
    "label": "Perspectives"
   },
   {
+   "description": "Calculated from the goals' weightage",
    "fieldname": "perspectives",
    "fieldtype": "Table",
    "label": "Perspectives",
-   "options": "JH Goal Plan Perspective"
+   "options": "JH Goal Plan Perspective",
+   "read_only": 1
   },
   {
    "fieldname": "section_goals",
@@ -197,13 +204,45 @@
    "print_hide": 1,
    "read_only": 1,
    "search_index": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_revision",
+   "fieldtype": "Section Break",
+   "label": "Weightage Revision"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "weightage_revised_on",
+   "fieldtype": "Datetime",
+   "label": "Weightage Revised On",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "weightage_revised_by",
+   "fieldtype": "Link",
+   "label": "Weightage Revised By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_revision",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "weightage_revision_note",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-25 17:26:47.099956",
+ "modified": "2026-12-02 11:42:21.099355",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "JH Goal Plan",

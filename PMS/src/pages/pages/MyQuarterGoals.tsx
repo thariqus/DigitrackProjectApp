@@ -2,60 +2,64 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Save, Send } from "lucide-react";
-import Alert from "@/components/ui/alert/Alert";
+import { ArrowLeft, ArrowRight, MessageSquareText, Save, Send } from "lucide-react";
+import Notice from "@/components/goalplan/Notice";
 import StatusBadge from "@/components/goalplan/StatusBadge";
 import PerspectiveTable from "@/components/goalplan/PerspectiveTable";
-import QuarterGoalTable, { achievement } from "@/components/goalplan/QuarterGoalTable";
+import QuarterGoalTable, { achievement, quarterYtd } from "@/components/goalplan/QuarterGoalTable";
+import { weighted } from "@/components/goalplan/ytd";
+import { RatingBadge, ratingForScore } from "@/components/goalplan/rating";
+import { sumWeight } from "@/components/goalplan/weightage";
+import { useGoalYear, useKeepGoalYear } from "@/hooks/goalYear";
 import { BTN_OUTLINE, BTN_PRIMARY } from "@/components/goalplan/fields";
 import SendDialog from "@/components/goalplan/SendDialog";
 import HistoryPanel, { HistoryButton } from "@/components/goalplan/HistoryPanel";
-import EditButton from "@/components/goalplan/EditButton";
 import { saveMyQuarter, sendQuarterForApproval, useMyQuarter, type PlanPerspective, type QuarterItem } from "@/hooks/goalplan";
 
 // Same layout as the yearly plan: perspectives first, then the goals table.
 export default function MyQuarterGoals() {
   const quarter = (useParams().quarter || "q1").toUpperCase();
   const queryClient = useQueryClient();
-  const { data, isLoading, refetch: refetchQuarter } = useMyQuarter(quarter);
+  // The year picked on Yearly Goals.
+  const year = useGoalYear();
+  const { data, isLoading, refetch: refetchQuarter } = useMyQuarter(quarter, year);
+  useKeepGoalYear(data?.year);
   // The sidebar shows each quarter's status from the yearly plan, so refresh that too.
   const refetch = () => Promise.all([refetchQuarter(), queryClient.invalidateQueries({ queryKey: ["my-goal-plan"] })]);
   const [items, setItems] = useState<QuarterItem[]>([]);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [panel, setPanel] = useState<"history" | "review" | null>(null);
   const [view, setView] = useState<"perspectives" | "goals">("perspectives");
-  // A rejected quarter opens read-only; the edit icon unlocks it for changes and sending again.
-  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     setItems(data?.items ?? []);
     setComment(data?.employee_comment ?? "");
-    setEditing(false);
   }, [data]);
 
   // Each quarter starts on its perspectives.
-  useEffect(() => setView("perspectives"), [quarter]);
+  useEffect(() => setView("perspectives"), [quarter, data?.year]);
 
   if (isLoading) return null;
   if (!data) {
-    return <Alert variant="error" title={`${quarter} could not be loaded`} message="Please refresh the page. If it keeps failing, contact HR." />;
+    return <Notice tone="rejected" title={`${quarter} could not be loaded`} message="Please refresh the page. If it keeps failing, contact HR." />;
   }
 
   const perspectives = data.perspectives ?? [];
   const status = data.status ?? "Not Started";
   const rejected = status === "Rejected";
-  const editable = Boolean(data.editable) && (!rejected || editing);
-  const editButton = rejected && data.editable && !editing
-    ? <EditButton label="Edit and send again" onClick={() => setEditing(true)} />
-    : null;
+  const editable = Boolean(data.editable);
   const blockers = sendBlockers(perspectives, items);
   // Live score while editing; the saved score once approved.
-  const score = items.reduce((sum, item) => sum + (achievement(item) * Number(item.weightage || 0)) / 100, 0);
+  const score = items.reduce((sum, item) => sum + weighted(achievement(item), item.weightage), 0);
+  const approved = status === "Approved";
+  const ytdScore = approved && data.ytd_score != null
+    ? data.ytd_score
+    : items.reduce((sum, item) => sum + weighted(quarterYtd(item, approved).pct, item.weightage), 0);
 
   const save = async (employeeComment = comment) => {
-    const name = await saveMyQuarter({ quarter, items, employee_comment: employeeComment });
+    const name = await saveMyQuarter({ year: data.year, quarter, items, employee_comment: employeeComment });
     await refetch();
     return name;
   };
@@ -85,6 +89,8 @@ export default function MyQuarterGoals() {
             <p className="mt-0.5 text-xs text-gray-500">
               {data.manager_name && <>Reporting manager: {data.manager_name} · </>}
               Quarter score: <span className="font-semibold text-gray-800">{(editable ? score : data.quarter_score ?? score).toFixed(2)}</span> / 100
+              {" · "}YTD score: <span className="font-semibold text-gray-800">{ytdScore.toFixed(2)}</span>
+              {status !== "Not Started" && <>{" · "}<RatingBadge prefix="Provisional:" rating={ratingForScore(ytdScore)} /></>}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -100,26 +106,36 @@ export default function MyQuarterGoals() {
                 </button>
               </>
             )}
-            {data.name && <HistoryButton onClick={() => setHistoryOpen(true)} />}
+            {data.name && (
+              <>
+                <button type="button" className={`${BTN_OUTLINE} h-8 px-3`} onClick={() => setPanel("review")}>
+                  <MessageSquareText className="size-4" /> Last review
+                </button>
+                <HistoryButton onClick={() => setPanel("history")} />
+              </>
+            )}
           </div>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
           {!data.perspectives && (
-            <Alert variant="info" title="No yearly plan yet" message="Your quarterly goals come from your yearly goal plan." />
+            <Notice tone="info" title="No yearly plan yet" message="Your quarterly goals come from your yearly goal plan." />
           )}
           {data.perspectives && !data.plan_approved && (
-            <Alert variant="info" title="Yearly plan not approved yet" message="These are your planned goals. You can fill this quarter once your yearly plan is approved." />
+            <Notice tone="info" title="Yearly plan not approved yet" message="These are your planned goals. You can fill this quarter once your yearly plan is approved." />
           )}
-          {data.plan_approved && status === "Not Started" && !data.is_open && (
-            <Alert variant="info" title={`${quarter} is not open`} message="You can fill this quarter once HR opens it." />
+          {data.plan_approved && status === "Not Started" && !data.previous_approved && (
+            <Notice tone="info" title="Previous quarter not approved yet" message={`You can fill ${quarter} once the quarter before it is approved.`} />
+          )}
+          {data.plan_approved && status === "Not Started" && data.previous_approved && !data.is_open && (
+            <Notice tone="info" title={`${quarter} is not open`} message="You can fill this quarter once HR opens it." />
           )}
           {rejected && (
-            <Alert variant="error" title="Rejected by your manager"
-              message={`${data.manager_comment || "Please revise and send again."}${editing ? "" : " Use the edit icon to make changes."}`} />
+            <Notice tone="rejected" title="Rejected by your manager"
+              message={data.manager_comment || "Please revise and send again."} />
           )}
           {status === "Pending Approval" && (
-            <Alert variant="warning" title="Waiting for approval" message="Your manager is reviewing this quarter. It can't be changed now." />
+            <Notice tone="pending" title="Waiting for approval" message="Your manager is reviewing this quarter. It can't be changed now." />
           )}
           {editable && blockers.length > 0 && (
             <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
@@ -135,7 +151,7 @@ export default function MyQuarterGoals() {
                   <h2 className="font-semibold text-gray-800">Perspective weightage</h2>
                   <span className="text-xs text-gray-500">(fixed by the yearly plan)</span>
                 </div>
-                <PerspectiveTable perspectives={perspectives} goals={items} editable={false} onChange={() => undefined} />
+                <PerspectiveTable perspectives={perspectives} quarterGoals={items} />
               </div>
               <div className="flex items-center gap-3">
                 <button type="button" className={BTN_PRIMARY} onClick={() => setView("goals")}>
@@ -154,16 +170,15 @@ export default function MyQuarterGoals() {
                 </button>
                 <div className="flex items-center gap-1">
                   <h2 className="font-semibold text-gray-800">Goals</h2>
-                  {editButton}
                 </div>
               </div>
-              <QuarterGoalTable quarter={quarter} items={items} perspectives={perspectives} editable={editable} onChange={setItems} />
+              <QuarterGoalTable quarter={quarter} items={items} perspectives={perspectives} editable={editable} approved={approved} onChange={setItems} reviewName={data.name} />
             </section>
           ))}
         </div>
       </div>
 
-      <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} doctype="JH Goal Quarterly Review"
+      <HistoryPanel open={panel !== null} onClose={() => setPanel(null)} commentsOnly={panel === "review"} doctype="JH Goal Quarterly Review"
         name={data.name} title={`${quarter} ${data.year}`} />
 
       <SendDialog
@@ -189,9 +204,10 @@ export default function MyQuarterGoals() {
 function sendBlockers(perspectives: PlanPerspective[], items: QuarterItem[]) {
   const reasons: string[] = [];
   for (const p of perspectives) {
-    const total = items.filter((i) => i.perspective === p.perspective).reduce((sum, i) => sum + Number(i.weightage || 0), 0);
+    const total = sumWeight(items.filter((i) => i.perspective === p.perspective));
     if (total !== Number(p.weightage)) reasons.push(`${p.perspective} goals are ${total}% of ${p.weightage}%`);
   }
+  if (items.some((i) => !i.plan_item && !i.uom)) reasons.push("every new goal needs a UOM");
   if (items.some((i) => !i.goal.trim())) reasons.push("every goal needs a name");
   return reasons;
 }

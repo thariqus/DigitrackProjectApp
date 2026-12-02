@@ -5,11 +5,11 @@ import { BTN_ICON } from "./fields";
 
 // Same colours as the sidebar dots: Draft grey, Pending amber, Approved green, Rejected red.
 const KIND_STYLE: Record<HistoryKind, { label: string; dot: string; text: string; comment: string }> = {
-  drafted: { label: "Drafted", dot: "bg-gray-400", text: "text-gray-700", comment: "border-gray-300 bg-gray-50" },
-  saved: { label: "Draft updated", dot: "bg-gray-400", text: "text-gray-700", comment: "border-gray-300 bg-gray-50" },
-  sent: { label: "Sent for approval", dot: "bg-warning-500", text: "text-warning-600", comment: "border-warning-300 bg-warning-50" },
-  rejected: { label: "Rejected", dot: "bg-error-500", text: "text-error-600", comment: "border-error-300 bg-error-50" },
-  approved: { label: "Approved", dot: "bg-success-500", text: "text-success-600", comment: "border-success-300 bg-success-50" },
+  drafted: { label: "Drafted", dot: "bg-st-draft", text: "text-gray-700", comment: "border-gray-300 bg-gray-50" },
+  saved: { label: "Draft updated", dot: "bg-st-draft", text: "text-gray-700", comment: "border-gray-300 bg-gray-50" },
+  sent: { label: "Sent for approval", dot: "bg-st-pending", text: "text-st-pending", comment: "border-st-pending-line bg-st-pending-soft" },
+  rejected: { label: "Rejected", dot: "bg-st-rejected", text: "text-st-rejected", comment: "border-st-rejected-line bg-st-rejected-soft" },
+  approved: { label: "Approved", dot: "bg-st-approved", text: "text-st-approved", comment: "border-st-approved-line bg-st-approved-soft" },
 };
 
 export function HistoryButton({ onClick }: { onClick: () => void }) {
@@ -26,11 +26,15 @@ interface Props {
   doctype: "JH Goal Plan" | "JH Goal Quarterly Review";
   name?: string | null;
   title: string;
+  // Last review: only the comments sent for approval and the manager's decisions, newest first (no draft saves).
+  commentsOnly?: boolean;
 }
 
 // Slides in from the right with the record's activity, newest first.
-export default function HistoryPanel({ open, onClose, doctype, name, title }: Props) {
-  const { data: events, isLoading } = useGoalHistory(doctype, name, open);
+export default function HistoryPanel({ open, onClose, doctype, name, title, commentsOnly }: Props) {
+  const { data, isLoading } = useGoalHistory(doctype, name, open);
+  const events = (data ?? []).filter((e) => !commentsOnly || (e.comment && e.kind !== "saved"));
+  const heading = commentsOnly ? `${title} · last review` : `${title} history`;
 
   useEffect(() => {
     if (!open) return;
@@ -42,12 +46,12 @@ export default function HistoryPanel({ open, onClose, doctype, name, title }: Pr
   return (
     <div className={`fixed inset-0 z-[99999] ${open ? "" : "pointer-events-none"}`} aria-hidden={!open}>
       <div className={`absolute inset-0 bg-gray-900/30 transition-opacity duration-300 ${open ? "opacity-100" : "opacity-0"}`} onClick={onClose} />
-      <aside role="dialog" aria-label={`${title} history`}
+      <aside role="dialog" aria-label={heading}
         className={`absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-white shadow-xl transition-transform duration-300 ease-out ${open ? "translate-x-0" : "translate-x-full"}`}>
         <div className="flex shrink-0 items-center justify-between gap-3 border-b bg-rose-50/70 px-4 py-3">
           <div className="flex items-center gap-2">
             <History className="size-5 text-[#972e26]" />
-            <h2 className="text-lg font-semibold text-gray-800">{title} history</h2>
+            <h2 className="text-lg font-semibold text-gray-800">{heading}</h2>
           </div>
           <button type="button" aria-label="Close" className={BTN_ICON} onClick={onClose}>
             <X className="size-5" />
@@ -58,9 +62,11 @@ export default function HistoryPanel({ open, onClose, doctype, name, title }: Pr
             <p className="text-sm text-gray-500">Nothing saved yet.</p>
           ) : isLoading ? (
             <p className="text-sm text-gray-500">Loading…</p>
+          ) : !events.length ? (
+            <p className="text-sm text-gray-500">{commentsOnly ? "No comments yet." : "No activity yet."}</p>
           ) : (
             <ol className="relative ml-1.5 border-l border-gray-200">
-              {(events ?? []).map((event, i) => <HistoryItem key={i} event={event} />)}
+              {events.map((event, i) => <HistoryItem key={i} event={event} />)}
             </ol>
           )}
         </div>

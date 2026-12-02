@@ -3,6 +3,9 @@ import frappeClient from "@/utils/frappe-client";
 
 export type GoalStatus = "Draft" | "Pending Approval" | "Rejected" | "Approved" | "Not Started";
 
+// Same choices as the existing PMS goals. Text has no target: the manager rates it in each quarter.
+export type Uom = "" | "Percentage" | "Number" | "Text" | null;
+
 export interface PlanPerspective {
   perspective: string;
   weightage: number;
@@ -15,6 +18,8 @@ export interface PlanGoal {
   goal: string;
   description?: string;
   measure?: string;
+  support_required?: string;
+  uom?: Uom;
   direction: "U" | "D";
   weightage: number;
   added_in?: string | null; // quarter the goal was added in; empty for goals in the approved plan
@@ -23,8 +28,9 @@ export interface PlanGoal {
   q2_target: number;
   q3_target: number;
   q4_target: number;
+  ytd_target?: number; // target of the approved quarters
   actual_to_date?: number;
-  achievement_pct?: number;
+  achievement_pct?: number; // year to date
   weighted_score?: number;
   quarter_actuals?: Record<string, number>;
 }
@@ -48,6 +54,10 @@ export interface GoalPlan {
   yearly_score: number;
   employee_comment?: string;
   manager_comment?: string;
+  approved_by_name?: string | null;
+  weightage_revised_on?: string | null; // an admin changed the approved weightage
+  weightage_revision_note?: string | null;
+  provisional_rating?: { stars: number; label: string; definition: string } | null; // from the YTD score
   perspectives: PlanPerspective[];
   goals: PlanGoal[];
 }
@@ -57,6 +67,7 @@ export interface MyPlanResponse {
   years: string[];
   planning_open: boolean;
   open_quarter?: string;
+  can_add_perspective: boolean;
   perspective_options: string[];
   plan: GoalPlan | null;
   quarters: QuarterInfo[];
@@ -77,12 +88,17 @@ export function useMyGoalPlan(year?: string, enabled = true) {
 
 export async function saveMyPlan(args: {
   year: string;
-  perspectives: PlanPerspective[];
   goals: PlanGoal[];
   employee_comment: string;
 }) {
   const res = await frappeClient.api.post(`${API}.my_goals.save_my_plan`, args);
   if (!res) throw new Error("Save failed");
+  return res.message as string;
+}
+
+export async function addPerspective(name: string) {
+  const res = await frappeClient.api.post(`${API}.goal_perspectives.add_perspective`, { perspective_name: name });
+  if (!res) throw new Error("Add perspective failed");
   return res.message as string;
 }
 
@@ -95,12 +111,14 @@ export async function sendPlanForApproval(name: string) {
 }
 
 export interface QuarterItem {
+  name?: string; // saved rows only
   plan_item?: string | null; // empty = goal added in this quarter
   added_in?: string | null;
   perspective: string;
   goal: string;
   description?: string;
   measure?: string;
+  uom?: Uom;
   direction: "U" | "D";
   weightage: number;
   yearly_target?: number;
@@ -108,6 +126,13 @@ export interface QuarterItem {
   actual: number;
   achievement_pct?: number;
   weighted_score?: number;
+  ytd_target?: number;
+  ytd_actual?: number;
+  ytd_pct?: number;
+  earlier_targets?: number[]; // approved quarters before this one
+  earlier_actuals?: number[];
+  support_required?: string;
+  attachment?: string | null; // private file uploaded to this quarter
 }
 
 export interface MyQuarterResponse {
@@ -115,6 +140,7 @@ export interface MyQuarterResponse {
   quarter: string;
   is_open: boolean;
   plan_approved: boolean;
+  previous_approved?: boolean; // the quarter before this one
   manager_name?: string;
   name?: string | null;
   status?: GoalStatus;
@@ -122,21 +148,22 @@ export interface MyQuarterResponse {
   perspectives?: PlanPerspective[];
   items?: QuarterItem[];
   quarter_score?: number | null;
+  ytd_score?: number | null;
   employee_comment?: string;
   manager_comment?: string;
 }
 
-export function useMyQuarter(quarter: string) {
+export function useMyQuarter(quarter: string, year?: string) {
   return useQuery({
-    queryKey: ["my-goal-quarter", quarter],
+    queryKey: ["my-goal-quarter", quarter, year],
     queryFn: async () => {
-      const res = await frappeClient.api.get(`${API}.my_goals.get_my_quarter`, { quarter });
+      const res = await frappeClient.api.get(`${API}.my_goals.get_my_quarter`, { quarter, ...(year ? { year } : {}) });
       return res.message as MyQuarterResponse;
     },
   });
 }
 
-export async function saveMyQuarter(args: { quarter: string; items: QuarterItem[]; employee_comment: string }) {
+export async function saveMyQuarter(args: { year: string; quarter: string; items: QuarterItem[]; employee_comment: string }) {
   const res = await frappeClient.api.post(`${API}.my_goals.save_my_quarter`, args);
   if (!res) throw new Error("Save failed");
   return res.message as string;
@@ -168,4 +195,69 @@ export function useGoalHistory(doctype: "JH Goal Plan" | "JH Goal Quarterly Revi
       return (res?.message ?? []) as HistoryEvent[];
     },
   });
+}
+
+// ---- Reporting manager: Goal Approvals ----
+
+export interface TeamMember {
+  employee: string;
+  employee_name: string;
+  designation?: string;
+  plan: string | null;
+  status: GoalStatus;
+  quarters: Record<string, GoalStatus>;
+  last_action: string | null;
+  needs_review: boolean;
+  unseen: boolean; // sent since the manager last opened the preview
+}
+
+export function useTeamGoals(year?: string) {
+  return useQuery({
+    queryKey: ["team-goals", year],
+    // New requests show up without reloading the page.
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const res = await frappeClient.api.get(`${API}.team_goals.get_team`, year ? { year } : {});
+      return res.message as { year: string; years: string[]; members: TeamMember[] };
+    },
+  });
+}
+
+export function useMemberPlan(employee: string, year?: string) {
+  return useQuery({
+    queryKey: ["member-plan", employee, year],
+    queryFn: async () => {
+      const res = await frappeClient.api.get(`${API}.team_goals.get_member_plan`, { employee, ...(year ? { year } : {}) });
+      return res.message as MyPlanResponse & { employee_name: string };
+    },
+  });
+}
+
+export function useMemberQuarter(employee: string, quarter: string | null, year?: string) {
+  return useQuery({
+    queryKey: ["member-quarter", employee, quarter, year],
+    enabled: Boolean(quarter),
+    queryFn: async () => {
+      const res = await frappeClient.api.get(`${API}.team_goals.get_member_quarter`, { employee, quarter, ...(year ? { year } : {}) });
+      return res.message as MyQuarterResponse;
+    },
+  });
+}
+
+type GoalDoctype = "JH Goal Plan" | "JH Goal Quarterly Review";
+
+export async function approveGoal(doctype: GoalDoctype, name: string, comment: string, textRatings: Record<string, string> = {}) {
+  const res = await frappeClient.api.post(`${API}.goal_plan.approve`, { doctype, name, comment, text_ratings: textRatings });
+  if (!res) throw new Error("Approve failed");
+  return res.message as GoalStatus;
+}
+
+export async function rejectGoal(doctype: GoalDoctype, name: string, comment: string) {
+  const res = await frappeClient.api.post(`${API}.goal_plan.return_for_changes`, { doctype, name, comment });
+  if (!res) throw new Error("Reject failed");
+  return res.message as GoalStatus;
+}
+
+export async function markSeen(employee: string) {
+  await frappeClient.api.post(`${API}.team_goals.mark_seen`, { employee });
 }
