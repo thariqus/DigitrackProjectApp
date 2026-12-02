@@ -8,6 +8,8 @@ from frappe.utils import flt
 
 from jh_digitrack.api.helpers.goal_access import check_edit_lock, is_goal_admin, is_goal_employee
 from jh_digitrack.api.helpers.goal_achievement import achievement_pct, weighted_score, ytd
+from jh_digitrack.api.helpers.goal_plan_assessment import PlanAssessment
+from jh_digitrack.api.helpers.goal_settings import open_quarter
 
 
 class JHGoalQuarterlyReview(Document):
@@ -36,6 +38,9 @@ class JHGoalQuarterlyReview(Document):
 		plan = self.get_plan()
 		plan.add_quarter_goals(self)
 		plan.update_achievement()
+		if self.quarter == "Q4":
+			# The year is complete: hand it to the yearly evaluation (Yearly Submission).
+			PlanAssessment(plan).sync()
 
 	def on_cancel(self):
 		self.get_plan().update_achievement()
@@ -83,6 +88,9 @@ class JHGoalQuarterlyReview(Document):
 			# Goals planned before UOM existed have none; only new goals must have it.
 			if not item.plan_item and not item.uom:
 				frappe.throw(_("Row {0}: choose a UOM for {1}.").format(item.idx, frappe.bold(item.goal)))
+			# Text goals have no actual: the manager rates them on approval.
+			if item.uom != "Text" and not flt(item.actual):
+				frappe.throw(_("Row {0}: enter the actual for {1}.").format(item.idx, frappe.bold(item.goal)))
 		plan = self.get_plan()
 		totals = {}
 		for item in self.items:
@@ -147,6 +155,5 @@ class JHGoalQuarterlyReview(Document):
 		plan = frappe.get_doc("JH Goal Plan", self.goal_plan)
 		if not is_goal_employee(plan):
 			frappe.throw(_("Only {0} can create this review.").format(plan.employee_name), frappe.PermissionError)
-		open_quarter = frappe.db.get_single_value("JH Goal Settings", "open_quarter")
-		if self.quarter != open_quarter:
+		if self.quarter != open_quarter():
 			frappe.throw(_("{0} is not open for review.").format(self.quarter))

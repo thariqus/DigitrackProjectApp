@@ -5,7 +5,8 @@ import Pagination from "../../components/Pagination";
 import { useCurrentUser } from "../../hooks/auth";
 import frappeClient from "@/utils/frappe-client";
 
-type HistoryRow = { year: string; status: string; final_rating: number | null };
+type RatingBand = { stars: number; label: string; definition: string };
+type HistoryRow = { year: string; status: string; final_rating: number | null; band: RatingBand | null };
 
 // Done = green, still with a manager or HR = amber, not started yet = grey.
 function statusColor(status: string) {
@@ -26,7 +27,14 @@ export default function SelfEvaluationHistory() {
       .get("jh_digitrack.api.pms_report.get_self_evaluation_history", { current_user: currentUser })
       .then((res: any) => {
         const assessments = res?.message?.assessments ?? [];
-        setRows(assessments.map((a: any) => ({ year: a.year, status: a.status, final_rating: a.final_rating })));
+        setRows(
+          assessments.map((a: any) => ({
+            year: a.year,
+            status: a.status,
+            final_rating: a.final_rating,
+            band: a.final_rating_band ?? null,
+          }))
+        );
       });
   }, [currentUser]);
 
@@ -65,14 +73,18 @@ export default function SelfEvaluationHistory() {
                     <td className="px-3 py-3"><Badge size="sm" color={statusColor(row.status)}>{row.status}</Badge></td>
                     <td className="px-3 py-3">
                       {row.final_rating ? (
-                        <div className="flex items-center gap-2" title={`${row.final_rating} / 5`}>
-                          <span className="flex gap-0.5">
-                            {[1, 2, 3, 4, 5].map((star) => (
-                              <FaStar key={star} className={`size-3.5 ${star <= Math.round(row.final_rating!) ? "text-amber-400" : "text-gray-200"}`} />
-                            ))}
-                          </span>
-                          <span className="text-xs text-gray-600">{row.final_rating} / 5</span>
-                        </div>
+                        <>
+                          <div className="flex items-center gap-2" title={`${row.final_rating} / 5`}>
+                            <span className="flex gap-0.5">
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <FaStar key={star} className={`size-3.5 ${star <= Math.round(row.final_rating!) ? "text-amber-400" : "text-gray-200"}`} />
+                              ))}
+                            </span>
+                            <span className="text-xs text-gray-600">{row.final_rating} / 5</span>
+                            {row.band && <span className="text-xs font-semibold text-gray-800">{row.band.label}</span>}
+                          </div>
+                          {row.band && <p className="mt-1 text-xs leading-snug text-gray-500">{row.band.definition}</p>}
+                        </>
                       ) : (
                         <span className="text-xs text-gray-400">Not released yet</span>
                       )}

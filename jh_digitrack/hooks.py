@@ -337,6 +337,7 @@ fixtures = [
         "filters": [["name", "in", [
             "J-Reflect Functional Manager Review",
             "J-Reflect Skip Level Manager Review",
+            "J-Reflect Evaluation Completed",
             "Property MD FYI",
             "Property MD Approval Request",
             "Project Item Email",

@@ -6,6 +6,7 @@ from frappe.utils import flt
 
 from jh_digitrack.api.helpers.goal_access import is_goal_admin, jh_user_of
 from jh_digitrack.api.helpers.goal_rating import rating_for_score
+from jh_digitrack.api.helpers.goal_settings import goal_settings, open_year
 
 QUARTERS = ("Q1", "Q2", "Q3", "Q4")
 EDITABLE_STATUSES = ("Draft", "Rejected")
@@ -32,7 +33,7 @@ def get_my_plan(year=None):
 
 def plan_response(employee, year=None):
 	"""An employee's yearly plan with its quarters; shared by the employee's and the manager's screens."""
-	settings = frappe.get_single("JH Goal Settings")
+	settings = goal_settings()
 	year = year or settings.open_year
 	plan_name = _plan_name(employee, year)
 	plan = frappe.get_doc("JH Goal Plan", plan_name) if frappe.db.exists("JH Goal Plan", plan_name) else None
@@ -78,7 +79,7 @@ def get_my_quarter(quarter, year=None):
 def quarter_response(employee, quarter, year=None):
 	"""An employee's review for one quarter; before it is first saved, the goals come from the yearly plan."""
 	quarter = _check_quarter(quarter)
-	settings = frappe.get_single("JH Goal Settings")
+	settings = goal_settings()
 	year = year or settings.open_year
 	plan_name = _plan_name(employee, year)
 	plan = frappe.get_doc("JH Goal Plan", plan_name) if frappe.db.exists("JH Goal Plan", plan_name) else None
@@ -129,7 +130,7 @@ def quarter_response(employee, quarter, year=None):
 @frappe.whitelist(methods=["POST"])
 def save_my_quarter(quarter, items, employee_comment=None, year=None):
 	quarter = _check_quarter(quarter)
-	year = year or frappe.db.get_single_value("JH Goal Settings", "open_year")
+	year = year or open_year()
 	plan_name = _plan_name(_me(), year)
 	review_name = frappe.db.get_value(
 		"JH Goal Quarterly Review", {"goal_plan": plan_name, "quarter": quarter, "docstatus": ["<", 2]}, "name"
@@ -151,7 +152,7 @@ def save_my_quarter(quarter, items, employee_comment=None, year=None):
 def goal_years(employees):
 	"""Years these employees have plans for, plus the open year."""
 	years = set(frappe.get_all("JH Goal Plan", filters={"employee": ["in", employees or [""]]}, pluck="year"))
-	years.add(frappe.db.get_single_value("JH Goal Settings", "open_year"))
+	years.add(open_year())
 	return sorted((str(y) for y in years if y), reverse=True)
 
 
@@ -172,7 +173,7 @@ def pick_year(years, employees, year=None):
 		fields=["goal_plan", "modified"],
 	):
 		activity.append((review.modified, year_of[review.goal_plan]))
-	return str(max(activity)[1] if activity else frappe.db.get_single_value("JH Goal Settings", "open_year"))
+	return str(max(activity)[1] if activity else open_year())
 
 
 def _planned_items(plan, quarter):

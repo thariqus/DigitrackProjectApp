@@ -17,6 +17,7 @@ import {
   IoTrendingUpOutline,
   IoSchoolOutline,
   IoRibbonOutline,
+  IoWarningOutline,
   IoDocumentTextOutline,
   IoChatbubbleEllipsesOutline,
   IoCheckmarkCircle,
@@ -29,13 +30,14 @@ import { StageReviewCard } from '@/components/StageReviewReadOnly';
 const MAX_REVIEW_FILES = 4;
 const MAX_COMMENT_LENGTH = 500;
  
-type ReviewFlagKey = "eligibleForIncrement" | "trainingRequirementsIdentified" | "eligibleForPromotion";
+type ReviewFlagKey = "eligibleForIncrement" | "trainingRequirementsIdentified" | "eligibleForPromotion" | "pip";
  
 interface ManagerReview {
   rating: number;
   eligibleForIncrement: boolean;
   trainingRequirementsIdentified: boolean;
   eligibleForPromotion: boolean;
+  pip: boolean;
   comment: string;
   files: File[];
 }
@@ -45,6 +47,7 @@ const emptyReview: ManagerReview = {
   eligibleForIncrement: false,
   trainingRequirementsIdentified: false,
   eligibleForPromotion: false,
+  pip: false,
   comment: "",
   files: [],
 };
@@ -63,7 +66,16 @@ const REVIEW_CHECKBOXES: { key: ReviewFlagKey; label: string; icon: typeof IoTre
   { key: "eligibleForIncrement", label: "Eligible for Increment", icon: IoTrendingUpOutline },
   { key: "trainingRequirementsIdentified", label: "Training Required", icon: IoSchoolOutline },
   { key: "eligibleForPromotion", label: "Eligible for Promotion", icon: IoRibbonOutline },
+  { key: "pip", label: "PIP (Performance Improvement Plan)", icon: IoWarningOutline },
 ];
+
+// Goal Assessment field behind each checkbox.
+const FLAG_FIELDS: Record<ReviewFlagKey, string> = {
+  eligibleForIncrement: "eligible_for_increment",
+  trainingRequirementsIdentified: "training_requirement_identified",
+  eligibleForPromotion: "eligible_for_promotion",
+  pip: "pip",
+};
  
 function ManagerYearlySubmission() {
  
@@ -161,6 +173,7 @@ function ManagerYearlySubmission() {
               eligibleForIncrement: !!emp.eligible_for_increment,
               trainingRequirementsIdentified: !!emp.training_requirement_identified,
               eligibleForPromotion: !!emp.eligible_for_promotion,
+              pip: !!emp.pip,
               comment: emp.comment || "",
               files: [],
             };
@@ -242,6 +255,7 @@ function ManagerYearlySubmission() {
           eligible_for_increment: review.eligibleForIncrement,
           training_requirement_identified: review.trainingRequirementsIdentified,
           eligible_for_promotion: review.eligibleForPromotion,
+          pip: review.pip,
           comment: review.comment.trim(),
           attachments: fileUrls,
           goal_name_for_yearly_assesment: "Yearly submission",
@@ -290,6 +304,7 @@ function ManagerYearlySubmission() {
         eligible_for_increment: review.eligibleForIncrement,
         training_requirement_identified: review.trainingRequirementsIdentified,
         eligible_for_promotion: review.eligibleForPromotion,
+        pip: review.pip,
         comment: review.comment.trim(),
         attachments: fileUrls,
         goal_name_for_yearly_assesment: "Yearly submission",
@@ -638,12 +653,7 @@ function ManagerYearlySubmission() {
                             checklist: REVIEW_CHECKBOXES.map(({ key, label }) => ({
                               key,
                               label,
-                              value:
-                                key === "eligibleForIncrement"
-                                  ? !!emp.eligible_for_increment
-                                  : key === "trainingRequirementsIdentified"
-                                  ? !!emp.training_requirement_identified
-                                  : !!emp.eligible_for_promotion,
+                              value: !!(emp as any)[FLAG_FIELDS[key]],
                             })),
                             comment: emp.comment,
                             attachments: existingFiles,

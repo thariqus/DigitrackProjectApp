@@ -14,3 +14,4 @@ jh_digitrack.patches.add_travel_workflow_user_role_to_all_digitrack_members
 jh_digitrack.patches.property_particulars_vat_two_decimals
 jh_digitrack.patches.sync_timesheet_assignments
 jh_digitrack.patches.seed_jh_goal_perspectives
+jh_digitrack.patches.move_goal_settings_to_pms_settings
