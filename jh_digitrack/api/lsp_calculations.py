@@ -34,6 +34,7 @@ UOM_VALUE = "Value"
 SELECT_ALL = "Select All"
 
 INCENTIVE_TYPES = ("Distributor", "Sales Team", "No. of Customer")
+SALES_TEAM = "Sales Team"
 
 
 # ---------------------------------------------------------------- access to documents and dicts
@@ -92,10 +93,11 @@ def calc_sell_in(row):
 
 
 def calc_sell_out(row):
+	"""The discount is on the shelf price (RSP); Revenue is at our price to the trade (PTT)."""
 	qty, rsp = num(_get(row, "suggested_qty")), num(_get(row, "original_rsp"))
 	_set(row, "difference", rsp - num(_get(row, "discount_rsp")))
 	_set(row, "total_spend", qty * _get(row, "difference"))
-	_set(row, "sales_exp", qty * rsp)
+	_set(row, "sales_exp", qty * num(_get(row, "original_ptt")))
 	_set(row, "spend_pct", pct(_get(row, "total_spend"), _get(row, "sales_exp")))
 
 
@@ -177,11 +179,13 @@ def calc_trade_rows(obj, logic: dict):
 
 
 def calc_display(obj):
-	"""No. of Days per outlet (both dates counted) and the Display Summary by channel and display type."""
+	"""No. of Days and % Spend (Display Amount / Projected Sales Value) per outlet, and the Display Summary by
+	channel and display type."""
 	groups: dict[tuple, dict] = {}
 	for row in _rows(obj, "display_outlets"):
 		start, end = _get(row, "start_date"), _get(row, "tentative_date")
 		_set(row, "no_of_days", date_diff(getdate(end), getdate(start)) + 1 if start and end else 0)
+		_set(row, "spend_pct", pct(_get(row, "display_amount"), _get(row, "sales_value")))
 		key = (_get(row, "channel") or "", _get(row, "remark") or "")
 		g = groups.setdefault(
 			key, {"channel": key[0], "remark": key[1], "outlet_count": 0, "display_amount": 0, "sales_projection": 0}
@@ -194,15 +198,21 @@ def calc_display(obj):
 
 
 def calc_incentive(obj):
-	"""Detail %, and the Incentive Summary per incentive type from the details (Remarks and Attachment of an
+	"""Detail Incentive / % (either one fills the other), and the Incentive Summary per incentive type from the details (Remarks and Attachment of an
 	existing summary row of the same type are kept)."""
 	kept = {_get(r, "incentive_type"): r for r in _rows(obj, "incentive_summary") if _get(r, "incentive_type")}
 	groups: dict[str, dict] = {}
 	for row in _rows(obj, "incentive_details"):
-		_set(row, "pct", pct(_get(row, "value"), _get(row, "sales_planned")))
+		# Incentive and % are both entered: the % fills a missing Incentive, otherwise the % follows the Incentive
+		sales = num(_get(row, "sales_planned"))
+		if sales and not num(_get(row, "value")) and num(_get(row, "pct")):
+			_set(row, "value", round(sales * num(_get(row, "pct")) / 100, 2))
+		elif sales:
+			_set(row, "pct", pct(_get(row, "value"), sales))
 		kind = _get(row, "incentive_type") or ""
 		g = groups.setdefault(kind, {"incentive_type": kind, "name_count": 0, "planned_sale": 0, "value": 0})
-		g["name_count"] += 1
+		# Sales Team rows carry a count of salesmen, the other types one name each
+		g["name_count"] += cint(_get(row, "team_count")) if kind == SALES_TEAM else 1
 		g["planned_sale"] += num(_get(row, "sales_planned"))
 		g["value"] += num(_get(row, "value"))
 	order = {t: i for i, t in enumerate(INCENTIVE_TYPES)}
@@ -254,6 +264,7 @@ def spend_totals(obj) -> dict:
 def summary_values(inputs, lsp_spend: float) -> dict:
 	"""The Summary sheet's calculated values from its inputs and the LSP spend."""
 	planned = num(_get(inputs, "sales_planned"))
+	# The portal lets the user type either one; the % is what is stored (typing Spends Eligibility sets it)
 	spends_eligibility = round(planned * num(_get(inputs, "planned_sales_pct")) / 100, 2)
 	net = spends_eligibility - sum(num(_get(inputs, k)) for k in ("rebates", "damages", "near_exp", "others"))
 	total = net + num(_get(inputs, "foc_support"))
@@ -301,6 +312,9 @@ def submit_problems(obj, logic: dict | None = None) -> list[str]:
 	for i, row in enumerate(_rows(obj, "sell_in"), 1):
 		if has_article(row) and num(_get(row, "original_ptt")) <= 0:
 			problems.append(f"Sell In row {i}: enter the Original PTT of {article(row)}, it is not in the price master.")
+	for i, row in enumerate(_rows(obj, "sell_out"), 1):
+		if has_article(row) and num(_get(row, "original_ptt")) <= 0:
+			problems.append(f"Sell Out row {i}: enter the PTT of {article(row)}, it is not in the price master.")
 	for i, row in enumerate(_rows(obj, "foc"), 1):
 		if has_article(row):
 			for field, label in (("original_ptt", "Original PTT"), ("cost", "Cost")):

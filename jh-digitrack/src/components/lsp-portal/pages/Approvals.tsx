@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { LSP_BASE_PATH } from "../constants";
 import { useLspStore } from "../store";
-import { fmt, formatDate, roleLandingPath } from "../utils";
+import { fmt, formatDate, pct, roleLandingPath } from "../utils";
 import { EmptyRow, PageHeader, SectionCard, TypeBadge, headClass, numClass } from "../components/shared";
 
 export default function Approvals() {
@@ -30,8 +30,8 @@ export default function Approvals() {
         <Table>
           <TableHeader>
             <TableRow>
-              {["Month", "Region", "Brand", "Submitted By", "Submitted", "Due", "With", "Total LSP Spend", ""].map((h, i) => (
-                <TableHead key={h} className={cn(headClass, i === 7 && "text-right")}>{h}</TableHead>
+              {["Month", "Region", "Brand", "Submitted By", "Submitted", "Due", "With", "Total Budget", "Total Sales Planned", "Total LSP Spend", "Total % Spend", ""].map((h, i) => (
+                <TableHead key={h} className={cn(headClass, i >= 7 && i <= 10 && "text-right")}>{h}</TableHead>
               ))}
             </TableRow>
           </TableHeader>
@@ -52,7 +52,12 @@ export default function Approvals() {
                     {x.task?.dueOn ? formatDate(x.task.dueOn) : "-"}
                   </TableCell>
                   <TableCell>{x.task?.assignedToName ?? "DGM queue"}</TableCell>
+                  <TableCell className={numClass}>{x.salesBudget ? fmt(x.salesBudget) : "-"}</TableCell>
+                  <TableCell className={numClass}>{x.salesPlanned ? fmt(x.salesPlanned) : "-"}</TableCell>
                   <TableCell className={numClass}>{fmt(x.lspSpend)}</TableCell>
+                  <TableCell className={numClass} title="Total LSP Spend / Total Sales Planned">
+                    {x.salesPlanned ? `${fmt(pct(x.lspSpend, x.salesPlanned))}%` : "-"}
+                  </TableCell>
                   <TableCell className="text-right">
                     <Button size="sm" variant={x.task?.canReview ? "default" : "outline"} onClick={() => navigate(`${LSP_BASE_PATH}/approvals/${x.id}`)}>
                       {x.task?.canReview ? "Review" : "View"}
@@ -61,7 +66,7 @@ export default function Approvals() {
                 </TableRow>
               ))
             ) : (
-              <EmptyRow colSpan={9}>No LSPs are waiting for approval.</EmptyRow>
+              <EmptyRow colSpan={12}>No LSPs are waiting for approval.</EmptyRow>
             )}
           </TableBody>
         </Table>
