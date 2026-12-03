@@ -140,6 +140,8 @@ function mapSummary(d: Doc): LspSummary {
     approvedAt: iso(d.approved_on),
     approvalComment: str(d.dgm_comment),
     lspSpend: Number(d.lsp_spend) || 0,
+    salesBudget: Number(d.sales_budget) || 0,
+    salesPlanned: Number(d.sales_planned) || 0,
     task: mapTask(d.task as Row | null),
   };
 }
@@ -223,8 +225,10 @@ function mapLsp(d: Doc): Lsp {
           incentiveType: str(r.incentive_type),
           customerCode: str(r.customer_code),
           name: str(r.recipient_name),
+          teamCount: cellValue(r.team_count),
           salesPlanned: cellValue(r.sales_planned),
           value: cellValue(r.value),
+          pct: cellValue(r.pct),
         })
       ),
     },
@@ -273,8 +277,10 @@ export function toRecordValues(lsp: Lsp): Row {
         incentive_type: r.incentiveType,
         customer_code: r.customerCode,
         recipient_name: r.name,
+        team_count: n(r.teamCount),
         sales_planned: n(r.salesPlanned),
         value: n(r.value),
+        pct: n(r.pct),
       })
     ),
   };

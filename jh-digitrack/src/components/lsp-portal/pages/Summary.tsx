@@ -13,7 +13,7 @@ import { notifyError } from "../api";
 import { LSP_BASE_PATH } from "../constants";
 import { exportLspFamily } from "../export";
 import { useLspStore } from "../store";
-import { buildIncentiveSummary, canAddMidMonth, canExport, consolidation, fmt, formatDate, isMidMonth, summaryComputed } from "../utils";
+import { buildIncentiveSummary, canAddMidMonth, canExport, consolidation, fmt, formatDate, isMidMonth, num, round2, summaryComputed } from "../utils";
 import {
   Accordion,
   CellInput,
@@ -45,6 +45,49 @@ const SectionTitle = ({ children }: { children: string }) => (
   <div className="col-span-full mt-2 text-[11px] font-bold tracking-wider text-gray-500 uppercase">{children}</div>
 );
 
+/**
+ * A Summary figure worked out from Sales Planned and a stored input, that can also be typed: typing it sets the
+ * stored input (Spends Eligibility sets % to Planned Sales, Rebate % sets Rebates), so either one fills the other.
+ * While typing, the box keeps the user's text.
+ */
+function PlannedLinkedInput({ value, planned, editable, suffix = "", onType }: {
+  value: number;
+  planned: number;
+  editable: boolean;
+  suffix?: string;
+  onType: (typed: string) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  if (!editable)
+    return (
+      <span className="px-2 text-sm font-semibold tabular-nums text-gray-600">
+        {fmt(value)}
+        {suffix}
+      </span>
+    );
+  return (
+    <>
+      <CellInput
+        numeric
+        className="max-w-40 text-right text-sm font-semibold"
+        value={text ?? (value ? round2(value) : "")}
+        readOnly={!planned}
+        placeholder={planned ? "" : "Enter Sales Planned"}
+        onFocus={() => setText(value ? String(round2(value)) : "")}
+        onBlur={() => setText(null)}
+        onChange={(e) => {
+          setText(e.target.value);
+          onType(e.target.value.trim());
+        }}
+      />
+      {suffix && <span className="pr-1 text-sm text-gray-500">{suffix}</span>}
+    </>
+  );
+}
+
+/** 6 decimals keep a typed amount exact enough (1,000 / 55,000 = 1.818182%). */
+const pctText = (amount: string, planned: number) => (amount === "" ? "" : String(Math.round((num(amount) / planned) * 100 * 1e6) / 1e6));
+
 export default function Summary() {
   const navigate = useNavigate();
   const { lsp, editable, update, save, dirty } = useLspEditor();
@@ -62,6 +105,8 @@ export default function Summary() {
   const fromTarget = (key: keyof SummaryInputs) => Boolean(lsp.target) && (key === "salesBudget" || key === "budgetEligibility");
   const inputsEditable = editable && !midMonth;
 
+  const setInput = (key: keyof SummaryInputs, value: string) => update((d) => void (d.summaryInputs[key] = value));
+
   const input = (label: string, key: keyof SummaryInputs, suffix = "") => (
     <SummaryBox label={fromTarget(key) ? `${label} (target)` : label}>
       {!inputsEditable || fromTarget(key) ? (
@@ -76,7 +121,7 @@ export default function Summary() {
             numeric
             value={i[key]}
             className="h-8 border-0 text-right text-sm font-semibold tabular-nums shadow-none md:text-sm"
-            onChange={(e) => update((d) => void (d.summaryInputs[key] = e.target.value))}
+            onChange={(e) => setInput(key, e.target.value)}
           />
           {suffix && <span className="pr-1 text-sm text-gray-500">{suffix}</span>}
         </>
@@ -203,12 +248,28 @@ export default function Summary() {
           {input("Sales Budget", "salesBudget")}
           {input("Sales Planned", "salesPlanned")}
           {input("Budget Eligibility", "budgetEligibility")}
-          {calc("Spends Eligibility", c.spendsEligibility, false, "Sales Planned x % to Planned Sales")}
+          <SummaryBox label="Spends Eligibility" hint="Sales Planned x % to Planned Sales; typing it sets the %">
+            <PlannedLinkedInput
+              value={(planned * num(i.plannedSalesPct)) / 100}
+              planned={planned}
+              editable={inputsEditable}
+              onType={(v) => setInput("plannedSalesPct", pctText(v, planned))}
+            />
+          </SummaryBox>
           {calc("% to Budgeted Sales", c.pctBudget, true, "Budget Eligibility / Sales Budget")}
           {input("% to Planned Sales", "plannedSalesPct", "%")}
 
           <SectionTitle>Deductions</SectionTitle>
           {input("Rebates", "rebates")}
+          <SummaryBox label="Rebate %" hint="Rebates / Sales Planned; typing the % fills Rebates (Sales Planned x %)">
+            <PlannedLinkedInput
+              value={planned ? (num(i.rebates) / planned) * 100 : 0}
+              planned={planned}
+              editable={inputsEditable}
+              suffix="%"
+              onType={(v) => setInput("rebates", v === "" ? "" : String(round2((planned * num(v)) / 100)))}
+            />
+          </SummaryBox>
           {input("Damages", "damages")}
           {input("Near Exp.", "nearExp")}
           {input("Others", "others")}

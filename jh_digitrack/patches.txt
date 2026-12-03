@@ -17,3 +17,6 @@ jh_digitrack.patches.lsp_foc_net_ptt
 jh_digitrack.patches.lsp_qps_voucher_gift_qty
 jh_digitrack.patches.property_particulars_vat_two_decimals
 jh_digitrack.patches.sync_timesheet_assignments
+jh_digitrack.patches.lsp_sell_out_ptt
+jh_digitrack.patches.lsp_display_outlet_spend_pct
+jh_digitrack.patches.lsp_incentive_sales_team_count

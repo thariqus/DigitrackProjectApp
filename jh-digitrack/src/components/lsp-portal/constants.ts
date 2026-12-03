@@ -23,6 +23,9 @@ export const UOM_VALUE = "Value";
 /** Incentive types whose names are picked from the LSP Customer master (Sales Team names are typed). */
 export const CUSTOMER_INCENTIVE_TYPES = ["Distributor", "No. of Customer"];
 
+/** Sales Team names change often: the row keeps the number of salesmen (Count) instead of a name. */
+export const SALES_TEAM = "Sales Team";
+
 /** Channel / Hierarchy / Customer Code / Customer Name are picked from the LSP Customer master of the LSP's region. */
 const channel: TradeColumn = { key: "channel", label: "Channel", kind: "customer" };
 const hierarchy: TradeColumn = { key: "hierarchy", label: "Hierarchy", kind: "customer" };
@@ -118,9 +121,10 @@ export const TRADE_CONFIG: Record<TradeType, TradeConfig> = {
     label: "Sell Out",
     columns: [
       ...customers, articleCode, articleName, uom,
+      { ...originalPtt, label: "PTT" },
       { key: "originalRsp", label: "Original RSP", kind: "number" },
       { key: "discountRsp", label: "Offer RSP", kind: "number" },
-      difference, suggestedQty, totalSpend, revenue, spendPct,
+      difference, suggestedQty, revenue, totalSpend, spendPct,
     ],
   },
   invoiceDiscount: {
@@ -137,7 +141,7 @@ export const TRADE_CONFIG: Record<TradeType, TradeConfig> = {
 export const TRADE_TYPES = Object.keys(TRADE_CONFIG) as TradeType[];
 
 /** Tables whose rows are priced from the LSP PTT Cost master. */
-export const PRICED_TYPES: TradeType[] = ["sellIn", "foc", "marginSupport"];
+export const PRICED_TYPES: TradeType[] = ["sellIn", "sellOut", "foc", "marginSupport"];
 
 export const EDITOR_STEPS = [
   { path: "trade", label: "Trade Expense" },

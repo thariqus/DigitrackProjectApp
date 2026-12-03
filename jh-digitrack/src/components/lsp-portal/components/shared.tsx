@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-import { buildDisplaySummary, fmt, pct, tradeOverview } from "../utils";
+import { buildDisplaySummary, displaySummaryTotal, fmt, pct, tradeOverview } from "../utils";
 import type { DisplayOutlet, IncentiveSummaryRow, Lsp, LspStatus, LspType } from "../types";
 
 const STATUS_STYLES: Record<LspStatus, string> = {
@@ -225,7 +225,8 @@ export function TradeOverviewTable({ lsp }: { lsp: Lsp }) {
 
 export function DisplaySummaryTable({ outlets }: { outlets: DisplayOutlet[] }) {
   const rows = buildDisplaySummary(outlets);
-  const headers = ["Channel", "Display Type", "No. of Ols", "Display Amount", "Sales Projection", "Expense %"];
+  const headers = ["Channel", "Display Type", "No. of Outlets", "Display Amount", "Sales Projection", "Expense %"];
+  const total = displaySummaryTotal(rows);
   return (
     <Table className={gridClass}>
       <TableHeader>
@@ -249,6 +250,15 @@ export function DisplaySummaryTable({ outlets }: { outlets: DisplayOutlet[] }) {
           ))
         ) : (
           <EmptyRow colSpan={headers.length}>No display activity selected.</EmptyRow>
+        )}
+        {rows.length > 0 && (
+          <TableRow className="bg-[#eef3f4]/60 font-semibold">
+            <TableCell colSpan={2}>Total</TableCell>
+            <TableCell className="tabular-nums">{total.outlets}</TableCell>
+            <TableCell className="tabular-nums">{fmt(total.displayAmount)}</TableCell>
+            <TableCell className="tabular-nums">{fmt(total.salesProjection)}</TableCell>
+            <TableCell className="tabular-nums">{fmt(total.expensePct)}%</TableCell>
+          </TableRow>
         )}
       </TableBody>
     </Table>

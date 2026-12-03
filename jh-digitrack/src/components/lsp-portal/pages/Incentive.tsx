@@ -5,9 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import { lspApi, notifyError } from "../api";
-import { CUSTOMER_INCENTIVE_TYPES } from "../constants";
+import { CUSTOMER_INCENTIVE_TYPES, SALES_TEAM } from "../constants";
 import { useLspCustomers, useLspStore } from "../store";
-import { buildIncentiveSummary, fmt, pct, withSaved } from "../utils";
+import { buildIncentiveSummary, fmt, num, pct, round2, withSaved } from "../utils";
 import { CellInput, CellSelect, EmptyRow, PageHeader, SectionCard, gridClass, headClass } from "../components/shared";
 import { SaveDraftButton, StepFooter, useLspEditor } from "../components/editor";
 import type { IncentiveDetailRow, IncentiveSummaryRow, LspCustomer } from "../types";
@@ -83,7 +83,18 @@ export default function Incentive() {
     update((d) => {
       const row = d.incentive.details[i];
       row[key] = value;
-      if (key === "incentiveType") row.customerCode = row.name = "";
+      if (key === "incentiveType") {
+        row.customerCode = row.name = "";
+        row.teamCount = "";
+      }
+      // Incentive and % fill each other; a new Sales Planned keeps the Incentive amount and recalculates the %
+      const sales = num(row.salesPlanned);
+      if (key === "pct") {
+        if (sales && String(row.pct).trim() !== "") row.value = round2((sales * num(row.pct)) / 100);
+      } else if (key === "value" || key === "salesPlanned") {
+        if (sales && String(row.value).trim() !== "") row.pct = round2((num(row.value) / sales) * 100);
+        else if (key === "value" && String(row.value).trim() === "") row.pct = "";
+      }
     });
 
   const setCustomer = (i: number, label: string) =>
@@ -170,7 +181,7 @@ export default function Incentive() {
             <Button
               size="sm"
               onClick={() =>
-                update((d) => void d.incentive.details.push({ incentiveType: context.incentiveTypes[0] ?? "", customerCode: "", name: "", salesPlanned: "", value: "" }))
+                update((d) => void d.incentive.details.push({ incentiveType: context.incentiveTypes[0] ?? "", customerCode: "", name: "", teamCount: "", salesPlanned: "", value: "", pct: "" }))
               }
             >
               <Plus /> Add row
@@ -179,12 +190,12 @@ export default function Incentive() {
         }
       >
         <p className="mb-3 text-xs text-muted-foreground">
-          Distributor and No. of Customer names come from the LSP Customer master of {lsp.country}; Sales Team names are typed in.
+          Distributor and No. of Customer names come from the LSP Customer master of {lsp.country}; for Sales Team enter the number of salesmen.
         </p>
         <Table className={gridClass}>
           <TableHeader>
             <TableRow>
-              {["No.", "Type of Incentive", "Name", "Sales Planned", "Value", "%"].map((h) => (
+              {["No.", "Type of Incentive", "Name / Count", "Sales Planned", "Incentive", "Incentive %"].map((h) => (
                 <TableHead key={h} className={headClass}>{h}</TableHead>
               ))}
               {editable && <TableHead className={headClass}>Action</TableHead>}
@@ -204,13 +215,20 @@ export default function Incentive() {
                     <TableCell>
                       {fromMaster ? (
                         <CellSelect value={label} options={withSaved(customerOptions, label)} disabled={!editable} onChange={(v) => setCustomer(i, v)} />
+                      ) : r.incentiveType === SALES_TEAM ? (
+                        <div className="flex items-center gap-2">
+                          <CellInput numeric value={r.teamCount} className="w-24" placeholder="Count" readOnly={!editable} onChange={(e) => setDetail(i, "teamCount", e.target.value)} />
+                          <span className="text-xs text-muted-foreground">salesmen</span>
+                        </div>
                       ) : (
                         <CellInput value={r.name} className="min-w-48" readOnly={!editable} onChange={(e) => setDetail(i, "name", e.target.value)} />
                       )}
                     </TableCell>
                     <TableCell><CellInput numeric value={r.salesPlanned} readOnly={!editable} onChange={(e) => setDetail(i, "salesPlanned", e.target.value)} /></TableCell>
                     <TableCell><CellInput numeric value={r.value} readOnly={!editable} onChange={(e) => setDetail(i, "value", e.target.value)} /></TableCell>
-                    <TableCell className="bg-gray-50/60 text-xs font-medium tabular-nums">{fmt(pct(r.value, r.salesPlanned))}%</TableCell>
+                    <TableCell title="Incentive / Sales Planned x 100; typing the % fills the Incentive">
+                      <CellInput numeric value={r.pct} readOnly={!editable} onChange={(e) => setDetail(i, "pct", e.target.value)} />
+                    </TableCell>
                     {editable && <TableCell><DeleteButton onClick={() => update((d) => void d.incentive.details.splice(i, 1))} /></TableCell>}
                   </TableRow>
                 );

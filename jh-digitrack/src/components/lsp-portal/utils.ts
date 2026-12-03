@@ -6,6 +6,7 @@ import {
   MID_MONTH,
   MS_AP,
   QPS_BY_REMARK,
+  SALES_TEAM,
   TRADE_CONFIG,
   TRADE_TYPES,
   UOM_VALUE,
@@ -27,6 +28,9 @@ import type {
 } from "./types";
 
 export const num = (v: unknown) => Number(v) || 0;
+
+/** Rounded to 2 decimals (a value filled from another one). */
+export const round2 = (v: number) => Math.round(v * 100) / 100;
 
 export const fmt = (v: unknown) =>
   num(v).toLocaleString("en-AE", { maximumFractionDigits: 2 });
@@ -244,7 +248,8 @@ export const visibleColumns = (type: TradeType, logic: RegionLogic): TradeColumn
 
 /**
  * Calculated values of a trade row, the same formulas as `lsp_calculations.py` (the record's controller):
- * - Sell In / Sell Out: Difference = Original - Offer; Total Spend = Qty x Difference; Revenue = Qty x Original
+ * - Sell In / Sell Out: Difference = Original - Offer; Total Spend = Qty x Difference;
+ *   Revenue = Qty x Original PTT (Sell Out: Qty x PTT, not the RSP)
  * - FOC: Scheme "6+1"; Total FOC Qty = Total Qty / (Suggested Qty x FOC Qty);
  *   Net PTT = Original PTT x Total Qty / (Total Qty + Total FOC Qty); Sales Exp = Total Qty x PTT; Spend = Total FOC Qty x Cost
  * - QPS (from QPS Qty): Gift Qty = floor(Total Qty / QPS Qty); Proj. Value = Total Qty x Avg. PTT; Spend = Gift Qty x Gift Value
@@ -264,7 +269,8 @@ export function calcRow(type: TradeType, row: TradeRow, logic: RegionLogic): Rec
       const offer = num(type === "sellIn" ? row.discountPtt : row.discountRsp);
       out.difference = original - offer;
       out.totalSpend = qty * out.difference;
-      out.salesExp = qty * original;
+      // Sell Out: the discount is on the RSP, Revenue is at PTT
+      out.salesExp = qty * (type === "sellIn" ? original : num(row.originalPtt));
       break;
     }
     case "foc": {
@@ -383,6 +389,14 @@ export function buildDisplaySummary(rows: DisplayOutlet[]): DisplaySummaryRow[] 
   return [...map.values()].map((x) => ({ ...x, expensePct: pct(x.displayAmount, x.salesProjection) }));
 }
 
+/** The Total row of the Display Summary: outlets and amounts added up, Expense % of the totals (not a sum of %). */
+export function displaySummaryTotal(rows: DisplaySummaryRow[]) {
+  const outlets = rows.reduce((s, r) => s + r.outlets, 0);
+  const displayAmount = rows.reduce((s, r) => s + r.displayAmount, 0);
+  const salesProjection = rows.reduce((s, r) => s + r.salesProjection, 0);
+  return { outlets, displayAmount, salesProjection, expensePct: pct(displayAmount, salesProjection) };
+}
+
 // ---------------------------------------------------------------- incentive
 
 /**
@@ -403,7 +417,8 @@ export function buildIncentiveSummary(details: IncentiveDetailRow[], saved: Ince
       remarks: old?.remarks ?? "",
       attachment: old?.attachment ?? "",
     };
-    x.nameCount++;
+    // Sales Team rows carry a count of salesmen, the other types one name each
+    x.nameCount += d.incentiveType === SALES_TEAM ? num(d.teamCount) : 1;
     x.plannedSale += num(d.salesPlanned);
     x.value += num(d.value);
     map.set(type, x);
