@@ -48,15 +48,15 @@ type WorkflowState = "Open" | "Closed";
 type ItemStatus = { name: string; status_name: string; status_number: number; workflow_state?: WorkflowState };
 export type ProjectItem = {
   name: string; project: string; item_number?: number; item_description: string;
-  requirement_or_defect: string; due_date?: string; revised_due_date?: string;
+  requirement_or_defect: string; due_date?: string; revised_due_date?: string; item_closure_date?: string;
   reported_site?: string; severity: string; status: string; created_by?: string;
   created_at?: string; owner?: string; creation?: string; modified?: string;
   modified_by?: string; deleted_at?: string; deleted_by?: string;
   rca_required?: number; rca_approved?: number; rca_approved_by?: string; rca_approved_at?: string; rca_approval_comments?: string;
   assigned_participants?: { employee: string }[];
 };
-type ItemForm = Pick<ProjectItem, "item_description" | "requirement_or_defect" | "due_date" | "revised_due_date" | "reported_site" | "severity" | "status" | "rca_required">;
-const EMPTY_FORM: ItemForm = { item_description: "", requirement_or_defect: "FR", due_date: "", revised_due_date: "", reported_site: "", severity: "Medium", status: "Open", rca_required: 0 };
+type ItemForm = Pick<ProjectItem, "item_description" | "requirement_or_defect" | "due_date" | "revised_due_date" | "item_closure_date" | "reported_site" | "severity" | "status" | "rca_required">;
+const EMPTY_FORM: ItemForm = { item_description: "", requirement_or_defect: "FR", due_date: "", revised_due_date: "", item_closure_date: "", reported_site: "", severity: "Medium", status: "Open", rca_required: 0 };
 const dateTime = (value?: string) => formatDateTime(value);
 const MAX_ASSIGNEES_SHOWN = 3;
 const MAX_COMMENTS_SHOWN = 2;
@@ -69,8 +69,8 @@ const readableComment = (content = "") => {
 
 type StruckDate = { date: string; by?: string };
 
-/** The struck-through dates under a Revised Due Date, each with who set it:
- * earlier Revised Due Dates (newest first, no repeats, not the current one)
+/** The struck-through dates under a Task Due Date, each with who set it:
+ * earlier Task Due Dates (newest first, no repeats, not the current one)
  * and the Due Date (Actual). Built from the Item's edit history. */
 function dueDateHistory(entries: ProjectItemAuditEntry[], item: ProjectItem): { revised: StruckDate[]; actual: StruckDate } {
   // Version history keeps dates as dd-mm-yyyy and the Item as yyyy-mm-dd, so compare them formatted.
@@ -79,16 +79,40 @@ function dueDateHistory(entries: ProjectItemAuditEntry[], item: ProjectItem): { 
   const revisedBy = new Map<string, string>();
   let actualBy = item.created_by || item.owner;
   oldestFirst.forEach((entry) => entry.changes.forEach((change) => {
-    if (change.field === "Revised Due Date" && day(change.to)) revisedBy.set(day(change.to), entry.user);
+    if (change.field === "Task Due Date" && day(change.to)) revisedBy.set(day(change.to), entry.user);
     if (change.field === "Due Date" && day(change.to) === day(item.due_date)) actualBy = entry.user;
   }));
   const current = day(item.revised_due_date);
   const revised: StruckDate[] = [];
   [...oldestFirst].reverse().forEach((entry) => entry.changes.forEach((change) => {
-    const date = change.field === "Revised Due Date" ? day(change.from) : "";
+    const date = change.field === "Task Due Date" ? day(change.from) : "";
     if (date && date !== current && !revised.some((row) => row.date === date)) revised.push({ date, by: revisedBy.get(date) });
   }));
   return { revised, actual: { date: day(item.due_date), by: actualBy } };
+}
+
+/** Item Closure Date and its earlier values (newest first), each with who set it. Like the
+ * Due Date history, but there is a single date, so no "Task Due" label. */
+function closureDateHistory(entries: ProjectItemAuditEntry[], item: ProjectItem): { current?: StruckDate; earlier: StruckDate[] } {
+  const day = (value: unknown) => (value ? formatDate(String(value), "") : "");
+  const oldestFirst = [...entries].sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
+  const setBy = new Map<string, string>();
+  // A date entered when the Item was created has no change entry setting it, so its setter is the creator.
+  const creator = item.created_by || item.owner;
+  let initial = "";
+  oldestFirst.forEach((entry) => entry.changes.forEach((change) => {
+    if (change.field !== "Item Closure Date") return;
+    if (!initial && !setBy.size) initial = day(change.from);
+    if (day(change.to)) setBy.set(day(change.to), entry.user);
+  }));
+  const setter = (date: string) => setBy.get(date) || (date === initial || !setBy.size ? creator : undefined);
+  const current = day(item.item_closure_date);
+  const earlier: StruckDate[] = [];
+  [...oldestFirst].reverse().forEach((entry) => entry.changes.forEach((change) => {
+    const date = change.field === "Item Closure Date" ? day(change.from) : "";
+    if (date && date !== current && !earlier.some((row) => row.date === date)) earlier.push({ date, by: setter(date) });
+  }));
+  return { current: current ? { date: current, by: setter(current) } : undefined, earlier };
 }
 
 /** A struck-through earlier date with the first name of who set it; the full name is in the tooltip. */
@@ -100,9 +124,9 @@ function StruckDateLine({ row, label, creatorName }: { row: StruckDate; label: s
   </p>;
 }
 
-function ItemRow({ item, index, page, pageSize, creatorName, participantName, statusNumber, showPriority, statusSteps, dueDates, statusLabel, canEdit, onOpen, onEdit, onDelete, canDelete }: {
+function ItemRow({ item, index, page, pageSize, creatorName, participantName, statusNumber, showPriority, statusSteps, dueDates, closureDates, statusLabel, canEdit, onOpen, onEdit, onDelete, canDelete }: {
   item: ProjectItem; index: number; page: number; pageSize: number; creatorName: (id?: string) => string; participantName: (id: string) => string; statusNumber?: number; showPriority: boolean; canEdit: boolean;
-  statusSteps: StatusStep[]; dueDates: { revised: StruckDate[]; actual: StruckDate }; statusLabel: (status: string) => string;
+  statusSteps: StatusStep[]; dueDates: { revised: StruckDate[]; actual: StruckDate }; closureDates: { current?: StruckDate; earlier: StruckDate[] }; statusLabel: (status: string) => string;
   onOpen: (item: ProjectItem) => void; onEdit: (item: ProjectItem) => void; onDelete: (item: ProjectItem) => void; canDelete: boolean;
 }) {
   const { data: detail } = useDocDetail({ doctype: ITEM_DOCTYPE, name: item.name });
@@ -126,14 +150,15 @@ function ItemRow({ item, index, page, pageSize, creatorName, participantName, st
     <td className="break-words px-2 py-3 font-medium text-[#972e26]">{item.name}</td>
     <td className="px-2 py-3"><p className="whitespace-pre-wrap">{item.item_description}</p><div className="mt-2 space-y-1 border-t pt-1.5">{comments.length ? <>{comments.map((comment: any) => <p key={comment.name} className={`text-xs text-muted-foreground ${showAllComments ? "whitespace-pre-wrap break-words" : "line-clamp-1"} ${commentsExpandable ? "cursor-pointer hover:text-foreground" : ""}`} title={showAllComments ? undefined : readableComment(comment.content)} onClick={commentsExpandable ? toggleComments : undefined}><span className="font-medium">{creatorName(comment.owner)}:</span> {readableComment(comment.content)}</p>)}{commentsExpandable && <button type="button" className="text-xs font-medium text-[#972e26] hover:underline" onClick={toggleComments}>{showAllComments ? "less" : hiddenComments > 0 ? `+${hiddenComments} more` : "more"}</button>}</> : <span className="text-xs text-muted-foreground">No comments yet</span>}</div></td>
     <td className="px-2 py-3"><p>{item.requirement_or_defect}</p><p className="mt-1 text-[11px] leading-tight text-muted-foreground" title="Created By">by {creatorName(item.created_by || item.owner)}</p></td>
-    <td className="whitespace-nowrap px-2 py-3">{item.revised_due_date ? <div className="space-y-0.5"><p className="font-medium" title="Revised Due Date">{formatDate(item.revised_due_date)} <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Revised</span></p>{dueDates.revised.map((row) => <StruckDateLine key={row.date} row={row} label="Earlier Revised Due Date" creatorName={creatorName}/>)}<StruckDateLine row={dueDates.actual} label="Due Date (Actual)" creatorName={creatorName}/></div> : formatDate(item.due_date)}</td>
     <td className="px-2 py-3">{item.reported_site || "—"}</td>
+    <td className="px-2 py-3"><SeverityBadge severity={item.severity} showNumber={showPriority}/></td>
+    <td className="px-2 py-3"><StatusBadge status={item.deleted_at ? "Deleted" : item.status} number={item.deleted_at ? undefined : statusNumber}/></td>
+    <td className="whitespace-nowrap px-2 py-3">{closureDates.current || closureDates.earlier.length ? <div className="space-y-0.5">{closureDates.current ? <p className="font-medium" title="Item Closure Date">{closureDates.current.date}</p> : <p>—</p>}{closureDates.earlier.map((row) => <StruckDateLine key={row.date} row={row} label="Earlier Item Closure Date" creatorName={creatorName}/>)}</div> : "—"}</td>
     <td className="px-2 py-3">{assignees.length ? <div className="space-y-0.5">
       {shownAssignees.map((name) => <p key={name} className="truncate" title={name}>{name}</p>)}
       {assignees.length > MAX_ASSIGNEES_SHOWN && <button type="button" className="mt-0.5 rounded-md border px-2 py-0.5 text-xs hover:bg-muted" title={showAllAssignees ? undefined : assignees.slice(MAX_ASSIGNEES_SHOWN).join(", ")} onClick={(event) => { event.stopPropagation(); setShowAllAssignees((value) => !value); }}>{showAllAssignees ? "Show less" : `+${assignees.length - MAX_ASSIGNEES_SHOWN} more`}</button>}
     </div> : "—"}</td>
-    <td className="px-2 py-3"><SeverityBadge severity={item.severity} showNumber={showPriority}/></td>
-    <td className="px-2 py-3"><StatusBadge status={item.deleted_at ? "Deleted" : item.status} number={item.deleted_at ? undefined : statusNumber}/></td>
+    <td className="whitespace-nowrap px-2 py-3">{item.revised_due_date ? <div className="space-y-0.5"><p className="font-medium" title="Task Due Date">{formatDate(item.revised_due_date)} <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Task Due</span></p>{dueDates.revised.map((row) => <StruckDateLine key={row.date} row={row} label="Earlier Task Due Date" creatorName={creatorName}/>)}<StruckDateLine row={dueDates.actual} label="Due Date (Actual)" creatorName={creatorName}/></div> : formatDate(item.due_date)}</td>
     <td className="px-3 py-2 text-center" onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-center">
       {canEdit && !item.deleted_at && <Button variant="ghost" size="icon" aria-label={`Edit ${item.name}`} onClick={() => onEdit(item)}><FileEdit className="h-4 w-4"/></Button>}
       {!item.deleted_at && canDelete && <Button variant="ghost" size="icon" aria-label={`Delete ${item.name}`} onClick={() => onDelete(item)}><Trash2 className="h-4 w-4"/></Button>}
@@ -141,7 +166,7 @@ function ItemRow({ item, index, page, pageSize, creatorName, participantName, st
   </tr>
   <tr className="bg-slate-50/70">
     <td/>
-    <td colSpan={9} className="border-t border-slate-100 px-2 py-2">
+    <td colSpan={10} className="border-t border-slate-100 px-2 py-2">
       <div className="flex items-start gap-3"><span className="shrink-0 pt-0.5 text-[11px] font-medium text-muted-foreground">Status timeline</span><StatusTimeline steps={statusSteps} statusLabel={statusLabel}/></div>
     </td>
   </tr>
@@ -187,7 +212,7 @@ export default function ProjectItems() {
   const [statusFilter, setStatusFilter] = useState("");
   const [assigneeFilter, setAssigneeFilter] = useState("");
   const [workflowFilter, setWorkflowFilter] = useState<string>("Open");
-  const [sortBy, setSortBy] = useState<"name" | "item_description" | "requirement_or_defect" | "due_date" | "reported_site" | "severity" | "status" | "modified" | "created_at" | "assignees">("modified");
+  const [sortBy, setSortBy] = useState<"name" | "item_description" | "requirement_or_defect" | "due_date" | "reported_site" | "severity" | "status" | "modified" | "created_at" | "assignees" | "item_closure_date">("modified");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [showDeleted, setShowDeleted] = useState(false);
   const [page, setPage] = useState(1);
@@ -340,7 +365,7 @@ export default function ProjectItems() {
     try {
       const latest = await frappeClient.db.getDoc(ITEM_DOCTYPE, item.name) as ProjectItem;
       setEditing(latest);
-      setForm({ item_description: latest.item_description || "", requirement_or_defect: latest.requirement_or_defect || "FR", due_date: latest.due_date || "", revised_due_date: latest.revised_due_date || "", reported_site: latest.reported_site || "", severity: latest.severity || "Medium", status: latest.status || "Open", rca_required: latest.rca_required || 0 });
+      setForm({ item_description: latest.item_description || "", requirement_or_defect: latest.requirement_or_defect || "FR", due_date: latest.due_date || "", revised_due_date: latest.revised_due_date || "", item_closure_date: latest.item_closure_date || "", reported_site: latest.reported_site || "", severity: latest.severity || "Medium", status: latest.status || "Open", rca_required: latest.rca_required || 0 });
       setAssignedIds((latest.assigned_participants || []).map((row) => row.employee));
       setAssignedSearch("");
       setNewFiles([]);
@@ -369,7 +394,7 @@ export default function ProjectItems() {
     event.preventDefault();
     if (!form.item_description.trim()) return toast.error("Item Description is required");
     if (!assignedIds.length) return toast.error("Add at least one Assigned Participant");
-    if (form.due_date && form.revised_due_date && form.revised_due_date < form.due_date) return toast.error("Revised Due Date cannot be earlier than Due Date (Actual)");
+    if (form.due_date && form.revised_due_date && form.revised_due_date < form.due_date) return toast.error("Task Due Date cannot be earlier than Due Date (Actual)");
     if (form.rca_required && !editingLocked && workflowOf(form.status) === "Closed") {
       setRcaComments(""); setRcaDialogOpen(true); return;
     }
@@ -495,11 +520,11 @@ export default function ProjectItems() {
 
     <div className="overflow-x-auto rounded-md border bg-white">
       <div className="flex items-center justify-between gap-3 border-b bg-rose-50/70 px-4 py-2"><div><h2 className="font-semibold">Items</h2><p className="text-xs text-muted-foreground">{project.name} · {project.project_name} · Project due: {formatDate(project.due_date, "Not set")}</p></div>{canEdit && <Button className="bg-[#972e26] hover:bg-[#972e26]/90" onClick={beginCreate}><Plus className="mr-2 h-4 w-4"/>Create Item</Button>}</div>
-      <table className="w-full min-w-[1270px] table-fixed text-left text-sm">
-        <colgroup><col className="w-9"/><col className="w-32"/><col className="w-[220px]"/><col className="w-24"/><col className="w-40"/><col className="w-24"/><col className="w-36"/><col className="w-20"/><col className="w-32"/><col className="w-28"/></colgroup>
-        <thead className="border-b text-muted-foreground"><tr><th className="px-2 py-3 text-center">#</th>{([ ["Item ID", "name"], ["Item Description", "item_description"], ["Req/Defect", "requirement_or_defect"], ["Due Date", "due_date"], ["Reported Site", "reported_site"] ] as [string, typeof sortBy][]).map(([label, field]) => <SortableHeader key={field} label={label} active={sortBy === field} direction={sortDirection} onClick={() => toggleSort(field)}/>)}<SortableHeader label="Assigned To" active={sortBy === "assignees"} direction={sortDirection} onClick={() => toggleSort("assignees")}/>{([ ["Severity", "severity"], ["Status", "status"] ] as [string, typeof sortBy][]).map(([label, field]) => <SortableHeader key={field} label={label} active={sortBy === field} direction={sortDirection} onClick={() => toggleSort(field)}/>)}<th className="px-2 py-3 text-center">Actions</th></tr></thead>
-        {isLoading ? <tbody><tr><td colSpan={10} className="p-8 text-center text-muted-foreground">Loading items…</td></tr></tbody> : !sortedItems.length ? <tbody><tr><td colSpan={10} className="p-8 text-center text-muted-foreground">{canEdit ? "No items found. Create an item to get started." : "No items found."}</td></tr></tbody> : visibleItems.map((item, index) => <ItemRow key={item.name} item={item} index={index} page={page} pageSize={pageSize} creatorName={creatorName} participantName={participantName} statusNumber={showStatusPriority ? statuses.find((status) => status.name === item.status)?.status_number : undefined} showPriority={showStatusPriority} statusSteps={buildStatusSteps(auditByItem.get(item.name) || [], item.status, item.created_at || item.creation)} dueDates={dueDateHistory(auditByItem.get(item.name) || [], item)} statusLabel={statusLabel} canEdit={canEdit} canDelete={canDelete(item)} onOpen={setSelected} onEdit={beginEdit} onDelete={setDeleteTarget}/>) }
-        {sortedItems.length > 0 && <tfoot><tr><td colSpan={10} className="border-t"><PaginationControls tasksPerPage={pageSize} setTasksPerPage={(size) => { setPageSize(size); setPage(1); }} totalPages={totalPages} currentPage={page} setCurrentPage={setPage}/></td></tr></tfoot>}
+      <table className="w-full min-w-[1300px] table-fixed text-left text-sm">
+        <colgroup><col className="w-9"/><col className="w-24"/><col className="w-[220px]"/><col className="w-24"/><col className="w-24"/><col className="w-20"/><col className="w-32"/><col className="w-32"/><col className="w-36"/><col className="w-40"/><col className="w-28"/></colgroup>
+        <thead className="border-b text-muted-foreground"><tr><th className="px-2 py-3 text-center">#</th>{([ ["Item ID", "name"], ["Item Description", "item_description"], ["Req/Defect", "requirement_or_defect"], ["Reported Site", "reported_site"], ["Severity", "severity"], ["Status", "status"], ["Item Closure Date", "item_closure_date"], ["Assigned To", "assignees"], ["Due Date", "due_date"] ] as [string, typeof sortBy][]).map(([label, field]) => <SortableHeader key={field} label={label} active={sortBy === field} direction={sortDirection} onClick={() => toggleSort(field)}/>)}<th className="px-2 py-3 text-center">Actions</th></tr></thead>
+        {isLoading ? <tbody><tr><td colSpan={11} className="p-8 text-center text-muted-foreground">Loading items…</td></tr></tbody> : !sortedItems.length ? <tbody><tr><td colSpan={11} className="p-8 text-center text-muted-foreground">{canEdit ? "No items found. Create an item to get started." : "No items found."}</td></tr></tbody> : visibleItems.map((item, index) => <ItemRow key={item.name} item={item} index={index} page={page} pageSize={pageSize} creatorName={creatorName} participantName={participantName} statusNumber={showStatusPriority ? statuses.find((status) => status.name === item.status)?.status_number : undefined} showPriority={showStatusPriority} statusSteps={buildStatusSteps(auditByItem.get(item.name) || [], item.status, item.created_at || item.creation)} dueDates={dueDateHistory(auditByItem.get(item.name) || [], item)} closureDates={closureDateHistory(auditByItem.get(item.name) || [], item)} statusLabel={statusLabel} canEdit={canEdit} canDelete={canDelete(item)} onOpen={setSelected} onEdit={beginEdit} onDelete={setDeleteTarget}/>) }
+        {sortedItems.length > 0 && <tfoot><tr><td colSpan={11} className="border-t"><PaginationControls tasksPerPage={pageSize} setTasksPerPage={(size) => { setPageSize(size); setPage(1); }} totalPages={totalPages} currentPage={page} setCurrentPage={setPage}/></td></tr></tfoot>}
       </table>
     </div>
 
@@ -510,7 +535,7 @@ export default function ProjectItems() {
     <Sheet open={formOpen} onOpenChange={setFormOpen}>
       {/* Editing shows the Timeline beside the fields, so the sheet is wider. */}
       <SheetContent className={`px-5 ${editing ? "sm:max-w-[min(96vw,1600px)]" : "sm:max-w-5xl"}`}>
-        <SheetHeader className="flex-row items-start justify-between px-0 pb-2"><div className="min-w-0"><SheetTitle className="max-w-[100ch] truncate text-2xl font-semibold">{editing ? "Edit Item" : "Create Item"}</SheetTitle><p className="mt-1 truncate text-sm text-muted-foreground">{editing && <><span className="font-medium text-foreground">{editing.name}</span> · </>}Project {project.name} · {project.project_name}{editing && <> · Created by {creatorName(editing.created_by || editing.owner)} on {dateTime(editing.created_at || editing.creation)}</>}</p>{editing?.due_date && <p className="mt-1 text-sm font-semibold text-[#972e26]">Due Date (Actual): {formatDate(editing.due_date)}</p>}</div><SheetClose asChild><Button variant="ghost" size="icon" aria-label="Close"><X className="size-4"/></Button></SheetClose></SheetHeader>
+        <SheetHeader className="flex-row items-start justify-between px-0 pb-2"><div className="min-w-0"><SheetTitle className="max-w-[100ch] truncate text-2xl font-semibold">{editing ? "Edit Item" : "Create Item"}</SheetTitle><p className="mt-1 truncate text-sm text-muted-foreground">{editing && <><span className="font-medium text-foreground">{editing.name}</span> · </>}Project {project.name} · {project.project_name}{editing && <> · Created by {creatorName(editing.created_by || editing.owner)} on {dateTime(editing.created_at || editing.creation)}</>}</p></div><SheetClose asChild><Button variant="ghost" size="icon" aria-label="Close"><X className="size-4"/></Button></SheetClose></SheetHeader>
         <form onSubmit={saveItem} className="relative">
           <ScrollArea className="h-[calc(100vh-120px)]">
             <div className={`pt-2 pb-28 pr-4 ${editing ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(340px,36%)] lg:gap-6" : ""}`}>
@@ -520,9 +545,13 @@ export default function ProjectItems() {
                 <div className="flex flex-col gap-2"><Label htmlFor="item-description">Item Description <span className="text-red-600">*</span></Label><Textarea id="item-description" required value={form.item_description} onChange={(e) => setForm({ ...form, item_description: e.target.value })} className="field-sizing-fixed h-[180px] resize-none overflow-y-auto"/></div>
                 <div className="space-y-8">
                   <div className="space-y-2"><div className="flex items-center justify-between"><Label>Assigned Participants <span className="text-red-600">*</span></Label>{assignableIds.length > 0 && <div className="flex gap-3 text-xs"><button type="button" className="text-[#972e26] hover:underline" onClick={() => setAssignedIds(assignableIds)}>Select all</button><button type="button" className="text-muted-foreground hover:underline" onClick={() => setAssignedIds([])}>Clear</button></div>}</div>{assignableIds.length ? <><MultiSelectCombobox options={visibleAssignableOptions} selectedOptions={assignableOptions} selected={assignedIds} onChange={setAssignedIds} onSearch={setAssignedSearch} searchKeyword={assignedSearch} placeholder="Select assigned participants" emptyMessage="No project participants found." maxVisible={2} className="font-normal"/></> : <p className="text-sm text-muted-foreground">This Project has no participants. Add participants to the Project first.</p>}</div>
+                  <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-4">
                     {!editing?.due_date && <div className="space-y-2"><Label htmlFor="item-due-date">Due Date (Actual)</Label><Input id="item-due-date" type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })}/></div>}
-                    {editing && <div className="space-y-2"><Label htmlFor="item-revised-date">Revised Due Date</Label><Input id="item-revised-date" type="date" min={form.due_date || undefined} value={form.revised_due_date} onChange={(e) => setForm({ ...form, revised_due_date: e.target.value })}/></div>}
+                    {editing && <div className="space-y-2"><Label htmlFor="item-revised-date">Task Due Date</Label><Input id="item-revised-date" type="date" min={form.due_date || undefined} value={form.revised_due_date} onChange={(e) => setForm({ ...form, revised_due_date: e.target.value })}/></div>}
+                    <div className="space-y-2"><Label htmlFor="item-closure-date">Item Closure Date</Label><Input id="item-closure-date" type="date" value={form.item_closure_date} onChange={(e) => setForm({ ...form, item_closure_date: e.target.value })}/></div>
+                  </div>
+                  {editing?.due_date && <p className="text-sm font-semibold text-[#972e26]">Due Date (Actual): {formatDate(editing.due_date)}</p>}
                   </div>
                 </div>
               </div>
@@ -558,7 +587,7 @@ export default function ProjectItems() {
           <SheetClose asChild><Button variant="ghost" size="icon" aria-label="Close item details"><X className="size-4"/></Button></SheetClose>
         </div></div>
         <div className="space-y-6 p-6"><div><p className="text-sm text-gray-500">{selected?.name}</p><h2 className="mt-1 text-2xl font-bold">{selected?.item_description}</h2></div>
-          <div className="grid grid-cols-[150px_1fr] gap-y-5"><DetailField label="Item ID" value={selected?.name}/><DetailField label="Item Description" value={selected?.item_description}/><DetailField label="Project" value={`${project.name} · ${project.project_name}`}/><DetailField label="Req/Defect" value={selected?.requirement_or_defect}/><DetailField label="Severity" value={selected && <SeverityBadge severity={selected.severity} showNumber={showStatusPriority}/>}/><DetailField label="Status" value={selected && <StatusBadge status={statusLabel(selected.status)} number={undefined}/>}/><DetailField label="Due Date (Actual)" value={formatDate(selected?.due_date)}/><DetailField label="Revised Due Date" value={formatDate(selected?.revised_due_date)}/><DetailField label="Reported Site" value={selected?.reported_site}/><DetailField label="Assigned Participants" value={((selectedDetail?.docs?.[0] as ProjectItem | undefined)?.assigned_participants || []).map((row) => participantName(row.employee)).join(", ")}/><DetailField label="RCA Required" value={selected?.rca_required ? "Yes" : "No"}/>{Boolean(selected?.rca_required) && <><DetailField label="RCA Approved" value={selected.rca_approved ? "Yes" : "No"}/><DetailField label="RCA Approved By" value={creatorName(selected.rca_approved_by)}/><DetailField label="RCA Approved At" value={dateTime(selected.rca_approved_at)}/><DetailField label="RCA Approval Comments" value={selected.rca_approval_comments}/></>}<DetailField label="Created By" value={selected && creatorName(selected.created_by || selected.owner)}/><DetailField label="Created Date Time" value={dateTime(selected?.created_at || selected?.creation)}/><DetailField label="Last Modified" value={selected && `${creatorName(selected.modified_by)} · ${dateTime(selected.modified)}`}/>{selected?.deleted_at && <DetailField label="Deleted By" value={`${creatorName(selected.deleted_by)} · ${dateTime(selected.deleted_at)}`}/>}</div>
+          <div className="grid grid-cols-[150px_1fr] gap-y-5"><DetailField label="Item ID" value={selected?.name}/><DetailField label="Item Description" value={selected?.item_description}/><DetailField label="Project" value={`${project.name} · ${project.project_name}`}/><DetailField label="Req/Defect" value={selected?.requirement_or_defect}/><DetailField label="Severity" value={selected && <SeverityBadge severity={selected.severity} showNumber={showStatusPriority}/>}/><DetailField label="Status" value={selected && <StatusBadge status={statusLabel(selected.status)} number={undefined}/>}/><DetailField label="Due Date (Actual)" value={formatDate(selected?.due_date)}/><DetailField label="Task Due Date" value={formatDate(selected?.revised_due_date)}/><DetailField label="Item Closure Date" value={formatDate(selected?.item_closure_date)}/><DetailField label="Reported Site" value={selected?.reported_site}/><DetailField label="Assigned Participants" value={((selectedDetail?.docs?.[0] as ProjectItem | undefined)?.assigned_participants || []).map((row) => participantName(row.employee)).join(", ")}/><DetailField label="RCA Required" value={selected?.rca_required ? "Yes" : "No"}/>{Boolean(selected?.rca_required) && <><DetailField label="RCA Approved" value={selected.rca_approved ? "Yes" : "No"}/><DetailField label="RCA Approved By" value={creatorName(selected.rca_approved_by)}/><DetailField label="RCA Approved At" value={dateTime(selected.rca_approved_at)}/><DetailField label="RCA Approval Comments" value={selected.rca_approval_comments}/></>}<DetailField label="Created By" value={selected && creatorName(selected.created_by || selected.owner)}/><DetailField label="Created Date Time" value={dateTime(selected?.created_at || selected?.creation)}/><DetailField label="Last Modified" value={selected && `${creatorName(selected.modified_by)} · ${dateTime(selected.modified)}`}/>{selected?.deleted_at && <DetailField label="Deleted By" value={`${creatorName(selected.deleted_by)} · ${dateTime(selected.deleted_at)}`}/>}</div>
           <section className="space-y-3 border-t pt-5"><h3 className="font-semibold">Attachments</h3>{(selectedDetail?.docinfo?.attachments || []).length ? <div className="flex flex-wrap gap-3">{selectedDetail!.docinfo.attachments.map((file: Attachment) => <a key={file.name} href={file.file_url} target="_blank" rel="noreferrer" className="flex max-w-72 items-center gap-2 rounded-md border p-3 text-sm hover:bg-muted"><FileText className="h-4 w-4 shrink-0"/><span className="truncate">{file.file_name}</span></a>)}</div> : <p className="text-sm text-muted-foreground">No attachments</p>}</section>
           {selected && <ProjectTimeline readOnly={!canEdit} itemId={selected.name} createdBy={selected.created_by || selected.owner} createdAt={selected.created_at || selected.creation} employeeName={participantName} />}
         </div>

@@ -179,6 +179,7 @@ doc_events = {
     # Email the assignees of a new Project Item
     "JH Project Item": {
         "after_insert": "jh_digitrack.api.project_items.notify_item_assignees",
+        "on_update": "jh_digitrack.api.project_items.notify_added_item_assignees",
     },
 }     
 

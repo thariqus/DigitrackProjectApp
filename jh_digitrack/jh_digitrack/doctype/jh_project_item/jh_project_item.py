@@ -68,7 +68,7 @@ class JHProjectItem(Document):
         if self.requirement_or_defect not in {"FR", "NFR", "Defect"}:
             frappe.throw("Req/Def must be FR, NFR, or Defect")
         if self.due_date and self.revised_due_date and getdate(self.revised_due_date) < getdate(self.due_date):
-            frappe.throw("Revised Due Date cannot be earlier than Due Date (Actual)")
+            frappe.throw("Task Due Date cannot be earlier than Due Date (Actual)")
         self.validate_due_date_unchanged()
         self.validate_assigned_participants()
 
@@ -109,7 +109,7 @@ class JHProjectItem(Document):
         if not previous or not previous.due_date:
             return
         if not self.due_date or getdate(self.due_date) != getdate(previous.due_date):
-            frappe.throw("Due Date (Actual) cannot be changed. Use Revised Due Date instead.")
+            frappe.throw("Due Date (Actual) cannot be changed. Use Task Due Date instead.")
 
     def validate_assigned_participants(self) -> None:
         """An Item needs at least one assignee. Deleted Items are exempt, and so
