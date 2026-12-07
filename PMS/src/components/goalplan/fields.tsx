@@ -82,14 +82,18 @@ export function DirectionSelect({ value, onChange }: { value: "U" | "D"; onChang
   );
 }
 
+// Short names shown for a UOM; the saved value stays Percentage / Number / Text.
+const UOM_LABELS: Record<string, string> = { Percentage: "%", Number: "Nos", Text: "Text" };
+export const uomLabel = (uom?: Uom) => (uom ? UOM_LABELS[uom] ?? uom : "-");
+
 export function UomSelect({ value, onChange }: { value?: Uom; onChange: (value: Uom) => void }) {
   return (
     <div className="relative inline-block">
       <select aria-label="UOM" value={value ?? ""} onChange={(e) => onChange(e.target.value as Uom)}
-        className="h-8 w-[6.5rem] appearance-none rounded-none border-0 border-b border-gray-300 bg-transparent pl-1 pr-5 text-sm text-gray-800 hover:border-gray-500 focus:border-[#972e26] focus:outline-none">
+        className="h-8 w-16 appearance-none rounded-none border-0 border-b border-gray-300 bg-transparent pl-1 pr-5 text-sm text-gray-800 hover:border-gray-500 focus:border-[#972e26] focus:outline-none">
         <option value="">Select</option>
-        <option value="Percentage">Percentage</option>
-        <option value="Number">Number</option>
+        <option value="Percentage">%</option>
+        <option value="Number">Nos</option>
         <option value="Text">Text</option>
       </select>
       <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-[3px] top-1/2 size-3.5 -translate-y-1/2 text-gray-500" />

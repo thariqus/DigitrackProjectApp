@@ -9,6 +9,7 @@ import { useCurrentUser } from "../../hooks/auth";
 import frappeClient from "@/utils/frappe-client";
 import { BsGraphDown } from "react-icons/bs";
 import { toast } from "sonner";
+import GoalPreviewDialog, { PreviewGoalsButton } from "@/components/goalplan/GoalPreviewDialog";
 
 interface EmployeeSummary {
   employee_code: string;
@@ -68,6 +69,8 @@ function AdminView() {
 
   const [baseYear, setBaseYear] = useState("");
   const [selectedYear, setSelectedYear] = useState("");
+  // HR's look at an employee's yearly and quarterly goals, from the evaluation lists.
+  const [preview, setPreview] = useState<{ code: string; name: string } | null>(null);
 
   const [selectedManager, setSelectedManager] = useState("All");
   const [managerSearch, setManagerSearch] = useState("");
@@ -820,6 +823,12 @@ function AdminView() {
                         {emp.employee_name} ({emp.employee_code})
                       </span>
 
+                      {(modalType === "evaluation_started" || modalType === "evaluation_submitted") && (
+                        <span className="ml-auto shrink-0 no-underline" onClick={(e) => e.stopPropagation()}>
+                          <PreviewGoalsButton onClick={() => setPreview({ code: emp.employee_code, name: emp.employee_name })} />
+                        </span>
+                      )}
+
                       {modalType === "not_participating" && (
                         <div className="ml-auto flex items-center gap-4 shrink-0">
                           <label className="flex items-center gap-1 cursor-pointer">
@@ -850,7 +859,7 @@ function AdminView() {
                               checked={!!participation[emp.employee_code]?.yearly_appraisal_employee}
                               onChange={() => toggleParticipation(emp.employee_code, "yearly_appraisal_employee")}
                             />
-                            <span className="text-[0.65rem]">Yearly Appraisal</span>
+                            <span className="text-[0.65rem]" title="Ticked: Yearly Submission only. Not ticked: Yearly Goals and Q1-Q4, then the Yearly Submission after Q4.">Yearly Appraisal</span>
                           </label>
                         </div>
                       )}
@@ -911,6 +920,7 @@ function AdminView() {
         years={years}
         defaultYear={baseYear}
       />
+      <GoalPreviewDialog employeeCode={preview?.code ?? null} employeeName={preview?.name} year={selectedYear} onClose={() => setPreview(null)} />
     </div>
   );
 }

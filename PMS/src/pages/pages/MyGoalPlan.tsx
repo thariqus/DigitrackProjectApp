@@ -7,9 +7,9 @@ import AddPerspective from "@/components/goalplan/AddPerspective";
 import PerspectiveTable from "@/components/goalplan/PerspectiveTable";
 import GoalTable, { yearFromQuarters } from "@/components/goalplan/GoalTable";
 import QuarterBreakdown from "@/components/goalplan/QuarterBreakdown";
-import { RatingBadge } from "@/components/goalplan/rating";
 import SendDialog from "@/components/goalplan/SendDialog";
 import QuarterResultTable from "@/components/goalplan/QuarterResultTable";
+import GoalsDialog from "@/components/goalplan/GoalsDialog";
 import HistoryPanel, { HistoryButton } from "@/components/goalplan/HistoryPanel";
 import PinnedComment from "@/components/goalplan/PinnedComment";
 import YearSelect from "@/components/goalplan/YearSelect";
@@ -31,6 +31,8 @@ export default function MyGoalPlan() {
   const [view, setView] = useState<"perspectives" | "goals">("perspectives");
   // Goals view tab: the yearly plan, or one approved quarter's achievement.
   const [tab, setTab] = useState("Plan");
+  // The perspective whose goals are open in the pop-up.
+  const [dialog, setDialog] = useState<string | null>(null);
 
   // Only a changed plan resets the form, so adding a perspective keeps unsaved goals.
   useEffect(() => {
@@ -50,6 +52,7 @@ export default function MyGoalPlan() {
   const blockers = sendBlockers(goals);
   const approvedQuarters = data.quarters.filter((q) => q.status === "Approved");
   const shownQuarter = approvedQuarters.find((q) => q.quarter === tab);
+  const dialogPerspective = perspectives.find((p) => p.perspective === dialog);
 
   const save = async (employeeComment = comment) => {
     const name = await saveMyPlan({ year: data.year, goals, employee_comment: employeeComment });
@@ -85,7 +88,8 @@ export default function MyGoalPlan() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {editable && (
+            {/* Save and send only on the Goals step, not on the perspectives. */}
+            {editable && view === "goals" && (
               <>
                 <button type="button" className={BTN_OUTLINE} disabled={busy} onClick={() => run(() => save(), "Saved")}>
                   <Save className="size-4" /> Save draft
@@ -100,7 +104,7 @@ export default function MyGoalPlan() {
             {plan && (
               <>
                 <button type="button" className={`${BTN_OUTLINE} h-8 px-3`} onClick={() => setPanel("review")}>
-                  <MessageSquareText className="size-4" /> Last review
+                  <MessageSquareText className="size-4" /> Audit
                 </button>
                 <HistoryButton onClick={() => setPanel("history")} />
               </>
@@ -112,7 +116,7 @@ export default function MyGoalPlan() {
           {!plan && !data.planning_open && (
             <Notice tone="info" title="Goal planning is not open" message="You can create your yearly goals once HR opens planning." />
           )}
-          {editable && blockers.length > 0 && (
+          {editable && view === "goals" && blockers.length > 0 && (
             <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
               <span className="font-medium text-gray-700">To send for approval: </span>{blockers.join(" · ")}
             </div>
@@ -147,7 +151,6 @@ export default function MyGoalPlan() {
                       <h2 className="font-semibold text-gray-800">Quarterly breakdown</h2>
                       <span className="text-xs text-gray-600">
                         YTD score: <span className="font-semibold text-gray-800">{plan.yearly_score ?? 0}</span> / 100
-                        {plan.provisional_rating && <> · <RatingBadge prefix="Provisional:" rating={plan.provisional_rating} /></>}
                       </span>
                     </div>
                     <QuarterBreakdown quarters={data.quarters} openQuarter={data.open_quarter} />
@@ -194,12 +197,26 @@ export default function MyGoalPlan() {
               {shownQuarter ? (
                 <QuarterResultTable quarter={shownQuarter} perspectives={perspectives} />
               ) : (
-                <GoalTable goals={goals} perspectives={perspectives} editable={editable} onChange={setGoals} showYtd={plan?.status === "Approved"} />
+                <GoalTable goals={goals} perspectives={perspectives} editable={editable} onChange={setGoals} showYtd={plan?.status === "Approved"}
+                  onOpenPerspective={setDialog} />
               )}
             </section>
           )}
         </div>
       </div>
+
+      <GoalsDialog open={!!dialogPerspective} onClose={() => setDialog(null)}
+        title={`${dialog} · goals`}
+        subtitle={<>Perspective {Number(dialogPerspective?.weightage || 0)}% · plan total {sumWeight(goals)}% of 100%</>}
+        actions={editable && (
+          <button type="button" className={BTN_OUTLINE} disabled={busy} onClick={() => run(() => save(), "Saved")}>
+            <Save className="size-4" /> Save draft
+          </button>
+        )}>
+        {dialogPerspective && (
+          <GoalTable goals={goals} perspectives={[dialogPerspective]} editable={editable} onChange={setGoals} showYtd={plan?.status === "Approved"} />
+        )}
+      </GoalsDialog>
 
       <HistoryPanel open={panel !== null} onClose={() => setPanel(null)} commentsOnly={panel === "review"} doctype="JH Goal Plan"
         name={plan?.name} title={`Yearly Goals ${data.year}`} />

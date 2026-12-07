@@ -26,7 +26,7 @@ interface Props {
   doctype: "JH Goal Plan" | "JH Goal Quarterly Review";
   name?: string | null;
   title: string;
-  // Last review: only the comments sent for approval and the manager's decisions, newest first (no draft saves).
+  // Audit: only the comments sent for approval and the manager's decisions, newest first (no draft saves).
   commentsOnly?: boolean;
 }
 
@@ -34,7 +34,7 @@ interface Props {
 export default function HistoryPanel({ open, onClose, doctype, name, title, commentsOnly }: Props) {
   const { data, isLoading } = useGoalHistory(doctype, name, open);
   const events = (data ?? []).filter((e) => !commentsOnly || (e.comment && e.kind !== "saved"));
-  const heading = commentsOnly ? `${title} · last review` : `${title} history`;
+  const heading = commentsOnly ? `${title} · audit` : `${title} history`;
 
   useEffect(() => {
     if (!open) return;

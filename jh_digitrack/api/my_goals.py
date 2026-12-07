@@ -4,8 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from jh_digitrack.api.helpers.goal_access import is_goal_admin, jh_user_of
-from jh_digitrack.api.helpers.goal_rating import rating_for_score
+from jh_digitrack.api.helpers.goal_access import check_uses_goal_plan, is_goal_admin, jh_user_of
 from jh_digitrack.api.helpers.goal_settings import goal_settings, open_year
 
 QUARTERS = ("Q1", "Q2", "Q3", "Q4")
@@ -48,6 +47,7 @@ def plan_response(employee, year=None):
 		),
 		"plan": _plan_payload(plan) if plan else None,
 		"quarters": _quarter_payload(plan) if plan else [],
+		"periods": quarter_periods(year),
 	}
 
 
@@ -83,7 +83,13 @@ def quarter_response(employee, quarter, year=None):
 	year = year or settings.open_year
 	plan_name = _plan_name(employee, year)
 	plan = frappe.get_doc("JH Goal Plan", plan_name) if frappe.db.exists("JH Goal Plan", plan_name) else None
-	response = {"year": year, "quarter": quarter, "is_open": settings.open_quarter == quarter, "plan_approved": False}
+	response = {
+		"year": year,
+		"quarter": quarter,
+		"is_open": settings.open_quarter == quarter,
+		"plan_approved": False,
+		"period": quarter_periods(year).get(quarter),
+	}
 	if not plan:
 		return response
 	response["manager_name"] = plan.manager_name
@@ -218,9 +224,6 @@ def _plan_payload(plan):
 	payload = {field: plan.get(field) for field in PLAN_FIELDS}
 	payload["editable"] = plan.docstatus == 0 and plan.status in EDITABLE_STATUSES
 	payload["approved_by_name"] = frappe.utils.get_fullname(plan.approved_by) if plan.approved_by else None
-	# Provisional: from the YTD score, once a quarter is approved.
-	has_quarter = frappe.db.exists("JH Goal Quarterly Review", {"goal_plan": plan.name, "docstatus": 1})
-	payload["provisional_rating"] = rating_for_score(plan.yearly_score) if has_quarter else None
 	payload["perspectives"] = [
 		{"perspective": p.perspective, "weightage": p.weightage, "weighted_score": p.weighted_score}
 		for p in plan.perspectives
@@ -278,10 +281,27 @@ def _actuals_by_goal(plan_name):
 	return actuals
 
 
+def quarter_periods(year):
+	"""{quarter: {from, to}} from the PMS Settings period table; a quarter has a row once HR opened it."""
+	rows = frappe.get_all(
+		"PMS Settings Table",
+		filters={"parent": "PMS Settings", "year": str(year)},
+		fields=["quaterly", "from_date", "to_date"],
+		ignore_permissions=True,
+	)
+	periods = {}
+	for row in rows:
+		quarter = (row.quaterly or "").split(" ")[-1]
+		if quarter in QUARTERS and row.from_date and row.to_date:
+			periods[quarter] = {"from": str(row.from_date), "to": str(row.to_date)}
+	return periods
+
+
 def _me():
 	me = jh_user_of()
 	if not me:
 		frappe.throw(_("Your login is not linked to an employee record."), frappe.PermissionError)
+	check_uses_goal_plan(me)
 	return me
 
 

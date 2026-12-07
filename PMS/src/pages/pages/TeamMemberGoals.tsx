@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, MessageSquareText, X } from "lucide-react";
+import { ArrowLeft, CalendarCheck, MessageSquareText } from "lucide-react";
 import Notice from "@/components/goalplan/Notice";
 import StatusBadge from "@/components/goalplan/StatusBadge";
 import StatusDot from "@/components/goalplan/StatusDot";
@@ -14,6 +14,7 @@ import { RatingBadge, ratingForScore } from "@/components/goalplan/rating";
 import PinnedComment from "@/components/goalplan/PinnedComment";
 import HistoryPanel from "@/components/goalplan/HistoryPanel";
 import DecisionDialog, { type Decision } from "@/components/goalplan/DecisionDialog";
+import YearlyReviewDialog from "@/components/goalplan/YearlyReviewDialog";
 import { useGoalYear } from "@/hooks/goalYear";
 import { BTN_OUTLINE, BTN_PRIMARY } from "@/components/goalplan/fields";
 import { approveGoal, markSeen, rejectGoal, useMemberPlan, useMemberQuarter, type GoalStatus } from "@/hooks/goalplan";
@@ -37,6 +38,8 @@ export default function TeamMemberGoals() {
   const [busy, setBusy] = useState(false);
   const [ratings, setRatings] = useState<TextRatings>({});
   const [reviewOpen, setReviewOpen] = useState(false);
+  // The employee's yearly submission, in a pop-up: opens by itself once Q4 is approved.
+  const [yearlyOpen, setYearlyOpen] = useState(false);
 
   // Opening the preview marks what the employee sent so far as seen.
   useEffect(() => {
@@ -88,6 +91,8 @@ export default function TeamMemberGoals() {
       await Promise.all(
         ["member-plan", "member-quarter", "team-goals", "goal-history"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))
       );
+      // Approving Q4 completes the year: the manager fills in the yearly submission next.
+      if (choice === "approve" && quarterTab === "Q4") setYearlyOpen(true);
     } catch {
       // The API client already shows the server's message.
     } finally {
@@ -113,16 +118,21 @@ export default function TeamMemberGoals() {
             {canDecide && (
               <>
                 <button type="button" className={BTN_OUTLINE} disabled={busy} onClick={() => setDecision("reject")}>
-                  <X className="size-4" /> Reject
+                  Reject
                 </button>
                 <button type="button" className={BTN_PRIMARY} disabled={busy || unrated > 0}
                   title={unrated ? "Rate every Text goal first" : undefined} onClick={() => setDecision("approve")}>
-                  <Check className="size-4" /> Approve
+                  Approve
                 </button>
               </>
             )}
+            {quarterStatus.Q4 === "Approved" && (
+              <button type="button" className={`${BTN_OUTLINE} h-8 px-3`} onClick={() => setYearlyOpen(true)}>
+                <CalendarCheck className="size-4" /> Yearly Submission
+              </button>
+            )}
             <button type="button" className={`${BTN_OUTLINE} h-8 px-3`} disabled={!record.name} onClick={() => setReviewOpen(true)}>
-              <MessageSquareText className="size-4" /> Last review
+              <MessageSquareText className="size-4" /> Audit
             </button>
           </div>
         </div>
@@ -186,6 +196,8 @@ export default function TeamMemberGoals() {
 
       <DecisionDialog decision={decision} subject={quarterTab ? `${data.employee_name}'s ${quarterTab}` : `${data.employee_name}'s yearly plan`}
         busy={busy} onClose={() => setDecision(null)} onConfirm={decide} />
+      <YearlyReviewDialog open={yearlyOpen} onClose={() => setYearlyOpen(false)} goalPlan={plan.name}
+        year={String(data.year)} employeeName={data.employee_name} />
       <HistoryPanel open={reviewOpen} onClose={() => setReviewOpen(false)} doctype={record.doctype} name={record.name}
         title={record.label} commentsOnly />
     </div>

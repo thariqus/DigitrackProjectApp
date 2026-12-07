@@ -60,4 +60,6 @@ export interface PMSEmployee {
 
 	/** Super Admin : Check */
 	super_admin?: 0 | 1
+	/** Yearly Appraisal Employee : Check - only the Yearly Submission, no goal plan or quarters */
+	yearly_appraisal_employee?: 0 | 1
 }

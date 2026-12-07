@@ -37,7 +37,7 @@ export default function GoalAttachment({ id, url, reviewName, editable, onChange
   };
 
   return (
-    <div className="min-w-0 flex-[1_1_200px]">
+    <div className="min-w-0">
       <FieldLabel htmlFor={id}>Supporting document</FieldLabel>
       <div className="mt-1 flex min-h-8 items-center gap-2 text-sm">
         {url ? (

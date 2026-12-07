@@ -1,7 +1,8 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import type { PlanPerspective, QuarterInfo } from "@/hooks/goalplan";
-import { AddedTag, GoalDetailRow, GoalNameCell } from "./GoalCells";
+import { AddedTag, GoalDetailPanel, GoalNameCell } from "./GoalCells";
 import GoalAttachment from "./GoalAttachment";
+import { uomLabel } from "./fields";
 
 interface Props {
   quarter: QuarterInfo;
@@ -14,14 +15,17 @@ const COLUMNS = 9;
 export default function QuarterResultTable({ quarter, perspectives }: Props) {
   const items = quarter.items ?? [];
   const [active, setActive] = useState<number | null>(null);
+  const open = active !== null ? items[active] : undefined;
 
   return (
-    <div className="min-h-40 w-full flex-1 overflow-auto rounded-lg border">
+    // The table, and the open goal's details in a panel on its right.
+    <div className="flex min-h-40 w-full flex-1">
+      <div className="min-w-0 flex-1 overflow-auto rounded-lg border">
       <table className="w-full min-w-[900px] table-fixed text-sm">
         <thead className="sticky top-0 z-10 border-b bg-gray-50 text-xs text-gray-600">
           <tr>
             <th className="w-1/4 px-3 py-3 text-left">Goal</th>
-            <th className="w-28 px-1 py-3 text-center">UOM</th>
+            <th className="w-20 px-1 py-3 text-center">UOM</th>
             <th className="px-1 py-3 text-center">U/D</th>
             <th className="px-1 py-3 text-right leading-tight">Weightage %</th>
             <th className="px-1 py-3 text-right leading-tight">{quarter.quarter} target</th>
@@ -45,13 +49,12 @@ export default function QuarterResultTable({ quarter, perspectives }: Props) {
                 <td className="px-3 py-2 text-right text-xs font-semibold text-gray-800">{round(score)}</td>
               </tr>,
               ...rows.map(({ item, index }) => (
-                <Fragment key={index}>
-                  <tr className={`align-top cursor-pointer ${active === index ? "" : "border-b"}`} onClick={() => setActive(index)}>
+                  <tr key={index} className={`align-top cursor-pointer border-b ${active === index ? "bg-rose-50/40" : "hover:bg-gray-50/60"}`} onClick={() => setActive(index)}>
                     <GoalNameCell label="Goal" value={item.goal} editable={false} expanded={active === index}
                       onToggle={() => setActive(active === index ? null : index)} onChange={() => {}}>
                       {item.added_in && <AddedTag quarter={item.added_in} />}
                     </GoalNameCell>
-                    <td className="px-1 py-2 text-center">{item.uom || "-"}</td>
+                    <td className="px-1 py-2 text-center">{uomLabel(item.uom)}</td>
                     <td className="px-1 py-2 text-center">{item.direction}</td>
                     <td className="px-1 py-2 text-right">{item.weightage}%</td>
                     <td className="px-1 py-2 text-right">{item.uom === "Text" ? "-" : item.target}</td>
@@ -60,13 +63,6 @@ export default function QuarterResultTable({ quarter, perspectives }: Props) {
                     <td className="px-1 py-2 text-right text-gray-600">{item.ytd_pct ?? 0}%</td>
                     <td className="px-3 py-2 text-right">{item.weighted_score ?? 0}</td>
                   </tr>
-                  {active === index && (
-                    <GoalDetailRow id={`rgoal-${index}`} columns={COLUMNS} description={item.description} measure={item.measure}
-                      editable={false} onDescription={() => {}} onMeasure={() => {}} support={item.support_required} onSupport={() => {}}>
-                      <GoalAttachment id={`rgoal-${index}-doc`} url={item.attachment} editable={false} onChange={() => {}} />
-                    </GoalDetailRow>
-                  )}
-                </Fragment>
               )),
             ];
           })}
@@ -81,6 +77,12 @@ export default function QuarterResultTable({ quarter, perspectives }: Props) {
           </tr>
         </tfoot>
       </table>
+      </div>
+      <GoalDetailPanel id={`rgoal-${active}`} open={!!open} goal={open?.goal} onClose={() => setActive(null)}
+        description={open?.description} measure={open?.measure} editable={false} onDescription={() => {}} onMeasure={() => {}}
+        support={open?.support_required} onSupport={() => {}}>
+        {open && <GoalAttachment id={`rgoal-${active}-doc`} url={open.attachment} editable={false} onChange={() => {}} />}
+      </GoalDetailPanel>
     </div>
   );
 }

@@ -1,9 +1,9 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { PlanPerspective, QuarterItem } from "@/hooks/goalplan";
-import { DirectionSelect, IconButton, NUMBER_CLASS, NumberInput, UomSelect } from "./fields";
+import { DirectionSelect, IconButton, NUMBER_CLASS, NumberInput, UomSelect, uomLabel } from "./fields";
 import { goalWeightLeft, limitWeight, sumWeight } from "./weightage";
-import { AddedTag, GoalDetailRow, GoalNameCell } from "./GoalCells";
+import { AddedTag, GoalDetailPanel, GoalNameCell, PerspectiveName, openRowOnClick } from "./GoalCells";
 import { achievementOf, ytdOf } from "./ytd";
 import GoalAttachment from "./GoalAttachment";
 
@@ -23,6 +23,7 @@ interface Props {
   ratings?: TextRatings;
   onRate?: (name: string, rating: string) => void;
   reviewName?: string | null; // saved quarter; documents can be attached once it exists
+  onOpenPerspective?: (perspective: string) => void; // clicking a perspective opens its goals in a pop-up
 }
 
 // Same rule as the server: U = actual / target, D = target / actual (an actual of 0 on D is 100%).
@@ -35,10 +36,12 @@ export function quarterYtd(item: QuarterItem, approved: boolean, rating?: string
   return ytdOf(item, isRated(rating) ? Number(rating) : null);
 }
 
-export default function QuarterGoalTable({ quarter, items, perspectives, editable, approved = false, onChange, ratings = {}, onRate, reviewName }: Props) {
+export default function QuarterGoalTable({ quarter, items, perspectives, editable, approved = false, onChange, ratings = {}, onRate, reviewName, onOpenPerspective }: Props) {
   const columns = editable ? 12 : 11;
-  // Only the goal being worked on shows its Description and Measure.
+  // Only the goal being worked on shows its details, in the side panel.
   const [active, setActive] = useState<number | null>(null);
+  const open = active !== null ? items[active] : undefined;
+  const openIsNew = !!open && !open.plan_item;
   const update = (index: number, patch: Partial<QuarterItem>) =>
     onChange(items.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   const addGoal = (p: PlanPerspective) => {
@@ -47,19 +50,21 @@ export default function QuarterGoalTable({ quarter, items, perspectives, editabl
   };
 
   return (
-    <div className="min-h-40 w-full flex-1 overflow-auto rounded-lg border">
+    // The table, and the open goal's details in a panel on its right.
+    <div className="flex min-h-40 w-full flex-1">
+      <div className="min-w-0 flex-1 overflow-auto rounded-lg border">
       <table className="w-full min-w-[1200px] table-fixed text-sm">
         <thead className="sticky top-0 z-10 border-b bg-gray-50 text-xs text-gray-600">
           <tr>
             <th className="w-1/4 px-3 py-3 text-left">Goal</th>
-            <th className="w-28 px-1 py-3 text-center">UOM</th>
+            <th className="w-20 px-1 py-3 text-center">UOM</th>
             <th className="px-1 py-3 text-center">U/D</th>
             <th className="px-1 py-3 text-right leading-tight">Weightage %</th>
             <th className="px-1 py-3 text-right leading-tight">Yearly target</th>
             <th className="px-1 py-3 text-right leading-tight">{quarter} target</th>
             <th className="px-1 py-3 text-right leading-tight">Actual</th>
             <th className="px-1 py-3 text-right leading-tight">Achievement</th>
-            <th className="border-l px-1 py-3 text-right leading-tight">YTD target</th>
+            <th className="px-1 py-3 text-right leading-tight">YTD target</th>
             <th className="px-1 py-3 text-right leading-tight">YTD actual</th>
             <th className="px-1 py-3 text-right leading-tight">YTD %</th>
             {editable && <th className="w-12 px-2 py-3" />}
@@ -74,7 +79,7 @@ export default function QuarterGoalTable({ quarter, items, perspectives, editabl
                 <td colSpan={columns} className="px-3 py-2">
                   <div className="flex items-center justify-between gap-3 text-xs">
                     <span>
-                      <span className="font-semibold text-gray-800">{p.perspective}</span>
+                      <PerspectiveName name={p.perspective} onOpen={onOpenPerspective} />
                       <span className="text-gray-500"> · {p.weightage}% (fixed)</span>
                       <span className={`ml-2 ${total === Number(p.weightage) ? "text-st-approved" : "text-st-rejected"}`}>goals {total} of {p.weightage}%</span>
                     </span>
@@ -93,9 +98,8 @@ export default function QuarterGoalTable({ quarter, items, perspectives, editabl
                 const ownTarget = isNew || !!item.added_in;
                 const ytd = quarterYtd(item, approved, ratings[item.name ?? ""]);
                 return (
-                  <Fragment key={index}>
-                  <tr className={`align-top cursor-pointer ${active === index ? "" : "border-b"}`}
-                    onClick={() => setActive(index)} onFocus={() => setActive(index)}>
+                  <tr key={index} className={`align-top cursor-pointer border-b ${active === index ? "bg-rose-50/40" : "hover:bg-gray-50/60"}`}
+                    onClick={openRowOnClick(active, index, setActive)} onFocus={openRowOnClick(active, index, setActive)}>
                       <GoalNameCell label="Goal" value={item.goal} editable={editable && isNew} expanded={active === index}
                         onToggle={() => setActive(active === index ? null : index)}
                         onChange={(v) => update(index, { goal: v })}>
@@ -104,7 +108,7 @@ export default function QuarterGoalTable({ quarter, items, perspectives, editabl
                       <td className="px-1 py-2 text-center">
                         {editable && isNew
                           ? <UomSelect value={item.uom} onChange={(uom) => update(index, uom === "Text" ? { uom, target: 0, actual: 0 } : { uom })} />
-                          : item.uom || "-"}
+                          : uomLabel(item.uom)}
                       </td>
                       <td className="px-1 py-2 text-center">
                         {editable && isNew ? (
@@ -126,34 +130,35 @@ export default function QuarterGoalTable({ quarter, items, perspectives, editabl
                           : editable ? <NumberInput label="Actual" value={item.actual} onChange={(v) => update(index, { actual: v })} className="w-11" quiet /> : item.actual}
                       </td>
                       <td className="px-1 py-2 text-right font-medium">{isText && !approved ? "-" : `${achievement(item)}%`}</td>
-                      <td className="border-l px-1 py-2 text-right text-gray-500">{isText ? "-" : ytd.target}</td>
+                      <td className="px-1 py-2 text-right text-gray-500">{isText ? "-" : ytd.target}</td>
                       <td className="px-1 py-2 text-right text-gray-500">{isText ? `${ytd.actual}%` : ytd.actual}</td>
                       <td className="px-1 py-2 text-right font-medium">{ytd.pct}%</td>
                       {editable && (
                         <td className="px-1 py-2 text-center">
                           {isNew && (
-                            <IconButton label={`Delete ${item.goal || "goal"}`} onClick={() => onChange(items.filter((_, i) => i !== index))}>
+                            <IconButton label={`Delete ${item.goal || "goal"}`} onClick={() => { setActive(null); onChange(items.filter((_, i) => i !== index)); }}>
                               <Trash2 className="size-4" />
                             </IconButton>
                           )}
                         </td>
                       )}
                     </tr>
-                    {active === index && (
-                      <GoalDetailRow id={`qgoal-${index}`} columns={columns} description={item.description} measure={item.measure}
-                        editable={editable && isNew} onDescription={(v) => update(index, { description: v })} onMeasure={(v) => update(index, { measure: v })}
-                        support={item.support_required} supportEditable={editable} onSupport={(v) => update(index, { support_required: v })}>
-                        <GoalAttachment id={`qgoal-${index}-doc`} url={item.attachment} reviewName={reviewName} editable={editable}
-                          onChange={(url) => update(index, { attachment: url })} />
-                      </GoalDetailRow>
-                    )}
-                  </Fragment>
                 );
               }),
             ];
           })}
         </tbody>
       </table>
+      </div>
+      <GoalDetailPanel id={`qgoal-${active}`} open={!!open} goal={open?.goal} onClose={() => setActive(null)}
+        description={open?.description} measure={open?.measure} editable={editable && openIsNew}
+        onDescription={(v) => update(active!, { description: v })} onMeasure={(v) => update(active!, { measure: v })}
+        support={open?.support_required} supportEditable={editable} onSupport={(v) => update(active!, { support_required: v })}>
+        {open && (
+          <GoalAttachment id={`qgoal-${active}-doc`} url={open.attachment} reviewName={reviewName} editable={editable}
+            onChange={(url) => update(active!, { attachment: url })} />
+        )}
+      </GoalDetailPanel>
     </div>
   );
 }
