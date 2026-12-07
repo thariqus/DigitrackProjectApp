@@ -26,6 +26,7 @@ import {
 } from 'react-icons/io5';
 import Pagination from '@/components/Pagination';
 import { StageReviewCard } from '@/components/StageReviewReadOnly';
+import GoalPreviewDialog, { PreviewGoalsButton } from '@/components/goalplan/GoalPreviewDialog';
 
 const MAX_REVIEW_FILES = 4;
 const MAX_COMMENT_LENGTH = 500;
@@ -77,11 +78,16 @@ const FLAG_FIELDS: Record<ReviewFlagKey, string> = {
   pip: "pip",
 };
  
-function ManagerYearlySubmission() {
+// `goalPlan` and `year` show only the review of that goal plan's employee, without the list
+// controls: used in the pop-up the manager gets on approving Q4 (Goal Approvals).
+function ManagerYearlySubmission({ goalPlan, year }: { goalPlan?: string; year?: string } = {}) {
  
-    const [selectedYear, setSelectedYear] = useState("");
+    const [selectedYear, setSelectedYear] = useState(year ?? "");
     const [searchTerm, setSearchTerm] = useState("");
+    // The employee whose goals are open in the preview pop-up.
+    const [preview, setPreview] = useState<{ code: string; name: string } | null>(null);
     const [excludeComment, setExcludeComment] = useState(false);
+    const [yearlyAppraisalOnly, setYearlyAppraisalOnly] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
     const [rowsPerPage, setRowsPerPage] = useState(10);
     const [sortField, setSortField] = useState<"id" | "designation" | null>(null);
@@ -454,6 +460,8 @@ function ManagerYearlySubmission() {
     };
  
     const filteredEmployees = evaluations.filter((emp: any) => {
+      if (goalPlan) return emp.goal_plan === goalPlan;
+      if (yearlyAppraisalOnly && !emp.yearly_appraisal_employee) return false;
       const term = searchTerm.trim().toLowerCase();
       if (!term) return true;
       return (
@@ -493,8 +501,17 @@ function ManagerYearlySubmission() {
       if (page >= 1 && page <= totalPages) setCurrentPage(page);
     };
  
+  if (goalPlan && !loading && filteredEmployees.length === 0) {
+    return (
+      <p className="py-6 text-center text-sm text-gray-500">
+        The yearly submission for this employee is not ready yet. Open it later from Yearly Submission.
+      </p>
+    );
+  }
+
   return (
-    <div className="bg-white min-h-screen border rounded-lg px-6 py-2">
+    <div className={goalPlan ? "bg-white" : "bg-white min-h-screen border rounded-lg px-6 py-2"}>
+      {!goalPlan && (<>
       {/* Header */}
       <div className="flex items-center pb-2">
         <h1 className="text-primary font-semibold mr-4">Yearly Submission</h1>
@@ -524,6 +541,18 @@ function ManagerYearlySubmission() {
               className="w-full text-[0.65rem] focus:outline-none"
             />
           </div>
+
+{/* Yearly appraisal employees have only the Yearly Submission (no goal plan or Q1-Q4). */}
+          <label className="flex items-center gap-1.5 text-[0.65rem] text-gray-600 select-none cursor-pointer whitespace-nowrap"
+            title="Show only employees on the yearly appraisal, without yearly goals and quarters">
+            <input
+              type="checkbox"
+              checked={yearlyAppraisalOnly}
+              onChange={(e) => { setYearlyAppraisalOnly(e.target.checked); setCurrentPage(1); }}
+              className="h-3.5 w-3.5 rounded border-gray-300 text-primary accent-primary focus:ring-primary"
+            />
+            Yearly appraisal only
+          </label>
 
           {hasSubmittedRows && (
             <label className="flex items-center gap-1.5 text-[0.65rem] text-gray-600 select-none cursor-pointer whitespace-nowrap">
@@ -563,6 +592,17 @@ function ManagerYearlySubmission() {
           </button>
  
       </div>
+      </>)}
+      {goalPlan ? (
+        <div className="mt-1 mb-1 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+          Rate the year and save. Your review is kept in Yearly Submission, where you submit it
+          {enableYearlyAppraisal ? "." : " once HR enables the yearly appraisal."}
+        </div>
+      ) : !enableYearlyAppraisal && (
+        <div className="mt-1 mb-1 rounded-md border border-st-pending-line bg-st-pending-soft px-3 py-2 text-xs text-st-pending">
+          Yearly appraisal is not enabled yet. You can fill in and save reviews as drafts; Submit opens once HR enables it.
+        </div>
+      )}
        <div className="border rounded-lg w-full mt-1">
          {/* Table */}
         <table className="w-full table-fixed text-left">
@@ -618,7 +658,9 @@ function ManagerYearlySubmission() {
                   existingFiles.length + review.files.length >= MAX_REVIEW_FILES;
                 const rowErrors = validationErrors[rowKey];
                 const isSubmitted = REPORTING_MANAGER_DONE_STATUSES.includes(emp.status);
-                const isRowLocked = isSubmitted || !enableYearlyAppraisal || !isCurrentYear;
+                // Editing and saving (draft) are open any time; submitting waits for Enable Yearly Appraisal.
+                const isRowLocked = isSubmitted || !isCurrentYear;
+                const submitLocked = isRowLocked || !enableYearlyAppraisal;
                 // Functional/skip-level review stages are auto-skipped when that manager is
                 // the same person as the reporting manager, so no rating/comment is ever
                 // recorded for the stage — only show it once it actually has data.
@@ -639,6 +681,9 @@ function ManagerYearlySubmission() {
                   <tr key={rowKey} className="border-b text-xs align-top transition">
                     <td className="px-4 py-3 break-words" title={`${emp.employee_code} / ${emp.employee_name}`}>
                       {emp.employee_code} / {emp.employee_name}
+                      {emp.goal_plan && (
+                        <div><PreviewGoalsButton onClick={() => setPreview({ code: emp.employee_code, name: emp.employee_name })} /></div>
+                      )}
                     </td>
                     <td className="px-4 py-3 break-words" title={emp.designation_name || "-"}>
                       {emp.designation_name || "-"}
@@ -895,16 +940,19 @@ function ManagerYearlySubmission() {
                       >
                           <FaRegSave className="h-4 w-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSubmitReview(rowKey, emp.employee_code)}
-                        disabled={savingDocname === rowKey || submittingDocname === rowKey || isSubmitting || isRowLocked}
-                        className="inline-flex items-center justify-center rounded-md p-1.5 text-gray-500 transition hover:bg-secondary/60 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
-                        aria-label="Submit review"
-                        title="Submit review"
-                      >
-                        <TiTickOutline className="h-5 w-5" />
-                      </button>
+                      {/* The Q4 pop-up only saves; submitting is done in Yearly Submission. */}
+                      {!goalPlan && (
+                        <button
+                          type="button"
+                          onClick={() => handleSubmitReview(rowKey, emp.employee_code)}
+                          disabled={savingDocname === rowKey || submittingDocname === rowKey || isSubmitting || submitLocked}
+                          className="inline-flex items-center justify-center rounded-md p-1.5 text-gray-500 transition hover:bg-secondary/60 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                          aria-label="Submit review"
+                          title={!enableYearlyAppraisal && !isRowLocked ? "Submit opens once HR enables the yearly appraisal" : "Submit review"}
+                        >
+                          <TiTickOutline className="h-5 w-5" />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -914,15 +962,16 @@ function ManagerYearlySubmission() {
         </table>
  
         {/* Pagination */}
-        <Pagination
+        {!goalPlan && <Pagination
           rowsPerPage={rowsPerPage}
           setRowsPerPage={setRowsPerPage}
           currentPage={currentPage}
           setCurrentPage={setCurrentPage}
           totalPages={totalPages}
           handlePageChange={handlePageChange}
-        />
+        />}
        </div>
+      <GoalPreviewDialog employeeCode={preview?.code ?? null} employeeName={preview?.name} year={selectedYear} onClose={() => setPreview(null)} />
     </div>
   )
 }

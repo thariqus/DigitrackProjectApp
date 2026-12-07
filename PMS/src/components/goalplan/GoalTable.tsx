@@ -1,9 +1,9 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { PlanGoal, PlanPerspective } from "@/hooks/goalplan";
-import { DirectionSelect, IconButton, NumberInput, UomSelect } from "./fields";
+import { DirectionSelect, IconButton, NumberInput, UomSelect, uomLabel } from "./fields";
 import { limitWeight, sumWeight, weightLeft } from "./weightage";
-import { AddedTag, GoalDetailRow, GoalNameCell } from "./GoalCells";
+import { AddedTag, GoalDetailPanel, GoalNameCell, PerspectiveName, openRowOnClick } from "./GoalCells";
 
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"] as const;
 type QuarterField = "q1_target" | "q2_target" | "q3_target" | "q4_target";
@@ -15,14 +15,18 @@ interface Props {
   editable: boolean;
   onChange: (goals: PlanGoal[]) => void;
   showYtd?: boolean; // approved plan: year to date from the approved quarters
+  onOpenPerspective?: (perspective: string) => void; // clicking a perspective opens its goals in a pop-up
 }
 
-export default function GoalTable({ goals, perspectives, editable, onChange, showYtd = false }: Props) {
+export default function GoalTable({ goals, perspectives, editable, onChange, showYtd = false, onOpenPerspective }: Props) {
   const ytd = showYtd && !editable;
   const columns = 9 + (editable ? 1 : 0) + (ytd ? 3 : 0);
-  const total = sumWeight(goals);
-  // Only the goal being worked on shows its Description and Measure.
+  // One perspective (the perspective's pop-up) totals its own goals; the full table totals the plan.
+  const single = perspectives.length === 1 ? perspectives[0].perspective : null;
+  const total = sumWeight(single ? goals.filter((g) => g.perspective === single) : goals);
+  // Only the goal being worked on shows its details, in the side panel.
   const [active, setActive] = useState<number | null>(null);
+  const open = active !== null ? goals[active] : undefined;
   const update = (index: number, patch: Partial<PlanGoal>) =>
     onChange(goals.map((g, i) => (i === index ? { ...g, ...patch } : g)));
   const weightOthersLeave = (index: number) => weightLeft(100, goals.filter((_, i) => i !== index));
@@ -38,12 +42,14 @@ export default function GoalTable({ goals, perspectives, editable, onChange, sho
     editable ? <NumberInput label={label} value={value} onChange={onValue} className={width} quiet /> : value;
 
   return (
-    <div className="min-h-40 w-full flex-1 overflow-auto rounded-lg border">
+    // The table, and the open goal's details in a panel on its right.
+    <div className="flex min-h-40 w-full flex-1">
+      <div className="min-w-0 flex-1 overflow-auto rounded-lg border">
       <table className={`w-full ${ytd ? "min-w-[1200px]" : "min-w-[1000px]"} table-fixed text-sm`}>
         <thead className="sticky top-0 z-10 border-b bg-gray-50 text-xs text-gray-600">
           <tr>
             <th className="w-1/4 px-3 py-3 text-left">Goal{editable && <span className="text-red-600"> *</span>}</th>
-            <th className="w-28 px-1 py-3 text-center">UOM{editable && <span className="text-red-600"> *</span>}</th>
+            <th className="w-20 px-1 py-3 text-center">UOM{editable && <span className="text-red-600"> *</span>}</th>
             <th className="px-1 py-3 text-center">U/D</th>
             <th className="px-1 py-3 text-right leading-tight">Weightage %</th>
             <th className="px-1 py-3 text-right leading-tight">Yearly target</th>
@@ -69,7 +75,7 @@ export default function GoalTable({ goals, perspectives, editable, onChange, sho
               <tr key={`${p.perspective}-head`} className="border-b bg-rose-50/60">
                 <td colSpan={columns} className="px-3 py-2">
                   <div className="flex items-center gap-2 text-xs">
-                    <span className="font-semibold text-gray-800">{p.perspective}</span>
+                    <PerspectiveName name={p.perspective} onOpen={onOpenPerspective} />
                     <span className="font-medium text-gray-600">{Number(p.weightage || 0)}%</span>
                     {editable && (
                       <button type="button" aria-label={`Add goal to ${p.perspective}`} title="Add goal"
@@ -82,16 +88,15 @@ export default function GoalTable({ goals, perspectives, editable, onChange, sho
                 </td>
               </tr>,
               ...rows.map(({ goal, index }) => (
-                <Fragment key={index}>
-                <tr className={`align-top cursor-pointer ${active === index ? "" : "border-b"}`}
-                  onClick={() => setActive(index)} onFocus={() => setActive(index)}>
+                <tr key={index} className={`align-top cursor-pointer border-b ${active === index ? "bg-rose-50/40" : "hover:bg-gray-50/60"}`}
+                  onClick={openRowOnClick(active, index, setActive)} onFocus={openRowOnClick(active, index, setActive)}>
                   <GoalNameCell label="Goal" value={goal.goal} editable={editable} expanded={active === index}
                     onToggle={() => setActive(active === index ? null : index)}
                     onChange={(v) => update(index, { goal: v })}>
                     {goal.added_in && <AddedTag quarter={goal.added_in} />}
                   </GoalNameCell>
                   <td className="px-1 py-2 text-center">
-                    {editable ? <UomSelect value={goal.uom} onChange={(v) => setUom(index, v)} /> : goal.uom || "-"}
+                    {editable ? <UomSelect value={goal.uom} onChange={(v) => setUom(index, v)} /> : uomLabel(goal.uom)}
                   </td>
                   <td className="px-1 py-2 text-center">
                     {editable ? (
@@ -116,18 +121,12 @@ export default function GoalTable({ goals, perspectives, editable, onChange, sho
                   )}
                   {editable && (
                     <td className="px-1 py-2 text-center">
-                      <IconButton label={`Delete ${goal.goal || "goal"}`} onClick={() => onChange(goals.filter((_, i) => i !== index))}>
+                      <IconButton label={`Delete ${goal.goal || "goal"}`} onClick={() => { setActive(null); onChange(goals.filter((_, i) => i !== index)); }}>
                         <Trash2 className="size-4" />
                       </IconButton>
                     </td>
                   )}
                 </tr>
-                {active === index && (
-                  <GoalDetailRow id={`goal-${index}`} columns={columns} description={goal.description} measure={goal.measure}
-                    editable={editable} onDescription={(v) => update(index, { description: v })} onMeasure={(v) => update(index, { measure: v })}
-                    support={goal.support_required} supportEditable={editable} onSupport={(v) => update(index, { support_required: v })} />
-                )}
-                </Fragment>
               )),
             ];
           })}
@@ -137,12 +136,17 @@ export default function GoalTable({ goals, perspectives, editable, onChange, sho
         </tbody>
         <tfoot className="sticky bottom-0 z-10 border-t bg-gray-50 text-sm font-semibold">
           <tr>
-            <td colSpan={3} className="px-3 py-2 text-gray-800">Total (must be 100%)</td>
-            <td className={`px-2 py-2 text-right ${total === 100 ? "text-st-approved" : "text-st-rejected"}`}>{total}%</td>
+            <td colSpan={3} className="px-3 py-2 text-gray-800">{single ? `${single} total` : "Total (must be 100%)"}</td>
+            <td className={`px-2 py-2 text-right ${single ? "text-gray-800" : total === 100 ? "text-st-approved" : "text-st-rejected"}`}>{total}%</td>
             <td colSpan={columns - 4} />
           </tr>
         </tfoot>
       </table>
+      </div>
+      <GoalDetailPanel id={`goal-${active}`} open={!!open} goal={open?.goal} onClose={() => setActive(null)}
+        description={open?.description} measure={open?.measure} editable={editable}
+        onDescription={(v) => update(active!, { description: v })} onMeasure={(v) => update(active!, { measure: v })}
+        support={open?.support_required} supportEditable={editable} onSupport={(v) => update(active!, { support_required: v })} />
     </div>
   );
 }

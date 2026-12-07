@@ -17,6 +17,7 @@ import {
 } from 'react-icons/io5';
 import Pagination from '@/components/Pagination';
 import { StageReviewCard } from '@/components/StageReviewReadOnly';
+import GoalPreviewDialog, { PreviewGoalsButton } from '@/components/goalplan/GoalPreviewDialog';
 
 const MAX_COMMENT_LENGTH = 500;
 
@@ -51,7 +52,10 @@ function FunctionalOrSkiplevelYearlysubmission() {
 
   const [selectedYear, setSelectedYear] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  // The employee whose goals are open in the preview pop-up.
+  const [preview, setPreview] = useState<{ code: string; name: string } | null>(null);
   const [excludeComment, setExcludeComment] = useState(false);
+  const [yearlyAppraisalOnly, setYearlyAppraisalOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [sortField, setSortField] = useState<"id" | "designation" | null>(null);
@@ -275,6 +279,7 @@ function FunctionalOrSkiplevelYearlysubmission() {
   };
 
   const filteredEmployees = evaluations.filter((emp: any) => {
+    if (yearlyAppraisalOnly && !emp.yearly_appraisal_employee) return false;
     const term = searchTerm.trim().toLowerCase();
     if (!term) return true;
     return (
@@ -346,6 +351,18 @@ function FunctionalOrSkiplevelYearlysubmission() {
           />
         </div>
 
+{/* Yearly appraisal employees have only the Yearly Submission (no goal plan or Q1-Q4). */}
+        <label className="flex items-center gap-1.5 text-[0.65rem] text-gray-600 select-none cursor-pointer whitespace-nowrap"
+          title="Show only employees on the yearly appraisal, without yearly goals and quarters">
+          <input
+            type="checkbox"
+            checked={yearlyAppraisalOnly}
+            onChange={(e) => { setYearlyAppraisalOnly(e.target.checked); setCurrentPage(1); }}
+            className="h-3.5 w-3.5 rounded border-gray-300 text-primary accent-primary focus:ring-primary"
+          />
+          Yearly appraisal only
+        </label>
+
         {hasSubmittedRows && (
           <label className="flex items-center gap-1.5 text-[0.65rem] text-gray-600 select-none cursor-pointer whitespace-nowrap">
             <input
@@ -370,6 +387,11 @@ function FunctionalOrSkiplevelYearlysubmission() {
         </button>
 
       </div>
+      {!enableYearlyAppraisal && (
+        <div className="mt-1 mb-1 rounded-md border border-st-pending-line bg-st-pending-soft px-3 py-2 text-xs text-st-pending">
+          Yearly appraisal is not enabled yet. You can fill in and save reviews as drafts; Submit opens once HR enables it.
+        </div>
+      )}
       <div className="border rounded-lg w-full mt-1">
         {/* Table */}
         <table className="w-full table-fixed text-left">
@@ -420,7 +442,9 @@ function FunctionalOrSkiplevelYearlysubmission() {
                 const isFunctionalReviewer = emp.reviewer_role === "functional";
                 const isSkipLevelReviewer = emp.reviewer_role === "skip_level";
                 const rowIsOwnTurn = isOwnTurn(emp);
-                const isRowLocked = !enableYearlyAppraisal || !rowIsOwnTurn || !isCurrentYear;
+                // Editing and saving (draft) are open on your turn; submitting waits for Enable Yearly Appraisal.
+                const isRowLocked = !rowIsOwnTurn || !isCurrentYear;
+                const submitLocked = isRowLocked || !enableYearlyAppraisal;
                 const managerAttachments = emp.attachments || [];
                 const rowErrors = validationErrors[rowKey];
                 const ownStageLabel = isFunctionalReviewer ? "Functional Manager Review" : "Skip Level Manager Review";
@@ -438,6 +462,9 @@ function FunctionalOrSkiplevelYearlysubmission() {
                   <tr key={rowKey} className="border-b text-xs align-top transition">
                     <td className="px-4 py-3 break-words" title={`${emp.employee_code} / ${emp.employee_name}`}>
                       {emp.employee_code} / {emp.employee_name}
+                      {emp.goal_plan && (
+                        <div><PreviewGoalsButton onClick={() => setPreview({ code: emp.employee_code, name: emp.employee_name })} /></div>
+                      )}
                     </td>
                     <td className="px-4 py-3 break-words" title={emp.designation_name || "-"}>
                       {emp.designation_name || "-"}
@@ -574,7 +601,8 @@ function FunctionalOrSkiplevelYearlysubmission() {
                       <button
                         type="button"
                         onClick={() => handleSubmitReview(rowKey, emp.employee_code)}
-                        disabled={isRowLocked || savingDocname === rowKey || submittingDocname === rowKey}
+                        disabled={submitLocked || savingDocname === rowKey || submittingDocname === rowKey}
+                        title={!enableYearlyAppraisal && !isRowLocked ? "Submit opens once HR enables the yearly appraisal" : undefined}
                         className="inline-flex items-center justify-center rounded-md text-gray-500 transition hover:bg-secondary/60 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
                         aria-label="Submit review"
                       >
@@ -598,6 +626,7 @@ function FunctionalOrSkiplevelYearlysubmission() {
           handlePageChange={handlePageChange}
         />
       </div>
+      <GoalPreviewDialog employeeCode={preview?.code ?? null} employeeName={preview?.name} year={selectedYear} onClose={() => setPreview(null)} />
     </div>
   )
 }

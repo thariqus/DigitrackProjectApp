@@ -57,7 +57,6 @@ export interface GoalPlan {
   approved_by_name?: string | null;
   weightage_revised_on?: string | null; // an admin changed the approved weightage
   weightage_revision_note?: string | null;
-  provisional_rating?: { stars: number; label: string; definition: string } | null; // from the YTD score
   perspectives: PlanPerspective[];
   goals: PlanGoal[];
 }
@@ -71,6 +70,12 @@ export interface MyPlanResponse {
   perspective_options: string[];
   plan: GoalPlan | null;
   quarters: QuarterInfo[];
+  periods?: Record<string, QuarterPeriod>; // quarters HR has opened, from the PMS Settings period table
+}
+
+export interface QuarterPeriod {
+  from: string; // YYYY-MM-DD
+  to: string;
 }
 
 const API = "jh_digitrack.api";
@@ -138,6 +143,7 @@ export interface QuarterItem {
 export interface MyQuarterResponse {
   year: string;
   quarter: string;
+  period?: QuarterPeriod | null;
   is_open: boolean;
   plan_approved: boolean;
   previous_approved?: boolean; // the quarter before this one
@@ -240,6 +246,26 @@ export function useMemberQuarter(employee: string, quarter: string | null, year?
     queryFn: async () => {
       const res = await frappeClient.api.get(`${API}.team_goals.get_member_quarter`, { employee, quarter, ...(year ? { year } : {}) });
       return res.message as MyQuarterResponse;
+    },
+  });
+}
+
+export interface GoalPreviewResponse {
+  employee_code: string;
+  employee_name: string;
+  year: string;
+  plan: MyPlanResponse;
+  quarters: Record<string, MyQuarterResponse>; // empty when there is no goal plan
+}
+
+// Read-only goals of one employee's year, for the Yearly Submission reviewers (manager, skip level, HR).
+export function useGoalPreview(employeeCode: string | null, year?: string) {
+  return useQuery({
+    queryKey: ["goal-preview", employeeCode, year],
+    enabled: Boolean(employeeCode && year),
+    queryFn: async () => {
+      const res = await frappeClient.api.get(`${API}.goal_preview.get_goal_preview`, { employee_code: employeeCode, year });
+      return res.message as GoalPreviewResponse;
     },
   });
 }
