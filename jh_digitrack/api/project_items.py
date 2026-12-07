@@ -1,6 +1,7 @@
 import base64
 import html
 import json
+import re
 from io import BytesIO
 from typing import Any
 
@@ -15,7 +16,8 @@ from jh_digitrack.jh_digitrack.doctype.jh_project_item.jh_project_item import ge
 
 # JH Email Template used by the Email Item participants dialog.
 ITEM_EMAIL_TEMPLATE = "Project Item Email"
-# JH Email Template sent to an Item's assignees when the Item is created.
+# JH Email Template sent to an Item's assignees when the Item is created, and
+# to participants added to an existing Item later (added_by_name is set then).
 ITEM_ASSIGNED_TEMPLATE = "Project Item Assigned"
 # JH Email Template sent to an Item's assignees on the day the Item is due.
 ITEM_DUE_TODAY_TEMPLATE = "Project Item Due Today"
@@ -221,7 +223,7 @@ def _build_items_workbook(project, items: list, comments: dict[str, list]) -> by
         ("Item Description", 40, lambda item: item.item_description or ""),
         ("Req/Defect", 11, lambda item: item.requirement_or_defect or ""),
         ("Due Date (Actual)", 13, lambda item: _email_date(item.due_date)),
-        ("Revised Due Date", 13, lambda item: _email_date(item.revised_due_date)),
+        ("Task Due Date", 13, lambda item: _email_date(item.revised_due_date)),
         ("Reported Site", 16, lambda item: item.reported_site or ""),
         ("Assigned To", 28, lambda item: item.assignees),
         ("Severity", 13, lambda item: numbered(SEVERITY_PRIORITY.get(item.severity, 99), item.severity) if item.severity else ""),
@@ -374,6 +376,8 @@ def send_project_item_email(
     # Subject and body come from the JH Email Template ITEM_EMAIL_TEMPLATE.
     # The template does not autoescape, so user text is escaped here.
     sender_name = frappe.db.get_value("JH User Master", {"user": frappe.session.user}, "full_name") or frappe.session.user
+    table_item = frappe._dict(item.as_dict())
+    _add_assignee_names([table_item])
     sent = send_template_email(
         ITEM_EMAIL_TEMPLATE,
         {
@@ -384,6 +388,8 @@ def send_project_item_email(
             "item_id": escape_html(item.name),
             "item_description": escape_html(item.item_description or ""),
             "item_title": item.item_description or "",
+            # Built from escaped values, so the template can output it as is.
+            "item_table": _items_table_html(project, [table_item]),
             "digitrack_url": frappe.utils.get_url("/jh-digitrack/"),
         },
         source_document="JH Project Item",
@@ -552,7 +558,58 @@ def _email_date(value) -> str:
 
 
 def _update_email_message(project, open_items: list) -> str:
+    return (
+        f"<p>{escape_html(project.name)} — {escape_html(project.project_name)} has "
+        f"{len(open_items)} Item(s) in an Open workflow status, listed by severity.</p>"
+        + _items_table_html(project, open_items)
+    )
+
+
+# How many of an Item's latest comments the Project emails show, in full.
+EMAIL_COMMENTS_PER_ITEM = 2
+
+
+def _latest_comments(item_names: list[str]) -> dict[str, list]:
+    """The newest EMAIL_COMMENTS_PER_ITEM comments of each Item, newest first."""
+    if not item_names:
+        return {}
+    rows = frappe.get_all(
+        "Comment",
+        filters={"reference_doctype": "JH Project Item", "reference_name": ["in", item_names], "comment_type": "Comment"},
+        fields=["reference_name", "comment_by", "owner", "content", "creation"],
+        order_by="creation desc",
+        limit_page_length=0,
+    )
+    by_item: dict[str, list] = {}
+    for row in rows:
+        latest = by_item.setdefault(row.reference_name, [])
+        if len(latest) < EMAIL_COMMENTS_PER_ITEM:
+            latest.append(row)
+    return by_item
+
+
+def _comments_html(comments: list) -> str:
+    """The "Last 2 Comments" cell: each comment in full as "Name (date): text",
+    newest first, keeping the comment's own line breaks."""
+    if not comments:
+        return ""
+    blocks = []
+    for comment in comments:
+        # Comments are saved as HTML; the email shows them as plain text, so
+        # turn line and paragraph breaks into new lines before stripping tags.
+        content = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>", "\n", comment.content or "")
+        lines = [" ".join(line.split()) for line in html.unescape(strip_html(content)).split("\n")]
+        text = "<br>".join(escape_html(line) for line in lines if line)
+        blocks.append(f"<b>{escape_html(comment.comment_by or comment.owner or '')}</b> ({_email_date(comment.creation)}): {text}")
+    return "<hr style='border:0;border-top:1px solid #ddd;margin:6px 0'>".join(blocks)
+
+
+def _items_table_html(project, items: list) -> str:
+    """The Item details table shared by the Project emails (the update digest
+    and the Item message), with each Item's latest comments as the last column.
+    Each item needs .assignees set (_add_assignee_names)."""
     status_numbers = _get_status_numbers()
+    comments = _latest_comments([item.name for item in items])
     show_priority = project.get("show_status_priority") is None or cint(project.show_status_priority)
 
     def numbered_cell(number, label):
@@ -562,7 +619,7 @@ def _update_email_message(project, open_items: list) -> str:
     rows = "".join(
         "<tr>"
         f"<td>{escape_html(item.name)}</td>"
-        f"<td>{escape_html(item.item_description or '')}</td>"
+        f"<td style='min-width:180px'>{escape_html(item.item_description or '')}</td>"
         f"<td>{numbered_cell(status_numbers.get(item.status, 999), item.status)}</td>"
         f"<td>{escape_html(item.requirement_or_defect or '')}</td>"
         f"<td>{numbered_cell(SEVERITY_PRIORITY.get(item.severity, 999), item.severity)}</td>"
@@ -570,15 +627,14 @@ def _update_email_message(project, open_items: list) -> str:
         f"<td>{_email_date(item.revised_due_date)}</td>"
         f"<td>{escape_html(item.reported_site or '')}</td>"
         f"<td>{escape_html(item.get('assignees') or '')}</td>"
-        f"<td>{'Yes' if item.rca_required else 'No'}</td></tr>"
-        for item in open_items
+        f"<td>{'Yes' if item.rca_required else 'No'}</td>"
+        f"<td style='min-width:220px'>{_comments_html(comments.get(item.name))}</td></tr>"
+        for item in items
     )
     return (
-        f"<p>{escape_html(project.name)} — {escape_html(project.project_name)} has "
-        f"{len(open_items)} Item(s) in an Open workflow status, listed by severity.</p>"
         "<table border='1' cellpadding='6' cellspacing='0'><thead><tr>"
         "<th>Item ID</th><th>Description</th><th>Status</th><th>Req/Defect</th><th>Severity</th>"
-        "<th>Item Due Date</th><th>Revised Due Date</th><th>Reported Site</th><th>Assigned To</th><th>RCA Required</th>"
+        "<th>Item Due Date</th><th>Task Due Date</th><th>Reported Site</th><th>Assigned To</th><th>RCA Required</th><th>Last 2 Comments</th>"
         f"</tr></thead><tbody>{rows}</tbody></table>"
     )
 
@@ -596,6 +652,26 @@ def notify_item_assignees(doc, method=None):
     )
 
 
+def notify_added_item_assignees(doc, method=None):
+    """on_update of JH Project Item: email the participants just added to an
+    existing Item's assignees. The Item's creation is covered by
+    notify_item_assignees, and assignees who were already there get nothing."""
+    previous = doc.get_doc_before_save()
+    if previous is None or doc.deleted_at:
+        return
+    already_assigned = {row.employee for row in previous.assigned_participants}
+    added = list(dict.fromkeys(row.employee for row in doc.assigned_participants if row.employee not in already_assigned))
+    if not added:
+        return
+    frappe.enqueue(
+        "jh_digitrack.api.project_items.send_item_assignee_added_email",
+        item_name=doc.name,
+        employee_ids=added,
+        added_by=frappe.session.user,
+        enqueue_after_commit=True,
+    )
+
+
 def send_item_assigned_email(item_name: str) -> None:
     """Send the Project Item Assigned template to the Item's assignees.
 
@@ -605,11 +681,32 @@ def send_item_assigned_email(item_name: str) -> None:
     item = frappe.get_doc("JH Project Item", item_name)
     if item.deleted_at:
         return
-    project = frappe.get_doc("JH Project", item.project)
     creator = item.created_by or item.owner
+    employee_ids = [row.employee for row in item.assigned_participants]
+    _email_item_assignees(item, ITEM_ASSIGNED_TEMPLATE, employee_ids, sender=creator)
 
+
+def send_item_assignee_added_email(item_name: str, employee_ids: list[str], added_by: str) -> None:
+    """Send the Project Item Assigned template, worded for an existing Item,
+    to the participants just added to the Item, except the user who added them when they added
+    themselves. Anyone removed again before this runs is skipped."""
+    item = frappe.get_doc("JH Project Item", item_name)
+    if item.deleted_at:
+        return
+    added_by_name = frappe.db.get_value("JH User Master", {"user": added_by}, "full_name") or added_by
+    _email_item_assignees(
+        item, ITEM_ASSIGNED_TEMPLATE, employee_ids, sender=added_by,
+        extra_context={"added_by_name": escape_html(added_by_name)},
+    )
+
+
+def _email_item_assignees(item, template: str, notify_ids: list[str], sender: str, extra_context: dict | None = None) -> None:
+    """Email an Item template to the given assignees (those still assigned,
+    with a valid email address, other than the sender). The email lists all
+    of the Item's assignees and the Item's latest comments."""
     employee_ids = list(dict.fromkeys(row.employee for row in item.assigned_participants))
-    if not employee_ids:
+    notify_ids = set(notify_ids) & set(employee_ids)
+    if not notify_ids:
         return
     users = frappe.get_all(
         "JH User Master",
@@ -621,17 +718,21 @@ def send_item_assigned_email(item_name: str) -> None:
     recipients = list(dict.fromkeys(
         user.email
         for user in users
-        if user.user != creator and user.email and validate_email_address(user.email)
+        if user.name in notify_ids and user.user != sender and user.email and validate_email_address(user.email)
     ))
     if not recipients:
         return
 
+    project = frappe.get_doc("JH Project", item.project)
+    context = _item_email_context(item, project, [names.get(employee, employee) for employee in employee_ids])
+    context["last_comments"] = _comments_html(_latest_comments([item.name]).get(item.name))
+    context.update(extra_context or {})
     send_template_email(
-        ITEM_ASSIGNED_TEMPLATE,
-        _item_email_context(item, project, [names.get(employee, employee) for employee in employee_ids]),
+        template,
+        context,
         source_document="JH Project Item",
         recipients=recipients,
-        sender=creator,
+        sender=sender,
     )
 
 
@@ -663,7 +764,7 @@ def _item_email_context(item, project, assignee_names: list[str]) -> dict[str, s
 def send_item_due_today_emails():
     """Daily job: alert the assignees of every Item that is due today.
 
-    The date in force is the Revised Due Date when set, else the Due Date
+    The date in force is the Task Due Date when set, else the Due Date
     (Actual). Only Items that are not deleted, whose status has the Open
     workflow, and whose Project is not Closed or Cancelled are included. Each
     Item gets one email, to all its assignees with a valid email address.
