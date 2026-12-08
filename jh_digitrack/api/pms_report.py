@@ -1,5 +1,6 @@
 
 import frappe
+from jh_digitrack.api.helpers.goal_rating import rating_for_stars
 import json
 from frappe.utils import cint, flt
 
@@ -495,6 +496,8 @@ def get_self_evaluation_history(current_user=None):
                 assessment.final_rating = round(flt(assessment.hr_rating) * 5, 1)
             else:
                 assessment.final_rating = None
+            # The rating band's name and meaning, so the employee can read what it stands for.
+            assessment.final_rating_band = rating_for_stars(assessment.final_rating) if assessment.final_rating else None
             assessment.pop("hr_rating", None)
 
         return {
