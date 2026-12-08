@@ -6,10 +6,10 @@ import {
   MID_MONTH,
   MS_AP,
   QPS_BY_REMARK,
+  SALES_TEAM,
   TRADE_CONFIG,
   TRADE_TYPES,
   UOM_VALUE,
-  VOUCHER,
 } from "./constants";
 import type {
   DisplayOutlet,
@@ -28,6 +28,9 @@ import type {
 } from "./types";
 
 export const num = (v: unknown) => Number(v) || 0;
+
+/** Rounded to 2 decimals (a value filled from another one). */
+export const round2 = (v: number) => Math.round(v * 100) / 100;
 
 export const fmt = (v: unknown) =>
   num(v).toLocaleString("en-AE", { maximumFractionDigits: 2 });
@@ -245,11 +248,13 @@ export const visibleColumns = (type: TradeType, logic: RegionLogic): TradeColumn
 
 /**
  * Calculated values of a trade row, the same formulas as `lsp_calculations.py` (the record's controller):
- * - Sell In / Sell Out: Difference = Original - Offer; Total Spend = Qty x Difference; Revenue = Qty x Original
- * - FOC: Scheme "6+1"; Total FOC Qty = Total Qty / (Suggested Qty x FOC Qty); Sales Exp = Total Qty x PTT; Spend = Total FOC Qty x Cost
- * - QPS (from QPS Qty): Gift Qty = floor(Total Qty / QPS Qty); Proj. Value = Total Qty x Avg Val; Spend = Gift Qty x Gift Value
- * - QPS (by Remark): Voucher Gift Qty = Count; Revenue = Total Qty x Avg Val (UOM Value: Count x Avg Val);
- *   Gold Coin / Other Spend = Count x Gift Qty x Gift Value; Voucher Spend = Count x Gift Value
+ * - Sell In / Sell Out: Difference = Original - Offer; Total Spend = Qty x Difference;
+ *   Revenue = Qty x Original PTT (Sell Out: Qty x PTT, not the RSP)
+ * - FOC: Scheme "6+1"; Total FOC Qty = Total Qty / (Suggested Qty x FOC Qty);
+ *   Net PTT = Original PTT x Total Qty / (Total Qty + Total FOC Qty); Sales Exp = Total Qty x PTT; Spend = Total FOC Qty x Cost
+ * - QPS (from QPS Qty): Gift Qty = floor(Total Qty / QPS Qty); Proj. Value = Total Qty x Avg. PTT; Spend = Gift Qty x Gift Value
+ * - QPS (by Remark): Gift Qty per Customer entered for every remark; Revenue = Total Qty x Avg. PTT (UOM Value: Count x Avg. PTT);
+ *   Spend = Count x Gift Qty per Customer x Gift Value (Gold Coin, Voucher and Other alike)
  * - Margin Support: Revised Cost = Offer PTT x (1 - Margin); Difference = Cost - Revised Cost; Revenue = Qty x Offer PTT;
  *   A&P Support: Total Cost = LC + A&P; Cost before A&P = Moving Cost - A&P; Difference = Moving Cost - Cost before A&P; Sales Exp = Qty x Actual PTT
  * - Invoice Discount: Revenue = Inv. Value x Count; Total Spend = Disc. % x Inv. Value x Count
@@ -264,13 +269,16 @@ export function calcRow(type: TradeType, row: TradeRow, logic: RegionLogic): Rec
       const offer = num(type === "sellIn" ? row.discountPtt : row.discountRsp);
       out.difference = original - offer;
       out.totalSpend = qty * out.difference;
-      out.salesExp = qty * original;
+      // Sell Out: the discount is on the RSP, Revenue is at PTT
+      out.salesExp = qty * (type === "sellIn" ? original : num(row.originalPtt));
       break;
     }
     case "foc": {
       const perScheme = qty * num(row.focQty);
       out.focScheme = qty || num(row.focQty) ? `${qty}+${num(row.focQty)}` : "";
       out.focUnits = perScheme ? num(row.totalQty) / perScheme : 0;
+      const allUnits = num(row.totalQty) + out.focUnits;
+      out.netPtt = allUnits ? (num(row.originalPtt) * num(row.totalQty)) / allUnits : 0;
       out.salesExp = num(row.totalQty) * num(row.originalPtt);
       out.totalSpend = out.focUnits * num(row.cost);
       break;
@@ -279,9 +287,8 @@ export function calcRow(type: TradeType, row: TradeRow, logic: RegionLogic): Rec
       const giftValue = num(row.giftValue);
       if (logic.qpsLogic === QPS_BY_REMARK) {
         const count = num(row.customerCount);
-        const voucher = row.remark === VOUCHER;
-        out.giftQty = voucher ? count : num(row.giftQty);
-        out.totalSpend = voucher ? count * giftValue : count * num(row.giftQty) * giftValue;
+        out.giftQty = num(row.giftQty);
+        out.totalSpend = count * out.giftQty * giftValue;
         out.projectedValue = row.uom === UOM_VALUE ? count * num(row.avgValue) : num(row.totalQty) * num(row.avgValue);
       } else {
         out.giftQty = num(row.qpsQty) ? Math.floor(num(row.totalQty) / num(row.qpsQty)) : 0;
@@ -382,6 +389,14 @@ export function buildDisplaySummary(rows: DisplayOutlet[]): DisplaySummaryRow[] 
   return [...map.values()].map((x) => ({ ...x, expensePct: pct(x.displayAmount, x.salesProjection) }));
 }
 
+/** The Total row of the Display Summary: outlets and amounts added up, Expense % of the totals (not a sum of %). */
+export function displaySummaryTotal(rows: DisplaySummaryRow[]) {
+  const outlets = rows.reduce((s, r) => s + r.outlets, 0);
+  const displayAmount = rows.reduce((s, r) => s + r.displayAmount, 0);
+  const salesProjection = rows.reduce((s, r) => s + r.salesProjection, 0);
+  return { outlets, displayAmount, salesProjection, expensePct: pct(displayAmount, salesProjection) };
+}
+
 // ---------------------------------------------------------------- incentive
 
 /**
@@ -402,7 +417,8 @@ export function buildIncentiveSummary(details: IncentiveDetailRow[], saved: Ince
       remarks: old?.remarks ?? "",
       attachment: old?.attachment ?? "",
     };
-    x.nameCount++;
+    // Sales Team rows carry a count of salesmen, the other types one name each
+    x.nameCount += d.incentiveType === SALES_TEAM ? num(d.teamCount) : 1;
     x.plannedSale += num(d.salesPlanned);
     x.value += num(d.value);
     map.set(type, x);

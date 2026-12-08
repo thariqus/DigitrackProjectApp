@@ -44,7 +44,7 @@ STEP_DGM = "dgm_review"
 TRADE_TABLES = calc.TRADE_TABLES
 INPUT_TABLES = (*TRADE_TABLES, "display_outlets", "incentive_details", "incentive_summary")
 # Tables whose rows carry an article priced from the LSP PTT Cost master
-PRICED_TABLES = ("sell_in", "foc", "margin_support")
+PRICED_TABLES = ("sell_in", "sell_out", "foc", "margin_support")
 SUMMARY_INPUTS = (
 	"sales_budget", "sales_planned", "budget_eligibility", "planned_sales_pct",
 	"rebates", "damages", "near_exp", "others", "foc_support",
@@ -58,7 +58,7 @@ SPEND_FIELDS = ("trade_spend", "display_spend", "incentive_spend", "lsp_spend")
 LIST_FIELDS = (
 	"name", "lsp_month", "month_label", "country", "brand", "lsp_type", "parent_lsp", "lsp_status", "owner",
 	"creation", "modified", "submitted_on", "approved_by", "approved_on", "dgm_comment", "lsp_spend",
-	"flow_instance", "flow_status",
+	"sales_budget", "sales_planned", "flow_instance", "flow_status",
 )
 CHILD_SKIP = {"parent", "parentfield", "parenttype", "doctype", "owner", "creation", "modified", "modified_by",
 			  "docstatus"}
@@ -407,8 +407,25 @@ def get_lsps():
 	roles = _require_portal_user()
 	_flow_api("tasks")
 	rows = frappe.get_list(DOCTYPE, fields=list(LIST_FIELDS), order_by="creation desc", limit_page_length=0)
+	_parent_sales_planned(rows)
 	tasks = _open_tasks([r.name for r in rows])
 	return [_header(r, tasks.get(r.name), roles) for r in rows]
+
+
+def _parent_sales_planned(rows):
+	"""A Mid-Month Addition plans against its LSP's Summary: it shows that LSP's Sales Budget and Sales Planned."""
+	parents = {r.parent_lsp for r in rows if r.lsp_type == MID_MONTH and r.parent_lsp}
+	if not parents:
+		return
+	planning = {
+		p.name: p for p in frappe.get_all(
+			DOCTYPE, filters={"name": ["in", list(parents)]}, fields=["name", "sales_budget", "sales_planned"]
+		)
+	}
+	for r in rows:
+		parent = planning.get(r.parent_lsp) if r.lsp_type == MID_MONTH else None
+		if parent:
+			r.sales_budget, r.sales_planned = parent.sales_budget, parent.sales_planned
 
 
 @frappe.whitelist(methods=["GET"])

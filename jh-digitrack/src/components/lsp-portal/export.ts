@@ -2,7 +2,7 @@ import * as XLSX from "xlsx";
 
 import { lspApi } from "./api";
 import { BEGINNING_OF_MONTH, MID_MONTH, TRADE_CONFIG, TRADE_TYPES } from "./constants";
-import { buildDisplaySummary, buildIncentiveSummary, cellValue, consolidation, displayDays, isMidMonth, num, pct, summaryComputed, visibleColumns } from "./utils";
+import { buildDisplaySummary, buildIncentiveSummary, displaySummaryTotal, cellValue, consolidation, displayDays, isMidMonth, num, pct, summaryComputed, visibleColumns } from "./utils";
 import type { Lsp } from "./types";
 
 type Cell = string | number;
@@ -44,18 +44,21 @@ function buildSheets(root: Lsp, additions: Lsp[], summaryOf: Lsp): { name: strin
   });
 
   const outlets = all.flatMap((lsp) => lsp.display.selected.map((r) => ({ lsp, r })));
+  const displaySummary = buildDisplaySummary(outlets.map((o) => o.r));
+  const displayTotal = displaySummaryTotal(displaySummary);
   const display: Cell[][] = [
     header,
     [],
     ["Display Summary"],
-    ["Channel", "Display Type", "No. of Ols", "Display Amount", "Sales Projection", "Expense %"],
-    ...buildDisplaySummary(outlets.map((o) => o.r)).map((r) => [r.channel, r.remark, r.outlets, r.displayAmount, r.salesProjection, r.expensePct]),
+    ["Channel", "Display Type", "No. of Outlets", "Display Amount", "Sales Projection", "Expense %"],
+    ...displaySummary.map((r) => [r.channel, r.remark, r.outlets, r.displayAmount, r.salesProjection, r.expensePct]),
+    ...(displaySummary.length ? [["Total", "", displayTotal.outlets, displayTotal.displayAmount, displayTotal.salesProjection, displayTotal.expensePct]] : []),
     [],
     ["Selected Outlets"],
-    ["Identifier", "Group (Channel)", "Hierarchy", "Customer Code", "Customer Name", "Display Type", "Start Date", "Tentative Date", "No. of Days", "Sales Value", "Display Amount"],
+    ["Identifier", "Group (Channel)", "Hierarchy", "Customer Code", "Customer Name", "Display Type", "Start Date", "Tentative Date", "No. of Days", "Projected Sales Value", "Display Amount", "% Spend"],
     ...outlets.map(({ lsp, r }) => [
       identifier(lsp), r.channel, r.hierarchy, r.code, r.name, r.remark, r.startDate, r.tentativeDate, displayDays(r),
-      num(r.salesValue), num(r.displayAmount),
+      num(r.salesValue), num(r.displayAmount), pct(r.displayAmount, r.salesValue),
     ]),
   ];
 
@@ -70,9 +73,9 @@ function buildSheets(root: Lsp, additions: Lsp[], summaryOf: Lsp): { name: strin
     ]),
     [],
     ["Incentive Details"],
-    ["Identifier", "Type of Incentive", "Customer Code", "Name", "Sales Planned", "Value", "%"],
+    ["Identifier", "Type of Incentive", "Customer Code", "Name", "Count", "Sales Planned", "Incentive", "Incentive %"],
     ...details.map(({ lsp, r }) => [
-      identifier(lsp), r.incentiveType, r.customerCode, r.name, num(r.salesPlanned), num(r.value), pct(r.value, r.salesPlanned),
+      identifier(lsp), r.incentiveType, r.customerCode, r.name, num(r.teamCount) || "", num(r.salesPlanned), num(r.value), num(r.pct),
     ]),
   ];
 
@@ -90,8 +93,9 @@ function buildSheets(root: Lsp, additions: Lsp[], summaryOf: Lsp): { name: strin
     ["Budget Eligibility", num(i.budgetEligibility), "Spends Eligibility", c.spendsEligibility],
     ["% to Budgeted Sales", c.pctBudget, "% to Planned Sales", num(i.plannedSalesPct)],
     [],
-    ["Rebates", num(i.rebates), "Damages", num(i.damages)],
-    ["Near Exp.", num(i.nearExp), "Others", num(i.others)],
+    ["Rebates", num(i.rebates), "Rebate %", pct(i.rebates, i.salesPlanned)],
+    ["Damages", num(i.damages), "Near Exp.", num(i.nearExp)],
+    ["Others", num(i.others)],
     [],
     ["Calculated Values"],
     ["Net Spend Eligibility", c.netSpendEligibility, "FOC/HO Funds support", num(i.focSupport)],

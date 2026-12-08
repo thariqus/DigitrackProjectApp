@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import { useLspCustomers, useLspStore } from "../store";
-import { displayDays, withSaved } from "../utils";
+import { displayDays, fmt, pct, withSaved } from "../utils";
 import { CellInput, CellSelect, DisplaySummaryTable, EmptyRow, PageHeader, SectionCard, gridClass, headClass } from "../components/shared";
 import { SaveDraftButton, StepFooter, useLspEditor } from "../components/editor";
 import type { DisplayOutlet, LspCustomer } from "../types";
@@ -18,10 +19,10 @@ const DATES: { key: InputKey; label: string }[] = [
   { key: "tentativeDate", label: "Tentative Date" },
 ];
 const AMOUNTS: { key: InputKey; label: string }[] = [
-  { key: "salesValue", label: "Sales Value" },
+  { key: "salesValue", label: "Projected Sales Value" },
   { key: "displayAmount", label: "Display Amount" },
 ];
-const HEADERS = ["Group (Channel)", "Hierarchy", "Customer Code", "Customer Name", "Display Type / Remark", "Start Date", "Tentative Date", "No. of Days", "Sales Value", "Display Amount"];
+const HEADERS = ["Group (Channel)", "Hierarchy", "Customer Code", "Customer Name", "Display Type / Remark", "Start Date", "Tentative Date", "No. of Days", "Projected Sales Value", "Display Amount", "% Spend"];
 
 /** The outlet list shows this many matches; the search narrows the rest. */
 const LIST_LIMIT = 100;
@@ -91,7 +92,7 @@ export default function Display() {
             <Table className={gridClass}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className={headClass}>Select</TableHead>
+                  <TableHead className={headClass}>Add</TableHead>
                   <TableHead className={headClass}>Channel</TableHead>
                   <TableHead className={headClass}>Hierarchy</TableHead>
                   <TableHead className={headClass}>Customer Code</TableHead>
@@ -103,13 +104,21 @@ export default function Display() {
                   available.slice(0, LIST_LIMIT).map((c) => (
                     <TableRow key={outletKey(c)}>
                       <TableCell className="text-center">
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 accent-primary"
+                        {/* The outlet moves to Selected outlets, so a button (not a checkbox that would never show its tick) */}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 gap-1 px-2 text-xs"
                           disabled={!editable}
                           title="Add to the selected outlets"
-                          onChange={() => update((d) => void d.display.selected.push(newOutlet(c)))}
-                        />
+                          onClick={() => {
+                            update((d) => void d.display.selected.push(newOutlet(c)));
+                            toast.success(`${c.name} added to the selected outlets`);
+                          }}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Add
+                        </Button>
                       </TableCell>
                       <TableCell className="text-xs">{c.channel}</TableCell>
                       <TableCell className="text-xs">{c.hierarchy}</TableCell>
@@ -171,6 +180,9 @@ export default function Display() {
                             <CellInput numeric value={r[c.key]} readOnly={!editable} onChange={(e) => set(c.key, e.target.value)} />
                           </TableCell>
                         ))}
+                        <TableCell className="bg-gray-50/60 text-xs tabular-nums" title="Display Amount / Projected Sales Value">
+                          {fmt(pct(r.displayAmount, r.salesValue))}%
+                        </TableCell>
                         {editable && (
                           <TableCell>
                             <Button

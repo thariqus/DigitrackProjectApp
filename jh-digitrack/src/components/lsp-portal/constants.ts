@@ -17,12 +17,14 @@ export const QPS_FROM_QTY = "Gift Qty from QPS Qty";
 export const QPS_BY_REMARK = "Gift Qty by Remark";
 export const MS_STANDARD = "Cost less Revised Cost";
 export const MS_AP = "A&P Support";
-export const VOUCHER = "Voucher";
 export const OTHER_REMARK = "Other";
 export const UOM_VALUE = "Value";
 
 /** Incentive types whose names are picked from the LSP Customer master (Sales Team names are typed). */
 export const CUSTOMER_INCENTIVE_TYPES = ["Distributor", "No. of Customer"];
+
+/** Sales Team names change often: the row keeps the number of salesmen (Count) instead of a name. */
+export const SALES_TEAM = "Sales Team";
 
 /** Channel / Hierarchy / Customer Code / Customer Name are picked from the LSP Customer master of the LSP's region. */
 const channel: TradeColumn = { key: "channel", label: "Channel", kind: "customer" };
@@ -59,6 +61,7 @@ export const TRADE_CONFIG: Record<TradeType, TradeConfig> = {
       { key: "focArticleCode", label: "FOC Article Code", kind: "article" },
       { key: "focArticleName", label: "FOC Article Name", kind: "article" },
       uom, originalPtt,
+      { key: "netPtt", label: "Net PTT", kind: "calc", hint: "Original PTT x Total Qty / (Total Qty + Total FOC Qty)" },
       { key: "cost", label: "Cost", kind: "price" },
       suggestedQty,
       { key: "focQty", label: "FOC Qty", kind: "number" },
@@ -77,15 +80,15 @@ export const TRADE_CONFIG: Record<TradeType, TradeConfig> = {
       { key: "qpsQty", label: "QPS Qty", kind: "number", only: { qpsLogic: QPS_FROM_QTY } },
       { key: "uom", label: "UOM", kind: "select", source: "qpsUoms" },
       { key: "totalQty", label: "Total Qty", kind: "number" },
-      { key: "avgValue", label: "Avg Val.", kind: "number" },
+      { key: "avgValue", label: "Avg. PTT", kind: "number" },
       { key: "remark", label: "Remark", kind: "select", source: "qpsRemarks" },
       { key: "remarkOther", label: "Other Remark", kind: "text" },
       {
         key: "giftQty",
-        label: "Gift Qty",
+        label: "Gift Qty per Customer",
         kind: "number",
-        derived: (row, logic) => logic.qpsLogic === QPS_FROM_QTY || row.remark === VOUCHER,
-        hint: "From QPS Qty: Total Qty / QPS Qty, rounded down. Voucher: one per customer.",
+        derived: (_row, logic) => logic.qpsLogic === QPS_FROM_QTY,
+        hint: "From QPS Qty: Total Qty / QPS Qty, rounded down. By Remark: entered per customer.",
       },
       { key: "giftValue", label: "Gift Value", kind: "number" },
       { key: "projectedValue", label: "Proj. Value", kind: "calc", labels: { [QPS_BY_REMARK]: "Revenue" } },
@@ -118,9 +121,10 @@ export const TRADE_CONFIG: Record<TradeType, TradeConfig> = {
     label: "Sell Out",
     columns: [
       ...customers, articleCode, articleName, uom,
+      { ...originalPtt, label: "PTT" },
       { key: "originalRsp", label: "Original RSP", kind: "number" },
       { key: "discountRsp", label: "Offer RSP", kind: "number" },
-      difference, suggestedQty, totalSpend, revenue, spendPct,
+      difference, suggestedQty, revenue, totalSpend, spendPct,
     ],
   },
   invoiceDiscount: {
@@ -137,7 +141,7 @@ export const TRADE_CONFIG: Record<TradeType, TradeConfig> = {
 export const TRADE_TYPES = Object.keys(TRADE_CONFIG) as TradeType[];
 
 /** Tables whose rows are priced from the LSP PTT Cost master. */
-export const PRICED_TYPES: TradeType[] = ["sellIn", "foc", "marginSupport"];
+export const PRICED_TYPES: TradeType[] = ["sellIn", "sellOut", "foc", "marginSupport"];
 
 export const EDITOR_STEPS = [
   { path: "trade", label: "Trade Expense" },

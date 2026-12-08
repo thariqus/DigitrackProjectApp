@@ -185,7 +185,7 @@ export default function TradeExpense() {
 
         {priced && (
           <p className="mb-3 text-xs text-muted-foreground">
-            Original PTT and Cost come from the LSP PTT Cost master for the article and UOM. Amber cells are not in the master (or the article is
+            PTT and Cost come from the LSP PTT Cost master for the article and UOM. Amber cells are not in the master (or the article is
             Select All): enter them before submitting.
           </p>
         )}

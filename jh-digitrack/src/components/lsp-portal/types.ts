@@ -92,14 +92,20 @@ export interface IncentiveDetailRow extends SavedRow {
   /** Distributor / No. of Customer: the customer picked from the LSP Customer master. */
   customerCode: string;
   name: string;
+  /** Sales Team: the number of salesmen. */
+  teamCount: CellValue;
   salesPlanned: CellValue;
+  /** The Incentive amount. */
   value: CellValue;
+  /** Incentive / Sales Planned x 100; typing either one fills the other. */
+  pct: CellValue;
 }
 
 export interface SummaryInputs {
   salesBudget: CellValue;
   salesPlanned: CellValue;
   budgetEligibility: CellValue;
+  /** % to Planned Sales; the Summary also lets the user type Spends Eligibility, which sets this %. */
   plannedSalesPct: CellValue;
   rebates: CellValue;
   damages: CellValue;
@@ -144,6 +150,9 @@ export interface LspSummary {
   approvedAt: string;
   approvalComment: string;
   lspSpend: number;
+  /** Sales Budget and Sales Planned of the Summary (a Mid-Month Addition: its LSP's, in the list). */
+  salesBudget: number;
+  salesPlanned: number;
   task: LspTask | null;
 }
 
