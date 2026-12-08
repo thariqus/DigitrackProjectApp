@@ -49,9 +49,9 @@ frappe.ui.form.on("JH Property Rental Renewal", {
 		let today = frappe.datetime.get_today();
 		let is_draft = frm.is_new() || (frm.doc.workflow_state || "Draft") === "Draft";
 
-		// Check Renewal From >= Today
-		if (is_draft && frm.doc.renewal_from && frm.doc.renewal_from < today) {
-			frappe.throw("Renewal From date cannot be in the past.");
+		// Renewal From may be in the past (overdue properties); Renewal To must not be
+		if (is_draft && frm.doc.renewal_to && frm.doc.renewal_to < today) {
+			frappe.throw("Renewal To date cannot be in the past.");
 		}
 
 		// Check Renewal To > Renewal From
