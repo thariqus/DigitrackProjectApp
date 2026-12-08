@@ -1,0 +1,188 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-11-25 17:13:33.919509",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "perspective",
+  "goal",
+  "description",
+  "measure",
+  "support_required",
+  "uom",
+  "direction",
+  "weightage",
+  "added_in",
+  "column_targets",
+  "yearly_target",
+  "q1_target",
+  "q2_target",
+  "q3_target",
+  "q4_target",
+  "section_achievement",
+  "ytd_target",
+  "actual_to_date",
+  "achievement_pct",
+  "weighted_score"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "fieldname": "perspective",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Perspective",
+   "options": "JH Goal Perspective",
+   "reqd": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "goal",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Goal",
+   "reqd": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
+   "fieldname": "measure",
+   "fieldtype": "Data",
+   "label": "Measure"
+  },
+  {
+   "columns": 1,
+   "default": "U",
+   "description": "U: higher actual is better. D: lower actual is better",
+   "fieldname": "direction",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "U/D",
+   "options": "U\nD",
+   "reqd": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "weightage",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "Weightage",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_targets",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 1,
+   "fieldname": "yearly_target",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Yearly Target",
+   "reqd": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "q1_target",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Q1 Target"
+  },
+  {
+   "columns": 1,
+   "fieldname": "q2_target",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Q2 Target"
+  },
+  {
+   "columns": 1,
+   "fieldname": "q3_target",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Q3 Target"
+  },
+  {
+   "columns": 1,
+   "fieldname": "q4_target",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Q4 Target"
+  },
+  {
+   "fieldname": "section_achievement",
+   "fieldtype": "Section Break",
+   "label": "Achievement"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "actual_to_date",
+   "fieldtype": "Float",
+   "label": "Actual To Date",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "achievement_pct",
+   "fieldtype": "Percent",
+   "label": "Achievement %",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "weighted_score",
+   "fieldtype": "Float",
+   "label": "Weighted Score",
+   "read_only": 1
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Select",
+   "label": "UOM",
+   "options": "\nPercentage\nNumber\nText"
+  },
+  {
+   "description": "Quarter the goal was added in; empty for goals in the approved plan",
+   "fieldname": "added_in",
+   "fieldtype": "Select",
+   "label": "Added In",
+   "no_copy": 1,
+   "options": "\nQ1\nQ2\nQ3\nQ4",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "description": "Target of the approved quarters: sum, or average for Percentage",
+   "fieldname": "ytd_target",
+   "fieldtype": "Float",
+   "label": "YTD Target",
+   "read_only": 1
+  },
+  {
+   "description": "Support the employee needs to deliver this goal",
+   "fieldname": "support_required",
+   "fieldtype": "Small Text",
+   "label": "Support Required"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-02 11:40:18.732369",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "JH Goal Plan Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

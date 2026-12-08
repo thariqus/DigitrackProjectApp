@@ -89,5 +89,18 @@
   "subject": "[{{ item_id }}] Item due today ({{ due_on }})",
   "template_name": "Project Item Due Today",
   "variables": "creator_name - full name of the user who created the Item\nproject_id, project_name - the Project\nitem_id - the Item ID, e.g. PRJ0004#03\nitem_description - the Item description (HTML-escaped, line breaks as <br>)\nitem_title - the Item description as plain text (for the subject)\nrequirement_or_defect, severity, status, reported_site - Item fields\ndue_date, revised_due_date - Due Date (Actual) and Task Due Date, dd-mm-yyyy, empty when not set\nrca_required - Yes or No\nassignees - names of all Assigned Participants\ncreated_on - creation date, dd-mm-yyyy\ndigitrack_url - link to JH DigiTrack\ndue_on - the date in force (today), dd-mm-yyyy\nis_revised - true when the Item has a Task Due Date"
+ },
+ {
+  "body": "<div style=\"font-family: Arial, sans-serif; font-size: 14px; color: #333;\">\n<p>Dear {{ employee_name }},</p>\n<p>Your J-Reflect performance evaluation for <b>{{ year }}</b> is complete.</p>\n<div style=\"border-left: 3px solid #972e26; background: #faf7f7; padding: 10px 14px; margin: 10px 0;\">\n<b>Final rating: {{ rating }} / 5{% if rating_label %} - {{ rating_label }}{% endif %}</b>\n{% if rating_definition %}<br>{{ rating_definition }}{% endif %}\n</div>\n{% if pip %}<p>A Performance Improvement Plan (PIP) has been recommended. Your manager will discuss the next steps with you.</p>{% endif %}\n<p>You can see your evaluation in <a href=\"{{ history_url }}\">My Evaluation History</a>.</p>\n<p style=\"color:#666; font-size:12px;\">Note: This email inbox is not actively monitored.</p>\n<p>Best regards,<br>J-Reflect</p>\n</div>",
+  "description": "Sent to each employee (manager in CC) when HR closes the appraisal cycle, with the final rating.",
+  "docstatus": 0,
+  "doctype": "JH Email Template",
+  "enabled": 1,
+  "modified": "2026-12-02 13:45:18.059889",
+  "module": "J-Reflect",
+  "name": "J-Reflect Evaluation Completed",
+  "subject": "J-Reflect: your {{ year }} evaluation is complete",
+  "template_name": "J-Reflect Evaluation Completed",
+  "variables": "employee_name - the employee\nyear - appraisal year\nrating - final HR rating out of 5\nrating_label, rating_definition - the rating band and its meaning\npip - true when a PIP was recommended\nhistory_url - link to My Evaluation History"
  }
 ]

@@ -16,6 +16,9 @@ export interface GoalAssessment {
   eligible_for_increment?: number;
   training_requirement_identified?: number;
   eligible_for_promotion?: number;
+  pip?: number;
+  goal_plan?: string | null;
+  goal_plan_score?: number | null;
   manager_email?: string;
   manager_name?: string;
   submitted_on?: string;

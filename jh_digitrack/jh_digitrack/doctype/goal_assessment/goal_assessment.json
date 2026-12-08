@@ -13,6 +13,9 @@
   "column_break_kml4",
   "status",
   "total_score",
+  "goal_plan",
+  "goal_plan_score",
+  "pip",
   "rating",
   "functional_manager_rating",
   "skip_level_manager_rating",
@@ -214,12 +217,32 @@
    "fieldtype": "Data",
    "label": "HR Code",
    "read_only": 1
+  },
+  {
+   "fieldname": "goal_plan",
+   "fieldtype": "Link",
+   "label": "Goal Plan",
+   "options": "JH Goal Plan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "goal_plan_score",
+   "fieldtype": "Float",
+   "label": "Goal Plan Score",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "pip",
+   "fieldtype": "Check",
+   "label": "PIP (Performance Improvement Plan)"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-27 09:55:17.095093",
+ "modified": "2026-12-02 13:40:54.720701",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "Goal Assessment",
