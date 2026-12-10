@@ -323,7 +323,7 @@ function FunctionalOrSkiplevelYearlysubmission() {
     <div className="bg-white min-h-screen border rounded-lg px-6 py-2">
       {/* Header */}
       <div className="flex items-center pb-2">
-        <h1 className="text-primary font-semibold mr-4">Yearly Submission</h1>
+        <h1 className="text-primary font-semibold mr-4">Functional / Skip Level Yearly Submission</h1>
       </div>
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -433,6 +433,12 @@ function FunctionalOrSkiplevelYearlysubmission() {
               <tr>
                 <td colSpan={4} className="text-center py-4 text-gray-500">
                   Loading data...
+                </td>
+              </tr>
+            ) : currentRows.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="py-8 text-center text-sm text-gray-500">
+                  No employees to review for this year as functional or skip level manager.
                 </td>
               </tr>
             ) : (

@@ -19,11 +19,16 @@ type Settings = {
   goal_open_year: string;
   goal_open_quarter: string;
   goal_plan_window_open: boolean;
+  q4_not_approved: number;
+  bell_curve: BellRow[];
   rows: Row[];
 };
 
+type BellRow = { rating: number; expected_percentage: number | null };
+const RATINGS = [1, 2, 3, 4, 5];
+
 // What a save changes in the goal cycle; everything else is sent as loaded.
-type CyclePatch = Partial<Pick<Settings, "goal_open_year" | "goal_open_quarter" | "goal_plan_window_open" | "enable_yearly_appraisal" | "rows">>;
+type CyclePatch = Partial<Pick<Settings, "goal_open_year" | "goal_open_quarter" | "goal_plan_window_open" | "enable_yearly_appraisal" | "rows" | "bell_curve">>;
 
 // A step HR confirms before it is saved.
 type Confirm = { title: string; message: string; label: string; patch: CyclePatch; done: string };
@@ -64,9 +69,12 @@ function nextAction(s: Settings, step: number): Confirm | null {
     };
   }
   if (step === 4) {
+    const waiting = s.q4_not_approved
+      ? ` ${s.q4_not_approved} employee${s.q4_not_approved === 1 ? " still has" : "s still have"} Q4 not approved: their yearly review opens only after Q4 is approved.`
+      : " All Q4 reviews are approved.";
     return {
       title: "Start the year-end appraisal", label: "Start year-end appraisal", done: `The ${year} year-end appraisal has started.`,
-      message: "Managers can do the Yearly Submission for their team, and yearly planning closes. Do this once the Q4 reviews are done.",
+      message: `Managers can do the Yearly Submission for their team, and yearly planning closes.${waiting}`,
       patch: { enable_yearly_appraisal: true, goal_plan_window_open: false },
     };
   }
@@ -91,6 +99,8 @@ export default function AdminSettings() {
         goal_plan_window_open: !!d.goal_plan_window_open,
         goal_open_year: d.goal_open_year ?? "",
         goal_open_quarter: d.goal_open_quarter ?? "",
+        q4_not_approved: d.q4_not_approved ?? 0,
+        bell_curve: d.bell_curve ?? [],
         email_template: d.email_template ?? "",
         rows: (d.rows ?? []).map((r: any) => ({
           year: r.year ?? "", quaterly: r.quaterly ?? "", from: r.from ?? "", to: r.to ?? "",
@@ -122,6 +132,8 @@ export default function AdminSettings() {
         goal_open_year: next.goal_open_year,
         goal_plan_window_open: next.goal_plan_window_open ? 1 : 0,
         goal_open_quarter: next.goal_open_quarter,
+        // Sent only when the Bell Curve is saved, so other saves keep it as it is.
+        ...(patch.bell_curve ? { bell_curve: patch.bell_curve } : {}),
       });
       toast.success(done);
       setConfirm(null);
@@ -144,6 +156,7 @@ export default function AdminSettings() {
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
           <GoalCycle settings={settings} busy={busy} onAsk={setConfirm} />
           <Periods settings={settings} dates={dates} setDates={setDates} busy={busy} onAsk={setConfirm} onSave={save} />
+          <BellCurve settings={settings} busy={busy} onSave={save} />
           <EvaluationSettings settings={settings} />
         </div>
       </div>
@@ -262,7 +275,7 @@ function Periods({ settings, dates, setDates, busy, onAsk, onSave }: {
   const saveDates = () => onSave({ rows: settings.rows.map((r) => ({ ...r, ...(dates[r.quaterly] ?? {}) })) }, "Period dates saved.");
   const remove = (r: Row) => onAsk({
     title: `Remove ${r.quaterly}`, label: "Remove", done: `${r.quaterly} removed.`,
-    message: `Only the period row is removed; goals and reviews of ${r.quaterly} stay.`,
+    message: `Only the period row is removed. A period that already has quarter reviews cannot be removed.`,
     patch: { rows: settings.rows.filter((x) => x.quaterly !== r.quaterly) },
   });
 
@@ -332,6 +345,59 @@ function PeriodStatus({ row }: { row: Row }) {
   if (row.closed) return <span className="inline-flex items-center gap-1 text-st-approved" title={row.remark}><Lock className="size-3.5" /> Cycle closed</span>;
   if (row.current) return <span className="font-medium text-st-pending">Current</span>;
   return <span className="text-gray-400">-</span>;
+}
+
+// Expected share of employees per rating (1-5), for the Bell Curve in Admin View.
+function BellCurve({ settings, busy, onSave }: {
+  settings: Settings; busy: boolean; onSave: (patch: CyclePatch, done: string) => void;
+}) {
+  const saved = (rating: number) => settings.bell_curve.find((r) => Number(r.rating) === rating)?.expected_percentage ?? null;
+  const [values, setValues] = useState<Record<number, string>>({});
+  const value = (rating: number) => values[rating] ?? (saved(rating) == null ? "" : String(saved(rating)));
+  const total = RATINGS.reduce((sum, r) => sum + (Number(value(r)) || 0), 0);
+  const changed = Object.keys(values).length > 0;
+  const valid = RATINGS.every((r) => Number(value(r) || 0) >= 0) && Math.abs(total - 100) < 0.01;
+  const saveCurve = () => onSave(
+    { bell_curve: RATINGS.map((rating) => ({ rating, expected_percentage: value(rating) === "" ? 0 : Number(value(rating)) })) },
+    "Bell Curve saved.",
+  );
+  useEffect(() => setValues({}), [settings.bell_curve]);
+
+  return (
+    <section className="shrink-0 rounded-lg border px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold text-gray-800">Bell Curve</h2>
+          <p className="text-xs text-gray-500">Expected % of employees per rating. Admin View draws this line over the actual ratings.</p>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          {RATINGS.map((rating) => (
+            <label key={rating} className="flex flex-col text-xs text-gray-500">
+              Rating {rating}
+              <span className="flex items-center gap-0.5 text-sm text-gray-800">
+                <input type="number" inputMode="decimal" min={0} max={100} aria-label={`Rating ${rating} expected %`}
+                  value={value(rating)} placeholder="0"
+                  onChange={(e) => setValues({ ...values, [rating]: e.target.value })}
+                  onKeyDown={(e) => { if (e.key === "-" || e.key === "e") e.preventDefault(); }}
+                  className="h-8 w-14 [appearance:textfield] border-0 border-b border-gray-300 bg-transparent px-1 text-right focus:border-[#972e26] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none" />
+                %
+              </span>
+            </label>
+          ))}
+          <span className={`pb-1 text-sm font-medium ${Math.abs(total - 100) < 0.01 ? "text-st-approved" : "text-st-rejected"}`}>
+            Total {Math.round(total * 100) / 100}%
+          </span>
+          {changed && (
+            <>
+              <button type="button" className={BTN_OUTLINE} disabled={busy} onClick={() => setValues({})}>Undo</button>
+              <button type="button" className={BTN_PRIMARY} disabled={busy || !valid} title={valid ? undefined : "The percentages must total 100%"}
+                onClick={saveCurve}>Save Bell Curve</button>
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 // Settings of the earlier goal flow: shown for reference, changed in Desk.
