@@ -165,7 +165,7 @@ export default function MyQuarterGoals() {
                   <h2 className="font-semibold text-gray-800">Perspective weightage</h2>
                   <span className="text-xs text-gray-500">(fixed by the yearly plan)</span>
                 </div>
-                <PerspectiveTable perspectives={perspectives} quarterGoals={items} />
+                <PerspectiveTable perspectives={perspectives} />
               </div>
               <div className="flex items-center gap-3">
                 <button type="button" className={BTN_PRIMARY} onClick={() => setView("goals")}>
@@ -186,7 +186,7 @@ export default function MyQuarterGoals() {
                   <h2 className="font-semibold text-gray-800">Goals</h2>
                 </div>
               </div>
-              <QuarterGoalTable quarter={quarter} items={items} perspectives={perspectives} editable={editable} approved={approved} onChange={setItems} reviewName={data.name}
+              <QuarterGoalTable quarter={quarter} items={items} perspectives={perspectives} editable={editable} approved={approved} onChange={setItems}
                 onOpenPerspective={setDialog} />
             </section>
           ))}
@@ -203,7 +203,7 @@ export default function MyQuarterGoals() {
         )}>
         {dialogPerspective && (
           <QuarterGoalTable quarter={quarter} items={items} perspectives={[dialogPerspective]} editable={editable} approved={approved}
-            onChange={setItems} reviewName={data.name} />
+            onChange={setItems} />
         )}
       </GoalsDialog>
 

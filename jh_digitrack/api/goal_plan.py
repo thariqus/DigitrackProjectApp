@@ -24,9 +24,6 @@ def send_for_approval(doctype, name):
 	doc.status = "Pending Approval"
 	doc.sent_for_approval_on = now_datetime()
 	doc.save(ignore_permissions=True)
-	# Testing only: with "goal_auto_approve": 1 in site_config.json, sending approves straight away.
-	if frappe.conf.get("goal_auto_approve"):
-		_submit_as_approved(doc, comment="Auto-approved (testing)")
 	return doc.status
 
 

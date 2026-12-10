@@ -233,13 +233,11 @@ def _attach_documents(result):
         row["attachments"] = attachments_by_parent.get(row["docname"], [])
 
 def _get_evaluation_period(year):
-    settings_row = frappe.db.get_value(
-        "PMS Settings Table",
-        {"parent": "PMS Settings", "is_current": 1},
-        ["year", "from_date", "to_date"],
-        as_dict=True
-    )
-    assessment_year = year or settings_row.get("year")
+    """The year shown (the Goal Plan Open Year unless one is asked for) and its whole period."""
+    from jh_digitrack.api.helpers.goal_settings import default_year, year_span
+
+    assessment_year = year or default_year()
+    settings_row = year_span(assessment_year) if assessment_year else frappe._dict()
     enable_yearly_appraisal = frappe.db.get_single_value("PMS Settings", "enable_yearly_appraisal")
     return assessment_year, settings_row, enable_yearly_appraisal
 

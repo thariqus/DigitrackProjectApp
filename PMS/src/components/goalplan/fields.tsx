@@ -40,6 +40,17 @@ export function NumberInput({ label, value, onChange, className = "w-12", disabl
   );
 }
 
+// An entered value that may be 0: an empty box is null ("not entered"), a typed 0 stays 0.
+export function OptionalNumberInput({ label, value, onChange, className = "w-12", quiet }: {
+  label: string; value: number | null | undefined; onChange: (v: number | null) => void; className?: string; quiet?: boolean;
+}) {
+  return (
+    <input aria-label={label} type="number" inputMode="decimal" placeholder="-" className={`${quiet ? QUIET_NUMBER_CLASS : NUMBER_CLASS} ${className}`}
+      value={value ?? ""} onFocus={(e) => e.target.select()}
+      onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />
+  );
+}
+
 export function FieldLabel({ htmlFor, children, required }: { htmlFor?: string; children: ReactNode; required?: boolean }) {
   return (
     <label htmlFor={htmlFor} className="block text-xs font-medium text-gray-500">

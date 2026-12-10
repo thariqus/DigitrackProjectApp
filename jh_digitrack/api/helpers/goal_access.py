@@ -35,8 +35,25 @@ def is_yearly_appraisal_employee(employee):
 	return bool(frappe.db.get_value("PMS Employees", employee, "yearly_appraisal_employee"))
 
 
+def goal_plan_employees(employees):
+	"""Of the given employee codes, those with Yearly Goals and Q1-Q4: PMS Employee ticked
+	and Yearly Appraisal Employee not ticked in PMS Employees."""
+	if not employees:
+		return set()
+	return set(
+		frappe.get_all(
+			"PMS Employees",
+			filters={"name": ["in", list(employees)], "pms_employee": 1, "yearly_appraisal_employee": 0},
+			pluck="name",
+		)
+	)
+
+
 def check_uses_goal_plan(employee):
-	if is_yearly_appraisal_employee(employee):
+	flags = frappe.db.get_value("PMS Employees", employee, ["pms_employee", "yearly_appraisal_employee"], as_dict=True)
+	if not (flags and flags.pms_employee):
+		frappe.throw(_("{0} is not a PMS employee, so Yearly Goals and Q1-Q4 do not apply.").format(employee), frappe.PermissionError)
+	if flags.yearly_appraisal_employee:
 		frappe.throw(
 			_("{0} is a yearly appraisal employee: only the Yearly Submission applies, not Yearly Goals or Q1-Q4.").format(employee),
 			frappe.PermissionError,
@@ -49,6 +66,9 @@ def check_can_act_as_employee(doc):
 
 
 def check_can_act_as_manager(doc):
+	# An admin approves for others, never their own goals.
+	if is_goal_employee(doc):
+		frappe.throw(_("You cannot approve or reject your own goals."), frappe.PermissionError)
 	if not (is_goal_manager(doc) or is_goal_admin()):
 		frappe.throw(_("Only the reporting manager can do this."), frappe.PermissionError)
 

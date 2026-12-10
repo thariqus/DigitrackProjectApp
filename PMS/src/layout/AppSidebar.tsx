@@ -133,8 +133,8 @@ const AppSidebar: React.FC = () => {
   const location = useLocation();
   const { data: employee } = useCurrentPmsEmployee();
   const isSelf = Boolean(employee?.pms_employee || employee?.self_assessment);
-  // Yearly appraisal employees have only the Yearly Submission: no Yearly Goals or Q1-Q4.
-  const usesGoalPlan = isSelf && !employee?.yearly_appraisal_employee;
+  // Yearly Goals and Q1-Q4: PMS Employee ticked and Yearly Appraisal not ticked (the server checks the same).
+  const usesGoalPlan = Boolean(employee?.pms_employee) && !employee?.yearly_appraisal_employee;
   const { data: myPlan } = useMyGoalPlan(useGoalYear(), usesGoalPlan);
   const quarterStatus: Record<string, GoalStatus> = Object.fromEntries(
     (myPlan?.quarters ?? []).map((q) => [`/my-goals/${q.quarter.toLowerCase()}`, q.status])

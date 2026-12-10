@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { PlanPerspective, QuarterItem } from "@/hooks/goalplan";
-import { DirectionSelect, IconButton, NUMBER_CLASS, NumberInput, UomSelect, uomLabel } from "./fields";
+import { DirectionSelect, IconButton, NUMBER_CLASS, NumberInput, OptionalNumberInput, UomSelect, uomLabel } from "./fields";
 import { goalWeightLeft, limitWeight, sumWeight } from "./weightage";
 import { AddedTag, GoalDetailPanel, GoalNameCell, PerspectiveName, openRowOnClick } from "./GoalCells";
 import { achievementOf, ytdOf } from "./ytd";
-import GoalAttachment from "./GoalAttachment";
 
 // What the manager typed for each Text goal; empty until rated.
 export type TextRatings = Record<string, string>;
@@ -22,7 +21,6 @@ interface Props {
   // Manager approving: rates the Text goals, by item name.
   ratings?: TextRatings;
   onRate?: (name: string, rating: string) => void;
-  reviewName?: string | null; // saved quarter; documents can be attached once it exists
   onOpenPerspective?: (perspective: string) => void; // clicking a perspective opens its goals in a pop-up
 }
 
@@ -36,7 +34,7 @@ export function quarterYtd(item: QuarterItem, approved: boolean, rating?: string
   return ytdOf(item, isRated(rating) ? Number(rating) : null);
 }
 
-export default function QuarterGoalTable({ quarter, items, perspectives, editable, approved = false, onChange, ratings = {}, onRate, reviewName, onOpenPerspective }: Props) {
+export default function QuarterGoalTable({ quarter, items, perspectives, editable, approved = false, onChange, ratings = {}, onRate, onOpenPerspective }: Props) {
   const columns = editable ? 12 : 11;
   // Only the goal being worked on shows its details, in the side panel.
   const [active, setActive] = useState<number | null>(null);
@@ -46,7 +44,7 @@ export default function QuarterGoalTable({ quarter, items, perspectives, editabl
     onChange(items.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   const addGoal = (p: PlanPerspective) => {
     setActive(items.length);
-    onChange([...items, { plan_item: null, perspective: p.perspective, goal: "", description: "", measure: "", uom: "", direction: "U", weightage: goalWeightLeft(items, p, -1), target: 0, actual: 0 }]);
+    onChange([...items, { plan_item: null, perspective: p.perspective, goal: "", description: "", measure: "", uom: "", direction: "U", weightage: goalWeightLeft(items, p, -1), target: 0, actual: null }]);
   };
 
   return (
@@ -127,7 +125,7 @@ export default function QuarterGoalTable({ quarter, items, perspectives, editabl
                       <td className="px-1 py-2 text-right">
                         {isText
                           ? <TextActual item={item} approved={approved} rating={ratings[item.name ?? ""]} onRate={onRate} />
-                          : editable ? <NumberInput label="Actual" value={item.actual} onChange={(v) => update(index, { actual: v })} className="w-11" quiet /> : item.actual}
+                          : editable ? <OptionalNumberInput label="Actual" value={item.actual} onChange={(v) => update(index, { actual: v })} className="w-11" quiet /> : (item.actual ?? "-")}
                       </td>
                       <td className="px-1 py-2 text-right font-medium">{isText && !approved ? "-" : `${achievement(item)}%`}</td>
                       <td className="px-1 py-2 text-right text-gray-500">{isText ? "-" : ytd.target}</td>
@@ -152,13 +150,7 @@ export default function QuarterGoalTable({ quarter, items, perspectives, editabl
       </div>
       <GoalDetailPanel id={`qgoal-${active}`} open={!!open} goal={open?.goal} onClose={() => setActive(null)}
         description={open?.description} measure={open?.measure} editable={editable && openIsNew}
-        onDescription={(v) => update(active!, { description: v })} onMeasure={(v) => update(active!, { measure: v })}
-        support={open?.support_required} supportEditable={editable} onSupport={(v) => update(active!, { support_required: v })}>
-        {open && (
-          <GoalAttachment id={`qgoal-${active}-doc`} url={open.attachment} reviewName={reviewName} editable={editable}
-            onChange={(url) => update(active!, { attachment: url })} />
-        )}
-      </GoalDetailPanel>
+        onDescription={(v) => update(active!, { description: v })} onMeasure={(v) => update(active!, { measure: v })} />
     </div>
   );
 }

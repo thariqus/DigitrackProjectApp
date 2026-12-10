@@ -6,6 +6,7 @@ from frappe import _
 from frappe.utils import flt
 from frappe.utils.file_manager import save_file
 
+from jh_digitrack.api.helpers.goal_settings import default_year
 from jh_digitrack.api.pms_report import _get_admin_scoped_employees
 
 ALLOWED_EXTENSIONS = {"xlsx", "xls"}
@@ -362,8 +363,7 @@ def download_hr_review_sheet():
     if pms_user.pms_admin != 1:
         frappe.throw(_("You are not allowed to download the HR review sheet."), frappe.PermissionError)
 
-    current_row = _get_current_settings_row()
-    year = current_row.year if current_row else None
+    year = default_year()
     if not year:
         frappe.throw(_("No current appraisal period is configured in PMS Settings."))
 
@@ -418,8 +418,7 @@ def get_pending_reviews(year=None):
         frappe.throw(_("You are not allowed to view pending reviews."))
 
     if not year:
-        current_row = _get_current_settings_row()
-        year = current_row.year if current_row else None
+        year = default_year()
     if not year:
         frappe.throw(_("Year is required."))
 

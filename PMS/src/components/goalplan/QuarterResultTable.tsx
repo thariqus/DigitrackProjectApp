@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { PlanPerspective, QuarterInfo } from "@/hooks/goalplan";
 import { AddedTag, GoalDetailPanel, GoalNameCell } from "./GoalCells";
-import GoalAttachment from "./GoalAttachment";
 import { uomLabel } from "./fields";
 
 interface Props {
@@ -79,10 +78,7 @@ export default function QuarterResultTable({ quarter, perspectives }: Props) {
       </table>
       </div>
       <GoalDetailPanel id={`rgoal-${active}`} open={!!open} goal={open?.goal} onClose={() => setActive(null)}
-        description={open?.description} measure={open?.measure} editable={false} onDescription={() => {}} onMeasure={() => {}}
-        support={open?.support_required} onSupport={() => {}}>
-        {open && <GoalAttachment id={`rgoal-${active}-doc`} url={open.attachment} editable={false} onChange={() => {}} />}
-      </GoalDetailPanel>
+        description={open?.description} measure={open?.measure} editable={false} onDescription={() => {}} onMeasure={() => {}} />
     </div>
   );
 }

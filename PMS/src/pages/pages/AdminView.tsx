@@ -123,9 +123,10 @@ function AdminView() {
       try {
         setLoading(true);
 
+        // No year on the first load: the server answers for the Goal Plan Open Year.
         const res = await frappeClient.api.get(
           "jh_digitrack.api.pms_report.get_goal_assessment_summary_admin",
-          { manager: currentUser }
+          { manager: currentUser, ...(selectedYear ? { year: selectedYear } : {}) }
         );
 
         const apiManagers = res?.message?.message || [];
@@ -174,16 +175,17 @@ function AdminView() {
     };
 
     fetchData();
-  }, [currentUser, reloadKey]);
+  }, [currentUser, reloadKey, selectedYear]);
   useEffect(() => {
     if (!selectedYear) return;
 
-    const yearObj = yearMeta.find(
-      (y: any) => y.year === selectedYear
-    );
+    // The whole year: first From to last To of its periods (ISO dates sort as text).
+    const periods = yearMeta.filter((y: any) => y.year === selectedYear);
+    const starts = periods.map((y: any) => y.from_date).filter(Boolean).sort();
+    const ends = periods.map((y: any) => y.to_date).filter(Boolean).sort();
 
-    setFromDate(yearObj?.from_date || null);
-    setToDate(yearObj?.to_date || null);
+    setFromDate(starts[0] || null);
+    setToDate(ends.at(-1) || null);
   }, [selectedYear, yearMeta]);
 
 

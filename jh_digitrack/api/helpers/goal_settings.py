@@ -24,3 +24,25 @@ def open_year():
 
 def open_quarter():
 	return goal_settings().open_quarter
+
+
+def default_year():
+	"""The year reports and yearly screens open on: the Goal Plan Open Year,
+	else the year of the current period row (settings saved before the goal plan existed)."""
+	year = open_year()
+	if year:
+		return str(year)
+	return frappe.db.get_value("PMS Settings Table", {"parent": SETTINGS_DOCTYPE, "is_current": 1}, "year")
+
+
+def year_span(year):
+	"""First From and last To of the year's period rows; empty when the year has none."""
+	rows = frappe.get_all(
+		"PMS Settings Table",
+		filters={"parent": SETTINGS_DOCTYPE, "year": str(year)},
+		fields=["from_date", "to_date"],
+		ignore_permissions=True,
+	)
+	starts = [row.from_date for row in rows if row.from_date]
+	ends = [row.to_date for row in rows if row.to_date]
+	return frappe._dict(from_date=min(starts) if starts else None, to_date=max(ends) if ends else None)
