@@ -211,9 +211,10 @@ export default function GoalYearTable({ plan, quarters, itemsOf, initialTab = YE
 }
 
 // Year to date for a quarter's row: worked out from the earlier quarters when they came with it
-// (an open quarter), otherwise as saved on approval.
+// (an open quarter, not yet approved: an unrated Text goal counts only its earlier quarters,
+// as on the server), otherwise as saved on approval.
 function ytdOf(item: QuarterItem) {
-  if (item.earlier_targets) return quarterYtd(item, true);
+  if (item.earlier_targets) return quarterYtd(item, false);
   return { target: Number(item.ytd_target ?? 0), actual: Number(item.ytd_actual ?? 0), pct: Number(item.ytd_pct ?? 0) };
 }
 

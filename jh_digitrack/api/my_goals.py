@@ -15,11 +15,10 @@ PLAN_FIELDS = (
 )
 QUARTER_ITEM_FIELDS = (
 	"name", "plan_item", "perspective", "goal", "description", "measure", "uom", "direction", "weightage",
-	"yearly_target", "target", "actual", "achievement_pct", "weighted_score", "ytd_target", "ytd_actual", "ytd_pct",
-	"support_required", "attachment",
+	"yearly_target", "target", "actual", "actual_entered", "achievement_pct", "weighted_score", "ytd_target", "ytd_actual", "ytd_pct",
 )
 GOAL_FIELDS = (
-	"name", "perspective", "goal", "description", "measure", "support_required", "uom", "direction", "weightage", "added_in", "yearly_target",
+	"name", "perspective", "goal", "description", "measure", "uom", "direction", "weightage", "added_in", "yearly_target",
 	"q1_target", "q2_target", "q3_target", "q4_target", "ytd_target", "actual_to_date", "achievement_pct", "weighted_score",
 )
 
@@ -116,6 +115,10 @@ def quarter_response(employee, quarter, year=None):
 		rows = earlier.get(item["plan_item"], []) if item["plan_item"] else []
 		item["earlier_targets"] = [r.target for r in rows]
 		item["earlier_actuals"] = [r.actual for r in rows]
+		# Blank, not 0, until the employee enters it; a Text goal's actual is the manager's rating.
+		if item.get("uom") != "Text" and not actual_was_entered(item):
+			item["actual"] = None
+		item.pop("actual_entered", None)
 	status = review.status if review else "Not Started"
 	ready = plan.is_quarter_ready(quarter)
 	return {
@@ -197,12 +200,19 @@ def _planned_items(plan, quarter):
 def _quarter_item_row(row):
 	values = {
 		field: row.get(field)
-		for field in ("plan_item", "perspective", "goal", "description", "measure", "uom", "support_required", "attachment")
+		for field in ("plan_item", "perspective", "goal", "description", "measure", "uom")
 	}
 	values["direction"] = "D" if row.get("direction") == "D" else "U"
 	for field in ("weightage", "target", "actual"):
 		values[field] = flt(row.get(field))
+	# The screen sends null for an empty actual and a number, 0 included, once one is typed.
+	values["actual_entered"] = int(row.get("actual") not in (None, ""))
 	return values
+
+
+def actual_was_entered(item):
+	"""Rows saved before Actual Entered existed count as entered when their actual is not 0."""
+	return bool(item.get("actual_entered") or flt(item.get("actual")))
 
 
 def _check_quarter(quarter):
@@ -213,7 +223,7 @@ def _check_quarter(quarter):
 
 
 def _goal_row(row):
-	values = {field: row.get(field) for field in ("perspective", "goal", "description", "measure", "support_required", "uom")}
+	values = {field: row.get(field) for field in ("perspective", "goal", "description", "measure", "uom")}
 	values["direction"] = "D" if row.get("direction") == "D" else "U"
 	for field in ("weightage", "yearly_target", "q1_target", "q2_target", "q3_target", "q4_target"):
 		values[field] = flt(row.get(field))

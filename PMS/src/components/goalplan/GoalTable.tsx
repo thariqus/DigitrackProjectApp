@@ -145,8 +145,7 @@ export default function GoalTable({ goals, perspectives, editable, onChange, sho
       </div>
       <GoalDetailPanel id={`goal-${active}`} open={!!open} goal={open?.goal} onClose={() => setActive(null)}
         description={open?.description} measure={open?.measure} editable={editable}
-        onDescription={(v) => update(active!, { description: v })} onMeasure={(v) => update(active!, { measure: v })}
-        support={open?.support_required} supportEditable={editable} onSupport={(v) => update(active!, { support_required: v })} />
+        onDescription={(v) => update(active!, { description: v })} onMeasure={(v) => update(active!, { measure: v })} />
     </div>
   );
 }

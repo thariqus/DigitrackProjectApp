@@ -9,7 +9,7 @@ from frappe.utils import flt
 from jh_digitrack.api.helpers.goal_access import check_edit_lock, is_goal_admin, is_goal_employee
 from jh_digitrack.api.helpers.goal_achievement import achievement_pct, weighted_score, ytd
 from jh_digitrack.api.helpers.goal_plan_assessment import PlanAssessment
-from jh_digitrack.api.helpers.goal_settings import open_quarter
+from jh_digitrack.api.helpers.goal_settings import open_quarter, open_year
 
 
 class JHGoalQuarterlyReview(Document):
@@ -23,7 +23,6 @@ class JHGoalQuarterlyReview(Document):
 		self.sync_items_from_plan(plan)
 		if any(flt(item.weightage) < 0 for item in self.items):
 			frappe.throw(_("Weightage cannot be negative."))
-		self.check_attachments()
 		self.set_text_actuals()
 		self.calculate()
 		self.calculate_ytd(plan)
@@ -82,14 +81,15 @@ class JHGoalQuarterlyReview(Document):
 
 	def validate_for_approval(self):
 		"""Perspective weightage is fixed by the plan; the quarter's goals must still add up to it."""
+		self.check_period_open()
 		if not (self.employee_comment or "").strip():
 			frappe.throw(_("A comment is required before sending for approval."))
 		for item in self.items:
 			# Goals planned before UOM existed have none; only new goals must have it.
 			if not item.plan_item and not item.uom:
 				frappe.throw(_("Row {0}: choose a UOM for {1}.").format(item.idx, frappe.bold(item.goal)))
-			# Text goals have no actual: the manager rates them on approval.
-			if item.uom != "Text" and not flt(item.actual):
+			# Text goals have no actual: the manager rates them on approval. 0 is a valid actual.
+			if item.uom != "Text" and not (item.actual_entered or flt(item.actual)):
 				frappe.throw(_("Row {0}: enter the actual for {1}.").format(item.idx, frappe.bold(item.goal)))
 		plan = self.get_plan()
 		totals = {}
@@ -102,16 +102,6 @@ class JHGoalQuarterlyReview(Document):
 						frappe.bold(row.perspective), totals.get(row.perspective, 0), flt(row.weightage)
 					)
 				)
-
-	def check_attachments(self):
-		"""A goal's document must be a file uploaded to this review, so nobody can link
-		someone else's private file."""
-		for item in self.items:
-			if item.attachment and not frappe.db.exists(
-				"File",
-				{"file_url": item.attachment, "attached_to_doctype": self.doctype, "attached_to_name": self.name},
-			):
-				frappe.throw(_("Row {0}: upload the document for {1} again.").format(item.idx, frappe.bold(item.goal)))
 
 	def set_text_actuals(self):
 		"""A Text goal is rated by the manager on approval; nobody else can set its actual."""
@@ -155,5 +145,10 @@ class JHGoalQuarterlyReview(Document):
 		plan = frappe.get_doc("JH Goal Plan", self.goal_plan)
 		if not is_goal_employee(plan):
 			frappe.throw(_("Only {0} can create this review.").format(plan.employee_name), frappe.PermissionError)
-		if self.quarter != open_quarter():
-			frappe.throw(_("{0} is not open for review.").format(self.quarter))
+		self.check_period_open(plan.year)
+
+	def check_period_open(self, year=None):
+		"""Only the open quarter of the open year takes new reviews and sends for approval."""
+		year = str(year or self.year or self.get_plan().year)
+		if self.quarter != open_quarter() or year != str(open_year() or ""):
+			frappe.throw(_("{0} {1} is not open for review.").format(year, self.quarter))

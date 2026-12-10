@@ -20,7 +20,7 @@ import { saveMyPlan, sendPlanForApproval, useMyGoalPlan, type MyPlanResponse, ty
 
 export default function MyGoalPlan() {
   const year = useGoalYear();
-  const { data, isLoading, refetch } = useMyGoalPlan(year);
+  const { data, isLoading, isError, refetch } = useMyGoalPlan(year);
   useKeepGoalYear(data?.year);
   const [goals, setGoals] = useState<PlanGoal[]>([]);
   const [comment, setComment] = useState("");
@@ -43,7 +43,10 @@ export default function MyGoalPlan() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.plan, data?.year]);
 
-  if (isLoading || !data) return null;
+  if (isLoading) return null;
+  if (isError || !data) {
+    return <Notice tone="rejected" title="Your yearly goals could not be loaded" message="Please refresh the page. If it keeps failing, contact HR." />;
+  }
 
   const plan = data.plan;
   const editable = plan ? plan.editable : data.planning_open;

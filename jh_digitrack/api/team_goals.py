@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 from frappe.utils import get_datetime, now_datetime
 
-from jh_digitrack.api.helpers.goal_access import is_goal_admin, jh_user_of
+from jh_digitrack.api.helpers.goal_access import goal_plan_employees, is_goal_admin, jh_user_of
 from jh_digitrack.api.my_goals import QUARTERS, goal_years, pick_year, plan_response, quarter_response
 
 PENDING = "Pending Approval"
@@ -24,15 +24,9 @@ def get_team(year=None):
 		fields=["name", "full_name", "designation_name"],
 		order_by="full_name asc",
 	)
-	# Yearly appraisal employees have only the Yearly Submission, no goal plan to approve.
-	yearly_only = set(
-		frappe.get_all(
-			"PMS Employees",
-			filters={"name": ["in", [m.name for m in members] or [""]], "yearly_appraisal_employee": 1},
-			pluck="name",
-		)
-	)
-	members = [m for m in members if m.name not in yearly_only]
+	# Only PMS employees without Yearly Appraisal have a goal plan to approve.
+	with_plan = goal_plan_employees([m.name for m in members])
+	members = [m for m in members if m.name in with_plan]
 	employees = [m.name for m in members]
 	years = goal_years(employees)
 	year = pick_year(years, employees, year)

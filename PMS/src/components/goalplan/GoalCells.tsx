@@ -52,14 +52,12 @@ export function openRowOnClick(active: number | null, index: number, setActive: 
   };
 }
 
-// Slides in from the right, beside the goals table: the open goal's Description, Measure and
-// Support required, one under the other, scrolling when they are long. `children` adds more
-// blocks, such as the document.
+// Slides in from the right, beside the goals table: the open goal's Description and Measure,
+// one under the other, scrolling when they are long. `children` adds more blocks.
 export function GoalDetailPanel({ id, open, goal, onClose, description, measure, editable, onDescription, onMeasure,
-  support, supportEditable = false, onSupport, children }: {
+  children }: {
   id: string; open: boolean; goal?: string; onClose: () => void; description?: string; measure?: string; editable: boolean;
-  onDescription: (value: string) => void; onMeasure: (value: string) => void;
-  support?: string; supportEditable?: boolean; onSupport?: (value: string) => void; children?: ReactNode;
+  onDescription: (value: string) => void; onMeasure: (value: string) => void; children?: ReactNode;
 }) {
   return (
     <aside aria-label="Goal details" aria-hidden={!open}
@@ -88,12 +86,6 @@ export function GoalDetailPanel({ id, open, goal, onClose, description, measure,
                 <p className="mt-1 whitespace-normal break-words text-sm text-gray-700">{measure || "-"}</p>
               )}
             </div>
-            {onSupport && (
-              <div>
-                <FieldLabel htmlFor={`${id}-support`}>Support required</FieldLabel>
-                <LongText id={`${id}-support`} value={support} editable={supportEditable} onChange={onSupport} height="h-28" />
-              </div>
-            )}
             {children}
           </div>
         </div>

@@ -18,7 +18,6 @@ export interface PlanGoal {
   goal: string;
   description?: string;
   measure?: string;
-  support_required?: string;
   uom?: Uom;
   direction: "U" | "D";
   weightage: number;
@@ -128,7 +127,7 @@ export interface QuarterItem {
   weightage: number;
   yearly_target?: number;
   target: number;
-  actual: number;
+  actual: number | null; // null until the employee enters it
   achievement_pct?: number;
   weighted_score?: number;
   ytd_target?: number;
@@ -136,8 +135,6 @@ export interface QuarterItem {
   ytd_pct?: number;
   earlier_targets?: number[]; // approved quarters before this one
   earlier_actuals?: number[];
-  support_required?: string;
-  attachment?: string | null; // private file uploaded to this quarter
 }
 
 export interface MyQuarterResponse {

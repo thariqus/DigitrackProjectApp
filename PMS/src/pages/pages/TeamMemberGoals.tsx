@@ -30,7 +30,7 @@ export default function TeamMemberGoals() {
   const goalYear = useGoalYear();
   const year = params.get("year") ?? goalYear;
   const queryClient = useQueryClient();
-  const { data, isLoading } = useMemberPlan(employee, year);
+  const { data, isLoading, isError } = useMemberPlan(employee, year);
   const [tab, setTab] = useState("Perspectives");
   const quarterTab = QUARTERS.includes(tab) ? tab : null;
   const { data: quarter } = useMemberQuarter(employee, quarterTab, data?.year);
@@ -44,10 +44,14 @@ export default function TeamMemberGoals() {
   // Opening the preview marks what the employee sent so far as seen.
   useEffect(() => {
     if (!employee) return;
-    markSeen(employee).then(() => queryClient.invalidateQueries({ queryKey: ["team-goals"] }));
+    markSeen(employee).then(() => queryClient.invalidateQueries({ queryKey: ["team-goals"] })).catch(() => undefined);
   }, [employee, queryClient]);
 
   if (isLoading) return null;
+  // The server refused or failed (for example, not this employee's manager): don't call it "no plan".
+  if (isError) {
+    return <Notice tone="rejected" title="This plan could not be loaded" message="You may not have access to this employee's goals." />;
+  }
   if (!data?.plan) {
     return <Notice tone="info" title="No yearly plan" message="This employee has not started a yearly plan for this year." />;
   }
@@ -89,7 +93,7 @@ export default function TeamMemberGoals() {
       toast.success(choice === "approve" ? "Approved" : "Rejected");
       setDecision(null);
       await Promise.all(
-        ["member-plan", "member-quarter", "team-goals", "goal-history"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))
+        ["member-plan", "member-quarter", "team-goals", "goal-history", "yearly-submission"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))
       );
       // Approving Q4 completes the year: the manager fills in the yearly submission next.
       if (choice === "approve" && quarterTab === "Q4") setYearlyOpen(true);
@@ -188,7 +192,7 @@ export default function TeamMemberGoals() {
               </p>
               <QuarterGoalTable quarter={quarterTab} items={quarter.items ?? []} perspectives={quarter.perspectives ?? []}
                 editable={false} approved={quarter.status === "Approved"} onChange={() => undefined} ratings={ratings}
-                onRate={canDecide ? (name, rating) => setRatings((all) => ({ ...all, [name]: rating })) : undefined} reviewName={quarter.name} />
+                onRate={canDecide ? (name, rating) => setRatings((all) => ({ ...all, [name]: rating })) : undefined} />
             </section>
           )}
         </div>

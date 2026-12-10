@@ -1,6 +1,7 @@
 
 import frappe
 from jh_digitrack.api.helpers.goal_rating import rating_for_stars
+from jh_digitrack.api.helpers.goal_settings import default_year, open_quarter
 import json
 from frappe.utils import cint, flt
 
@@ -522,7 +523,9 @@ def get_pms_years():
         order_by="year desc, quaterly desc",
         ignore_permissions=True
     )
-    current_year = None
+    # Reports open on the Goal Plan Open Year, at its open quarter when that period exists.
+    current_year = default_year()
+    open_period = f"{current_year} {open_quarter() or ''}".strip()
     current_quarterly = None
     years = []
 
@@ -534,9 +537,10 @@ def get_pms_years():
             "to_date": r.to_date,
             "is_current": bool(r.is_current),
         })
-        if r.is_current:
-            current_year = r.year
+        if r.quaterly == open_period or (not current_quarterly and r.is_current and r.year == current_year):
             current_quarterly = r.quaterly
+    if not current_quarterly:
+        current_quarterly = next((r.quaterly for r in rows if r.year == current_year), None)
 
     return current_year, current_quarterly, years
 

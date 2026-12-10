@@ -4,12 +4,16 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import cint, flt
+from frappe.utils import cint, flt, getdate
+
+QUARTERS = ("Q1", "Q2", "Q3", "Q4")
+QUARTER_DATES = {"Q1": ("01-01", "03-31"), "Q2": ("04-01", "06-30"), "Q3": ("07-01", "09-30"), "Q4": ("10-01", "12-31")}
 
 
 class PMSSettings(Document):
 	def validate(self):
 		self.validate_bell_curve_ratings()
+		GoalPeriod(self).validate()
 
 	def validate_bell_curve_ratings(self):
 		# Empty table is allowed; the bell curve then shows only actual HR ratings
@@ -33,3 +37,148 @@ class PMSSettings(Document):
 			frappe.throw(
 				_("Bell Curve expected percentages must total 100 (currently {0})").format(flt(total, 2))
 			)
+
+
+class GoalPeriod:
+	"""The goal year and quarter, and the switches that follow them.
+
+	The rules run on every save (Admin Settings, Desk or API):
+	- no year: no quarter, planning closed, no yearly appraisal;
+	- a new year opens planning only: no quarter, planning open, yearly appraisal off,
+	  and only after the previous year has all four quarters and its cycle is closed;
+	- Q1 is opened in a later save, then quarters move forward one at a time;
+	- the yearly appraisal can be on only in Q4, and turning it on closes planning;
+	- the period table has a row for the open year and quarter, marked current.
+	"""
+
+	def __init__(self, settings):
+		self.doc = settings
+		self.before = settings.get_doc_before_save() or frappe._dict()
+
+	def validate(self):
+		self.normalise()
+		if not self.doc.goal_open_year:
+			self.check_no_year()
+		else:
+			self.check_year_format()
+			if self.year_changed():
+				self.start_new_year()
+			else:
+				self.check_quarter_step()
+		self.check_yearly_appraisal()
+		self.keep_open_year_rows()
+		self.sync_current_row()
+		self.check_row_dates()
+
+	def normalise(self):
+		self.doc.goal_open_year = str(self.doc.goal_open_year or "").strip()
+		self.doc.goal_open_quarter = self.doc.goal_open_quarter or ""
+		if self.doc.goal_open_quarter not in ("", *QUARTERS):
+			frappe.throw(_("Open Quarter must be Q1, Q2, Q3 or Q4."))
+
+	def check_no_year(self):
+		if self.doc.goal_open_quarter or cint(self.doc.goal_plan_window_open):
+			frappe.throw(_("Choose the Goal Plan Open Year first."))
+
+	def check_year_format(self):
+		year = self.doc.goal_open_year
+		if not (year.isdigit() and len(year) == 4):
+			frappe.throw(_("Goal Plan Open Year must be a year, e.g. 2029."))
+
+	def year_changed(self):
+		return self.doc.goal_open_year != str(self.before.get("goal_open_year") or "").strip()
+
+	def start_new_year(self):
+		previous, year = str(self.before.get("goal_open_year") or "").strip(), self.doc.goal_open_year
+		if previous:
+			if int(year) < int(previous):
+				frappe.throw(_("{0} is already open: you cannot go back to {1}.").format(previous, year))
+			missing = [q for q in QUARTERS if not self.has_row(previous, q)]
+			if missing:
+				frappe.throw(
+					_("{0} is not complete: open {1} of {0} before opening {2}.").format(
+						previous, ", ".join(missing), year
+					)
+				)
+			if not self.cycle_closed(previous):
+				frappe.throw(_("Close the {0} appraisal cycle before opening {1}.").format(previous, year))
+		if self.doc.goal_open_quarter:
+			frappe.throw(
+				_("Open {0} with no quarter first, for yearly planning. Open Q1 in a later save.").format(year)
+			)
+		# A new year opens planning and starts with the yearly appraisal off.
+		self.doc.goal_plan_window_open = 1
+		self.doc.enable_yearly_appraisal = 0
+
+	def check_quarter_step(self):
+		before, now = self.before.get("goal_open_quarter") or "", self.doc.goal_open_quarter
+		if before == now:
+			return
+		if not now:
+			frappe.throw(_("{0} is already at {1}: the quarter cannot be cleared.").format(self.doc.goal_open_year, before))
+		step = QUARTERS.index(now) - (QUARTERS.index(before) if before else -1)
+		if step < 0:
+			frappe.throw(_("{0} is already at {1}: a quarter cannot be reopened.").format(self.doc.goal_open_year, before))
+		if step > 1:
+			frappe.throw(_("Open {0} before {1}.").format(QUARTERS[QUARTERS.index(now) - 1], now))
+
+	def check_yearly_appraisal(self):
+		if not cint(self.doc.enable_yearly_appraisal):
+			return
+		quarter = self.doc.goal_open_quarter or self.current_row_quarter()
+		if quarter != "Q4":
+			frappe.throw(_("Yearly Appraisal can be enabled only when the open quarter is Q4."))
+		if not cint(self.before.get("enable_yearly_appraisal")):
+			# Q4 is complete: no new yearly plans once the appraisal starts.
+			self.doc.goal_plan_window_open = 0
+		elif cint(self.doc.goal_plan_window_open):
+			frappe.throw(_("Yearly planning cannot be opened while the yearly appraisal is on."))
+
+	def keep_open_year_rows(self):
+		"""Quarters already opened in the open year stay in the table."""
+		year = self.doc.goal_open_year
+		if not year or self.year_changed():
+			return
+		kept = {row.quaterly for row in self.doc.pms_settings_table}
+		removed = [row.quaterly for row in self.before.get("pms_settings_table") or [] if row.year == year and row.quaterly not in kept]
+		if removed:
+			frappe.throw(_("{0} is in the open year and cannot be deleted.").format(", ".join(removed)))
+
+	def sync_current_row(self):
+		year, quarter = self.doc.goal_open_year, self.doc.goal_open_quarter
+		if not year:
+			return
+		if not quarter:
+			# Planning only: no period is current until Q1 opens.
+			for row in self.doc.pms_settings_table:
+				row.is_current = 0
+			return
+		key = f"{year} {quarter}"
+		if not self.has_row(year, quarter):
+			start, end = QUARTER_DATES[quarter]
+			self.doc.append(
+				"pms_settings_table",
+				{"year": year, "quaterly": key, "from_date": f"{year}-{start}", "to_date": f"{year}-{end}"},
+			)
+		for row in self.doc.pms_settings_table:
+			row.is_current = 1 if row.quaterly == key else 0
+
+	def check_row_dates(self):
+		for row in self.doc.pms_settings_table:
+			if not (row.from_date and row.to_date):
+				continue
+			start, end = getdate(row.from_date), getdate(row.to_date)
+			if str(start.year) != str(row.year) or str(end.year) != str(row.year):
+				frappe.throw(_("{0}: From and To must be in {1}.").format(row.quaterly, row.year))
+			if start > end:
+				frappe.throw(_("{0}: From must be on or before To.").format(row.quaterly))
+
+	def has_row(self, year, quarter):
+		return any(row.quaterly == f"{year} {quarter}" for row in self.doc.pms_settings_table)
+
+	def cycle_closed(self, year):
+		return any(cint(row.check_appraisal_cycle) for row in self.doc.pms_settings_table if str(row.year) == str(year))
+
+	def current_row_quarter(self):
+		row = next((row for row in self.doc.pms_settings_table if cint(row.is_current)), None)
+		return (row.quaterly or "").split(" ")[-1] if row else ""
