@@ -795,3 +795,8 @@ span.flatpickr-weekday,
 .simplebar-scrollbar.simplebar-visible:before {
   @apply opacity-100;
 }
+
+/* Goal tables: room between the last column and the box edge (and its scrollbar). */
+.goal-table tr > :last-child {
+  padding-right: 1rem;
+}

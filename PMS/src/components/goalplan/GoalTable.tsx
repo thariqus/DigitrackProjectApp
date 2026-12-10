@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { PlanGoal, PlanPerspective } from "@/hooks/goalplan";
-import { DirectionSelect, IconButton, NumberInput, UomSelect, uomLabel } from "./fields";
+import { DirectionSelect, IconButton, Num, NumberInput, UomSelect, uomLabel } from "./fields";
 import { limitWeight, sumWeight, weightLeft } from "./weightage";
 import { AddedTag, GoalDetailPanel, GoalNameCell, PerspectiveName, openRowOnClick } from "./GoalCells";
 
@@ -39,13 +39,13 @@ export default function GoalTable({ goals, perspectives, editable, onChange, sho
     update(index, { [field]: value, yearly_target: yearFromQuarters(next) });
   };
   const number = (label: string, value: number, onValue: (v: number) => void, width = "w-11") =>
-    editable ? <NumberInput label={label} value={value} onChange={onValue} className={width} quiet /> : value;
+    editable ? <NumberInput label={label} value={value} onChange={onValue} className={width} quiet /> : <Num value={value} />;
 
   return (
     // The table, and the open goal's details in a panel on its right.
     <div className="flex min-h-40 w-full flex-1">
       <div className="min-w-0 flex-1 overflow-auto rounded-lg border">
-      <table className={`w-full ${ytd ? "min-w-[1200px]" : "min-w-[1000px]"} table-fixed text-sm`}>
+      <table className={`w-full ${ytd ? "min-w-[1100px]" : "min-w-[1000px]"} table-fixed text-sm ${"goal-table"}`}>
         <thead className="sticky top-0 z-10 border-b bg-gray-50 text-xs text-gray-600">
           <tr>
             <th className="w-1/4 px-3 py-3 text-left">Goal{editable && <span className="text-red-600"> *</span>}</th>
@@ -114,8 +114,8 @@ export default function GoalTable({ goals, perspectives, editable, onChange, sho
                   ))}
                   {ytd && (
                     <>
-                      <td className="border-l px-1 py-2 text-right text-gray-500">{goal.uom === "Text" ? "-" : goal.ytd_target ?? 0}</td>
-                      <td className="px-1 py-2 text-right text-gray-500">{goal.actual_to_date ?? 0}{goal.uom === "Text" && "%"}</td>
+                      <td className="border-l px-1 py-2 text-right text-gray-500">{goal.uom === "Text" ? "-" : <Num value={goal.ytd_target ?? 0} />}</td>
+                      <td className="px-1 py-2 text-right text-gray-500"><Num value={goal.actual_to_date ?? 0} suffix={goal.uom === "Text" ? "%" : ""} /></td>
                       <td className="px-1 py-2 text-right font-medium">{goal.achievement_pct ?? 0}%</td>
                     </>
                   )}

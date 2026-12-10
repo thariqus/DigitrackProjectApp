@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useState } from "react";
 import type { GoalPlan, QuarterInfo, QuarterItem } from "@/hooks/goalplan";
 import GoalsDialog from "./GoalsDialog";
-import { uomLabel } from "./fields";
-import { achievement } from "./QuarterGoalTable";
+import { Num, uomLabel } from "./fields";
+import { achievedTitle, achievement } from "./QuarterGoalTable";
 import { weighted } from "./ytd";
 import StatusDot from "./StatusDot";
 
@@ -83,7 +83,7 @@ export default function QuarterReviewDialog({ open, onClose, plan, quarters, cur
         </div>
 
         <div className="min-h-40 flex-1 overflow-auto rounded-lg border">
-          <table className="w-full table-fixed border-separate border-spacing-0 text-sm tabular-nums" style={{ minWidth: 560 + columnsUpTo.reduce((n, q) => n + colsOf(q) * 85, 0) }}>
+          <table className="w-full table-fixed border-separate border-spacing-0 text-sm tabular-nums goal-table" style={{ minWidth: 560 + columnsUpTo.reduce((n, q) => n + colsOf(q) * 85, 0) }}>
             <thead className="sticky top-0 z-20 text-xs text-gray-600">
               <tr>
                 {/* Goal, UOM and U/D stay fixed on the left while the quarters scroll. */}
@@ -137,7 +137,7 @@ export default function QuarterReviewDialog({ open, onClose, plan, quarters, cur
                           </td>
                           <td colSpan={2} className="border-b bg-rose-50" />
                           {isHot(q) && (
-                            <td className="border-b bg-rose-50 px-2 py-1.5 pr-3 text-right text-xs text-gray-600" title="Weighted score of this perspective">
+                            <td className="border-b bg-rose-50 px-2 py-1.5 pr-3 text-right text-xs text-gray-600" title="Perspective score: the weighted scores of its goals added up (achievement × goal weightage)">
                               <span className="font-semibold text-gray-800">{t.score}</span> pts
                             </td>
                           )}
@@ -159,7 +159,7 @@ export default function QuarterReviewDialog({ open, onClose, plan, quarters, cur
                       <td className={`${FIX_DIR} z-10 border-b border-r bg-white px-1 py-2 text-center text-gray-600 group-hover:bg-gray-50`}>{row.direction}</td>
                       <td className="border-b px-2 py-2 text-right group-hover:bg-gray-50">{row.weightage == null ? <Dash /> : `${row.weightage}%`}</td>
                       <td className="border-b px-3 py-2 text-right font-medium text-gray-800 group-hover:bg-gray-50">
-                        {row.uom === "Text" || row.yearlyTarget == null ? <Dash /> : row.yearlyTarget}
+                        {row.uom === "Text" || row.yearlyTarget == null ? <Dash /> : <Num value={row.yearlyTarget} />}
                       </td>
                       {columnsUpTo.map((q) => {
                         const item = row.byQuarter[q];
@@ -168,9 +168,9 @@ export default function QuarterReviewDialog({ open, onClose, plan, quarters, cur
                         return (
                           <Fragment key={q}>
                             <td className={`${groupStart} ${base}`}>{item ? <QuarterWeight value={item.weightage} yearly={row.weightage} /> : <Dash />}</td>
-                            <td className={base}>{item && !text ? item.target : <Dash />}</td>
-                            <td className={`${base} text-gray-800`}>{item ? `${item.actual ?? 0}${text ? "%" : ""}` : <Dash />}</td>
-                            {isHot(q) && <td className={`${base} pr-3`}>{item ? <Achieved pct={achievement(item)} /> : <Dash />}</td>}
+                            <td className={base}>{item && !text ? <Num value={item.target} /> : <Dash />}</td>
+                            <td className={`${base} text-gray-800`}>{item ? <Num value={item.actual ?? 0} suffix={text ? "%" : ""} /> : <Dash />}</td>
+                            {isHot(q) && <td className={`${base} pr-3`}>{item ? <Achieved pct={achievement(item)} title={achievedTitle(item)} /> : <Dash />}</td>}
                           </Fragment>
                         );
                       })}
@@ -235,10 +235,10 @@ function QuarterWeight({ value, yearly }: { value: number; yearly?: number }) {
 const Dash = () => <span className="text-gray-300">-</span>;
 
 // Achievement in the status colours: green at 100% or more, amber from 50%, red below.
-function Achieved({ pct }: { pct: number }) {
+function Achieved({ pct, title }: { pct: number; title?: string }) {
   const value = round(pct);
   const tone = value >= 100 ? "bg-st-approved-soft text-st-approved" : value >= 50 ? "bg-st-pending-soft text-st-pending" : "bg-st-rejected-soft text-st-rejected";
-  return <span className={`inline-block min-w-14 rounded px-1.5 py-0.5 text-right text-xs font-semibold ${tone}`}>{value}%</span>;
+  return <span title={title} className={`inline-block min-w-14 cursor-help rounded px-1.5 py-0.5 text-right text-xs font-semibold ${tone}`}>{value}%</span>;
 }
 
 // One row per yearly goal, with its row in each quarter. Goals added in a quarter that are not in the

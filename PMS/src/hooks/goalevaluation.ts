@@ -62,7 +62,7 @@ function useEvaluationList(endpoint: string, queryKeyPrefix: string, selectedYea
   const [baseYear, setBaseYear] = useState<string>("");
   const { data: currentUser } = useCurrentUser();
  
-  const { data, isLoading: loading, refetch } = useQuery({
+  const { data, isLoading: loading, isFetching: fetching, refetch } = useQuery({
     queryKey: [queryKeyPrefix, currentUser, selectedYear],
     queryFn: async () => {
       if (!currentUser) {
@@ -107,6 +107,7 @@ function useEvaluationList(endpoint: string, queryKeyPrefix: string, selectedYea
   return {
     evaluations: data?.evaluations || [],
     loading,
+    fetching,
     defaultYear: data?.assessment_year || "",
     baseYear,
     years,

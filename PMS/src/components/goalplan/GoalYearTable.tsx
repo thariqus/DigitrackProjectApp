@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { GoalPlan, QuarterItem } from "@/hooks/goalplan";
-import { uomLabel } from "./fields";
-import { achievement, quarterYtd } from "./QuarterGoalTable";
+import { Num, uomLabel } from "./fields";
+import { achievedTitle, achievement, quarterYtd } from "./QuarterGoalTable";
 import { weighted } from "./ytd";
 
 export const YEARLY = "Yearly goals";
@@ -79,7 +79,7 @@ export default function GoalYearTable({ plan, quarters, itemsOf, initialTab = YE
       </div>
 
       <div className="min-h-40 flex-1 overflow-auto rounded-lg border">
-        <table className="w-full table-fixed border-separate border-spacing-0 text-sm tabular-nums"
+        <table className="w-full table-fixed border-separate border-spacing-0 text-sm tabular-nums goal-table"
           style={{ minWidth: 544 + shownQuarters.reduce((n, q) => n + colsOf(q) * 84, 0) }}>
           <thead className="sticky top-0 z-20 text-xs text-gray-600">
             <tr>
@@ -149,7 +149,7 @@ export default function GoalYearTable({ plan, quarters, itemsOf, initialTab = YE
                     <td className={`${FIX_DIR} z-10 border-b border-r bg-white px-1 py-2 text-center text-gray-600 group-hover:bg-gray-50`}>{row.direction}</td>
                     <td className="border-b px-2 py-2 text-right group-hover:bg-gray-50">{row.weightage == null ? <Dash /> : `${row.weightage}%`}</td>
                     <td className="border-b px-3 py-2 text-right font-medium text-gray-800 group-hover:bg-gray-50">
-                      {row.uom === "Text" || row.yearlyTarget == null ? <Dash /> : row.yearlyTarget}
+                      {row.uom === "Text" || row.yearlyTarget == null ? <Dash /> : <Num value={row.yearlyTarget} />}
                     </td>
                     {shownQuarters.map((q) => {
                       const item = row.byQuarter[q];
@@ -161,13 +161,13 @@ export default function GoalYearTable({ plan, quarters, itemsOf, initialTab = YE
                           {isOpen(q) && (
                             <td className={`${groupStart} ${base}`}>{item ? <QuarterWeight value={item.weightage} yearly={row.weightage} /> : <Dash />}</td>
                           )}
-                          <td className={`${isOpen(q) ? "" : groupStart} ${base}`}>{item && !text ? item.target : <Dash />}</td>
-                          <td className={`${base} text-gray-800`}>{item ? `${item.actual ?? 0}${text ? "%" : ""}` : <Dash />}</td>
+                          <td className={`${isOpen(q) ? "" : groupStart} ${base}`}>{item && !text ? <Num value={item.target} /> : <Dash />}</td>
+                          <td className={`${base} text-gray-800`}>{item ? <Num value={item.actual ?? 0} suffix={text ? "%" : ""} /> : <Dash />}</td>
                           {isOpen(q) && (
                             <>
-                              <td className={base}>{item ? `${round(achievement(item))}%` : <Dash />}</td>
-                              <td className={`${base} text-gray-600`}>{ytd && !text ? ytd.target : <Dash />}</td>
-                              <td className={`${base} text-gray-600`}>{ytd ? `${ytd.actual}${text ? "%" : ""}` : <Dash />}</td>
+                              <td className={base} title={item ? achievedTitle(item) : undefined}>{item ? `${round(achievement(item))}%` : <Dash />}</td>
+                              <td className={`${base} text-gray-600`}>{ytd && !text ? <Num value={ytd.target} /> : <Dash />}</td>
+                              <td className={`${base} text-gray-600`}>{ytd ? <Num value={ytd.actual} suffix={text ? "%" : ""} /> : <Dash />}</td>
                             </>
                           )}
                           <td className={`${base} pr-3`}>{ytd ? <Pct value={ytd.pct} /> : <Dash />}</td>

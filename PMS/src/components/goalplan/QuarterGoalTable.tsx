@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { PlanPerspective, QuarterItem } from "@/hooks/goalplan";
-import { DirectionSelect, IconButton, NUMBER_CLASS, NumberInput, OptionalNumberInput, UomSelect, uomLabel } from "./fields";
+import { DirectionSelect, IconButton, NUMBER_CLASS, Num, NumberInput, OptionalNumberInput, UomSelect, formatNumber, uomLabel } from "./fields";
 import { goalWeightLeft, limitWeight, sumWeight } from "./weightage";
 import { AddedTag, GoalDetailPanel, GoalNameCell, PerspectiveName, openRowOnClick } from "./GoalCells";
 import { achievementOf, ytdOf } from "./ytd";
@@ -28,6 +28,13 @@ interface Props {
 export const achievement = (item: QuarterItem) =>
   achievementOf(item.uom, item.direction, Number(item.target || 0), Number(item.actual || 0));
 
+// Hover text for an achievement: what it was worked out from.
+export function achievedTitle(item: Pick<QuarterItem, "uom" | "direction" | "target" | "actual">) {
+  if (item.uom === "Text") return `Rated ${formatNumber(item.actual ?? 0)}% by the manager`;
+  const rule = item.direction === "D" ? "lower is better: target ÷ actual" : "higher is better: actual ÷ target";
+  return `Actual ${formatNumber(item.actual ?? 0)} against target ${formatNumber(item.target ?? 0)} (${rule})`;
+}
+
 // YTD including this quarter. A Text goal counts this quarter once it is rated.
 export function quarterYtd(item: QuarterItem, approved: boolean, rating?: string) {
   if (item.uom !== "Text" || approved) return ytdOf(item);
@@ -51,7 +58,7 @@ export default function QuarterGoalTable({ quarter, items, perspectives, editabl
     // The table, and the open goal's details in a panel on its right.
     <div className="flex min-h-40 w-full flex-1">
       <div className="min-w-0 flex-1 overflow-auto rounded-lg border">
-      <table className="w-full min-w-[1200px] table-fixed text-sm">
+      <table className="w-full min-w-[1100px] table-fixed text-sm goal-table">
         <thead className="sticky top-0 z-10 border-b bg-gray-50 text-xs text-gray-600">
           <tr>
             <th className="w-1/4 px-3 py-3 text-left">Goal</th>
@@ -118,19 +125,19 @@ export default function QuarterGoalTable({ quarter, items, perspectives, editabl
                       <td className="px-1 py-2 text-right">
                         {editable ? <NumberInput label="Weightage" value={item.weightage} onChange={(v) => update(index, { weightage: limitWeight(v, goalWeightLeft(items, p, index), p.perspective) })} className="w-11" quiet /> : `${item.weightage}%`}
                       </td>
-                      <td className="px-1 py-2 text-right text-gray-500">{isNew || isText ? "-" : item.yearly_target}</td>
+                      <td className="px-1 py-2 text-right text-gray-500">{isNew || isText ? "-" : <Num value={item.yearly_target} />}</td>
                       <td className="px-1 py-2 text-right">
-                        {isText ? "-" : editable && ownTarget ? <NumberInput label={`${quarter} target`} value={item.target} onChange={(v) => update(index, { target: v })} className="w-11" quiet /> : item.target}
+                        {isText ? "-" : editable && ownTarget ? <NumberInput label={`${quarter} target`} value={item.target} onChange={(v) => update(index, { target: v })} className="w-11" quiet /> : <Num value={item.target} />}
                       </td>
                       <td className="px-1 py-2 text-right">
                         {isText
                           ? <TextActual item={item} approved={approved} rating={ratings[item.name ?? ""]} onRate={onRate} />
-                          : editable ? <OptionalNumberInput label="Actual" value={item.actual} onChange={(v) => update(index, { actual: v })} className="w-11" quiet /> : (item.actual ?? "-")}
+                          : editable ? <OptionalNumberInput label="Actual" value={item.actual} onChange={(v) => update(index, { actual: v })} className="w-11" quiet /> : <Num value={item.actual} />}
                       </td>
-                      <td className="px-1 py-2 text-right font-medium">{isText && !approved ? "-" : `${achievement(item)}%`}</td>
-                      <td className="px-1 py-2 text-right text-gray-500">{isText ? "-" : ytd.target}</td>
-                      <td className="px-1 py-2 text-right text-gray-500">{isText ? `${ytd.actual}%` : ytd.actual}</td>
-                      <td className="px-1 py-2 text-right font-medium">{ytd.pct}%</td>
+                      <td className="px-1 py-2 text-right font-medium" title={isText && !approved ? undefined : achievedTitle(item)}>{isText && !approved ? "-" : `${achievement(item)}%`}</td>
+                      <td className="px-1 py-2 text-right text-gray-500">{isText ? "-" : <Num value={ytd.target} />}</td>
+                      <td className="px-1 py-2 text-right text-gray-500">{isText ? `${ytd.actual}%` : <Num value={ytd.actual} />}</td>
+                      <td className="px-1 py-2 text-right font-medium" title={isText ? undefined : achievedTitle({ ...item, target: ytd.target, actual: ytd.actual })}>{ytd.pct}%</td>
                       {editable && (
                         <td className="px-1 py-2 text-center">
                           {isNew && (
