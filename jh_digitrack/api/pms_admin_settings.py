@@ -16,6 +16,11 @@ def get_pms_settings():
         "goal_open_year": settings.goal_open_year,
         "goal_plan_window_open": settings.goal_plan_window_open,
         "goal_open_quarter": settings.goal_open_quarter,
+        "q4_not_approved": _q4_not_approved(settings.goal_open_year),
+        "bell_curve": [
+            {"rating": row.rating, "expected_percentage": row.expected_percentage}
+            for row in settings.bell_curve_ratings
+        ],
         "rows": [
             {
                 "year": row.year,
@@ -44,6 +49,7 @@ def save_pms_settings(
     goal_open_year=None,
     goal_plan_window_open=None,
     goal_open_quarter=None,
+    bell_curve=None,
 ):
     _check_can_edit_settings()
     settings = frappe.get_single("PMS Settings")
@@ -58,6 +64,8 @@ def save_pms_settings(
     _set_goal_plan_settings(settings, goal_open_year, goal_plan_window_open, goal_open_quarter)
 
     _set_period_rows(settings, rows or [])
+    if bell_curve is not None:
+        _set_bell_curve(settings, frappe.parse_json(bell_curve) or [])
     settings.save(ignore_permissions=True)
     frappe.db.commit()
 
@@ -91,6 +99,34 @@ def _set_period_rows(settings, rows):
             "check_appraisal_cycle": old.check_appraisal_cycle if old else 0,
             "remark": old.remark if old else None,
         })
+
+
+def _set_bell_curve(settings, rows):
+    """Expected % per rating (1-5). PMS Settings checks they total 100."""
+    settings.set("bell_curve_ratings", [])
+    for row in rows:
+        if row.get("expected_percentage") in (None, ""):
+            continue
+        settings.append("bell_curve_ratings", {
+            "rating": frappe.utils.cint(row.get("rating")),
+            "expected_percentage": frappe.utils.flt(row.get("expected_percentage")),
+        })
+
+
+def _q4_not_approved(year):
+    """Employees of the open year whose approved plan has no approved Q4 yet:
+    their yearly review is not ready when the year-end appraisal starts."""
+    if not year:
+        return 0
+    plans = frappe.get_all("JH Goal Plan", filters={"year": str(year), "docstatus": 1}, pluck="name")
+    if not plans:
+        return 0
+    done = set(frappe.get_all(
+        "JH Goal Quarterly Review",
+        filters={"goal_plan": ["in", plans], "quarter": "Q4", "docstatus": 1},
+        pluck="goal_plan",
+    ))
+    return len(set(plans) - done)
 
 
 def _check_can_edit_settings():

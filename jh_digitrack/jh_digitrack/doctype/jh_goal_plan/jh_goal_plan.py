@@ -14,12 +14,18 @@ from jh_digitrack.api.helpers.goal_access import (
 	is_goal_employee,
 	is_goal_manager,
 )
-from jh_digitrack.api.helpers.goal_achievement import weighted_score, year_value, ytd
+from jh_digitrack.api.helpers.goal_achievement import round2, weighted_score, year_value, ytd
+from jh_digitrack.api.helpers.goal_rules import check_goal_names, check_not_negative, clean_goal_text
 from jh_digitrack.api.helpers.goal_settings import goal_settings
 
 # Allowed rounding difference when comparing weightage totals.
 TOLERANCE = 0.01
 QUARTERS = ("Q1", "Q2", "Q3", "Q4")
+TARGET_FIELDS = ("yearly_target", "q1_target", "q2_target", "q3_target", "q4_target")
+TARGET_LABELS = {
+	"yearly_target": _("the yearly target"), "q1_target": _("the Q1 target"), "q2_target": _("the Q2 target"),
+	"q3_target": _("the Q3 target"), "q4_target": _("the Q4 target"),
+}
 
 
 class JHGoalPlan(Document):
@@ -29,6 +35,9 @@ class JHGoalPlan(Document):
 	def validate(self):
 		check_edit_lock(self)
 		if self.docstatus == 0:
+			clean_goal_text(self.goals)
+			check_goal_names(self.goals)
+			check_not_negative(self.goals, TARGET_FIELDS, TARGET_LABELS)
 			self.clear_text_targets()
 			self.set_perspectives_from_goals()
 		self.total_weightage = flt(sum(flt(p.weightage) for p in self.perspectives), 2)
@@ -53,10 +62,15 @@ class JHGoalPlan(Document):
 		for goal in self.goals:
 			if not goal.uom:
 				frappe.throw(_("Row {0}: choose a UOM for {1}.").format(goal.idx, frappe.bold(goal.goal)))
-			if goal.uom == "Percentage" and abs(self.quarters_target(goal) - flt(goal.yearly_target)) > TOLERANCE:
+			if flt(goal.weightage) <= 0:
+				frappe.throw(_("Row {0}: give {1} a weightage of more than 0%.").format(goal.idx, frappe.bold(goal.goal)))
+			if goal.uom == "Text":
+				continue
+			if abs(self.quarters_target(goal) - flt(goal.yearly_target)) > TOLERANCE:
+				rule = _("the average") if goal.uom == "Percentage" else _("the total")
 				frappe.throw(
-					_("Row {0}: the yearly target of {1} must be the average of its quarter targets.").format(
-						goal.idx, frappe.bold(goal.goal)
+					_("Row {0}: the yearly target of {1} must be {2} of its quarter targets.").format(
+						goal.idx, frappe.bold(goal.goal), rule
 					)
 				)
 
@@ -145,10 +159,21 @@ class JHGoalPlan(Document):
 			goal.weighted_score = weighted_score(goal.achievement_pct, goal.weightage)
 			perspective_scores[goal.perspective] += goal.weighted_score
 		for row in self.perspectives:
-			row.weighted_score = flt(perspective_scores.get(row.perspective, 0), 2)
-		self.yearly_score = flt(sum(perspective_scores.values()), 2)
+			row.weighted_score = round2(perspective_scores.get(row.perspective, 0))
+		self.yearly_score = self.latest_ytd_score()
 		self.flags.ignore_permissions = True
 		self.save()
+
+	def latest_ytd_score(self):
+		"""The year-to-date score is the one the last approved quarter shows, so the yearly
+		screens and the quarter screens give the same number."""
+		reviews = frappe.get_all(
+			"JH Goal Quarterly Review",
+			filters={"goal_plan": self.name, "docstatus": 1},
+			fields=["quarter", "ytd_score"],
+		)
+		latest = max(reviews, key=lambda r: QUARTERS.index(r.quarter), default=None)
+		return round2(latest.ytd_score) if latest else 0
 
 	def check_can_create(self):
 		if is_goal_admin():

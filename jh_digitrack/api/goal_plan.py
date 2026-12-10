@@ -9,6 +9,7 @@ from frappe import _
 from frappe.utils import now_datetime
 
 from jh_digitrack.api.helpers.goal_access import check_can_act_as_employee, check_uses_goal_plan, check_can_act_as_manager, is_goal_admin
+from jh_digitrack.api.helpers.goal_settings import check_plan_can_change
 
 GOAL_DOCTYPES = ("JH Goal Plan", "JH Goal Quarterly Review")
 
@@ -20,6 +21,8 @@ def send_for_approval(doctype, name):
 	check_uses_goal_plan(doc.employee)
 	if doc.status not in ("Draft", "Rejected"):
 		frappe.throw(_("Only a draft or rejected record can be sent for approval."))
+	if doctype == "JH Goal Plan":
+		check_plan_can_change(doc)
 	doc.validate_for_approval()
 	doc.status = "Pending Approval"
 	doc.sent_for_approval_on = now_datetime()
@@ -101,8 +104,9 @@ def _read_text_ratings(doc, text_ratings):
 
 
 def _submit_as_approved(doc, comment=None):
-	if comment:
-		doc.manager_comment = comment
+	# The approval comment replaces the rejection reason of an earlier round
+	# (the Audit panel keeps that one), so an old reason never shows as the approval comment.
+	doc.manager_comment = (comment or "").strip()
 	doc.approved_by = frappe.session.user
 	doc.approved_on = now_datetime()
 	doc.flags.ignore_permissions = True

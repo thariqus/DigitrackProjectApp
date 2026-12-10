@@ -5,7 +5,8 @@ from frappe import _
 from frappe.utils import flt
 
 from jh_digitrack.api.helpers.goal_access import check_uses_goal_plan, is_goal_admin, jh_user_of
-from jh_digitrack.api.helpers.goal_settings import goal_settings, open_year
+from jh_digitrack.api.helpers.goal_achievement import max_pct
+from jh_digitrack.api.helpers.goal_settings import check_plan_can_change, goal_settings, open_year, plan_can_change
 
 QUARTERS = ("Q1", "Q2", "Q3", "Q4")
 EDITABLE_STATUSES = ("Draft", "Rejected")
@@ -47,6 +48,7 @@ def plan_response(employee, year=None):
 		"plan": _plan_payload(plan) if plan else None,
 		"quarters": _quarter_payload(plan) if plan else [],
 		"periods": quarter_periods(year),
+		"max_pct": max_pct(),
 	}
 
 
@@ -58,6 +60,7 @@ def save_my_plan(year, goals, employee_comment=None):
 		doc = frappe.get_doc("JH Goal Plan", plan_name)
 		if doc.docstatus != 0 or doc.status not in EDITABLE_STATUSES:
 			frappe.throw(_("This plan is {0} and can no longer be changed.").format(doc.status))
+		check_plan_can_change(doc)
 	else:
 		doc = frappe.new_doc("JH Goal Plan")
 		doc.employee = me
@@ -88,6 +91,7 @@ def quarter_response(employee, quarter, year=None):
 		"is_open": settings.open_quarter == quarter,
 		"plan_approved": False,
 		"period": quarter_periods(year).get(quarter),
+		"max_pct": max_pct(),
 	}
 	if not plan:
 		return response
@@ -232,7 +236,11 @@ def _goal_row(row):
 
 def _plan_payload(plan):
 	payload = {field: plan.get(field) for field in PLAN_FIELDS}
-	payload["editable"] = plan.docstatus == 0 and plan.status in EDITABLE_STATUSES
+	payload["editable"] = (
+		plan.docstatus == 0 and plan.status in EDITABLE_STATUSES and plan_can_change(plan.status, plan.year)
+	)
+	# A draft left when yearly planning closed: the screen says why it cannot be changed.
+	payload["planning_closed"] = plan.docstatus == 0 and plan.status == "Draft" and not payload["editable"]
 	payload["approved_by_name"] = frappe.utils.get_fullname(plan.approved_by) if plan.approved_by else None
 	payload["perspectives"] = [
 		{"perspective": p.perspective, "weightage": p.weightage, "weighted_score": p.weighted_score}
@@ -311,6 +319,8 @@ def _me():
 	me = jh_user_of()
 	if not me:
 		frappe.throw(_("Your login is not linked to an employee record."), frappe.PermissionError)
+	if not is_goal_admin() and "PMS User" not in frappe.get_roles():
+		frappe.throw(_("You don't have access to J-Reflect."), frappe.PermissionError)
 	check_uses_goal_plan(me)
 	return me
 

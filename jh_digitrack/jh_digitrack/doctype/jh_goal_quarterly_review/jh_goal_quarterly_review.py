@@ -7,8 +7,9 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from jh_digitrack.api.helpers.goal_access import check_edit_lock, is_goal_admin, is_goal_employee
-from jh_digitrack.api.helpers.goal_achievement import achievement_pct, weighted_score, ytd
+from jh_digitrack.api.helpers.goal_achievement import achievement_pct, round2, weighted_score, ytd
 from jh_digitrack.api.helpers.goal_plan_assessment import PlanAssessment
+from jh_digitrack.api.helpers.goal_rules import check_goal_names, check_not_negative, clean_goal_text
 from jh_digitrack.api.helpers.goal_settings import open_quarter, open_year
 
 
@@ -20,7 +21,12 @@ class JHGoalQuarterlyReview(Document):
 	def validate(self):
 		check_edit_lock(self)
 		plan = self.get_plan()
+		if self.docstatus == 0:
+			clean_goal_text(self.items)
 		self.sync_items_from_plan(plan)
+		if self.docstatus == 0:
+			check_goal_names(self.items)
+			check_not_negative(self.items, ("target", "actual"), {"target": _("the target"), "actual": _("the actual")})
 		if any(flt(item.weightage) < 0 for item in self.items):
 			frappe.throw(_("Weightage cannot be negative."))
 		self.set_text_actuals()
@@ -88,6 +94,8 @@ class JHGoalQuarterlyReview(Document):
 			# Goals planned before UOM existed have none; only new goals must have it.
 			if not item.plan_item and not item.uom:
 				frappe.throw(_("Row {0}: choose a UOM for {1}.").format(item.idx, frappe.bold(item.goal)))
+			if flt(item.weightage) <= 0:
+				frappe.throw(_("Row {0}: give {1} a weightage of more than 0%.").format(item.idx, frappe.bold(item.goal)))
 			# Text goals have no actual: the manager rates them on approval. 0 is a valid actual.
 			if item.uom != "Text" and not (item.actual_entered or flt(item.actual)):
 				frappe.throw(_("Row {0}: enter the actual for {1}.").format(item.idx, frappe.bold(item.goal)))
@@ -117,7 +125,7 @@ class JHGoalQuarterlyReview(Document):
 			item.achievement_pct = achievement_pct(item.direction, item.target, item.actual, item.uom)
 			item.weighted_score = weighted_score(item.achievement_pct, item.weightage)
 			total += item.weighted_score
-		self.quarter_score = flt(total, 2)
+		self.quarter_score = round2(total)
 
 	def calculate_ytd(self, plan):
 		"""This quarter plus the approved quarters before it. A Text goal counts this
@@ -133,7 +141,7 @@ class JHGoalQuarterlyReview(Document):
 				actuals.append(flt(item.actual))
 			item.ytd_target, item.ytd_actual, item.ytd_pct = ytd(item.uom, item.direction, targets, actuals)
 			total += weighted_score(item.ytd_pct, item.weightage)
-		self.ytd_score = flt(total, 2)
+		self.ytd_score = round2(total)
 
 	def check_previous_quarter(self):
 		if not self.get_plan().is_quarter_ready(self.quarter):
