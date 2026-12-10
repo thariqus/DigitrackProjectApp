@@ -1,4 +1,4 @@
-import type { ReactNode, SelectHTMLAttributes } from "react";
+import { useState, type ReactNode, type SelectHTMLAttributes } from "react";
 import { ChevronDown } from "lucide-react";
 import type { Uom } from "@/hooks/goalplan";
 
@@ -28,15 +28,58 @@ const QUIET_NUMBER_CLASS = `rounded-none border-0 border-b border-transparent bg
 export const QUIET_TEXTAREA_CLASS =
   "w-full resize-none overflow-y-auto rounded-none border-0 border-b border-transparent bg-transparent px-1 py-1.5 text-sm font-medium text-gray-800 placeholder:text-gray-400 focus:border-[#972e26] focus:outline-none";
 
+// Numbers in the goal tables. Up to 999,999 with separators (1,250.5); bigger values short
+// (750.5 M, 99.99 B), cut, not rounded, so an actual never looks higher than it is.
+const FULL = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+export const formatNumber = (value: number | null | undefined) => (value == null ? "" : FULL.format(Number(value)));
+export function shortNumber(value: number | null | undefined) {
+  if (value == null) return "";
+  const n = Number(value);
+  const units: [number, string][] = [[1e12, "T"], [1e9, "B"], [1e6, "M"]];
+  const unit = units.find(([size]) => Math.abs(n) >= size);
+  if (!unit) return FULL.format(n);
+  return `${FULL.format(Math.trunc((n / unit[0]) * 100) / 100)} ${unit[1]}`;
+}
+
+// A number in a table cell: short form, with the full value on hover when it was shortened.
+export function Num({ value, suffix = "" }: { value: number | null | undefined; suffix?: string }) {
+  if (value == null) return <span className="text-gray-300">-</span>;
+  const short = shortNumber(value);
+  const full = formatNumber(value);
+  return <span className="whitespace-nowrap" title={short !== full ? `${full}${suffix}` : undefined}>{short}{suffix}</span>;
+}
+
+// The number fields in the goal tables. Away from the field the value shows short (99.99 B);
+// while typing it shows in full and the field widens over its neighbours so every digit is visible.
+function NumberBox({ label, value, placeholder, onValue, className, disabled, quiet }: {
+  label: string; value: number | null | undefined; placeholder: string; onValue: (raw: string) => void;
+  className: string; disabled?: boolean; quiet?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const shown = value == null || (placeholder === "0" && !value) ? "" : value;
+  const raw = String(shown);
+  const style = editing ? { width: `${Math.max(raw.length + 2, 4)}ch` } : undefined;
+  return (
+    <input aria-label={label} inputMode="decimal" placeholder={placeholder} disabled={disabled}
+      type={editing ? "number" : "text"}
+      className={`${quiet ? QUIET_NUMBER_CLASS : NUMBER_CLASS} ${className} ${editing ? "relative z-20 bg-white shadow-theme-xs" : ""}`}
+      style={style}
+      value={editing ? raw : shown === "" ? "" : shortNumber(Number(shown))}
+      title={!editing && shown !== "" && shortNumber(Number(shown)) !== formatNumber(Number(shown)) ? formatNumber(Number(shown)) : undefined}
+      onFocus={(e) => { setEditing(true); const el = e.target; requestAnimationFrame(() => el.select()); }}
+      onBlur={() => setEditing(false)}
+      onChange={(e) => editing && onValue(e.target.value)} />
+  );
+}
+
 // Shows an empty field instead of 0, and selects the value on click so typing
 // replaces a filled-in value (e.g. a split quarter target) instead of adding to it.
 export function NumberInput({ label, value, onChange, className = "w-12", disabled, quiet }: {
   label: string; value: number; onChange: (v: number) => void; className?: string; disabled?: boolean; quiet?: boolean;
 }) {
   return (
-    <input aria-label={label} type="number" inputMode="decimal" placeholder="0" className={`${quiet ? QUIET_NUMBER_CLASS : NUMBER_CLASS} ${className}`}
-      value={value ? value : ""} disabled={disabled} onFocus={(e) => e.target.select()}
-      onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))} />
+    <NumberBox label={label} value={value} placeholder="0" className={className} disabled={disabled} quiet={quiet}
+      onValue={(raw) => onChange(raw === "" ? 0 : Number(raw))} />
   );
 }
 
@@ -45,9 +88,8 @@ export function OptionalNumberInput({ label, value, onChange, className = "w-12"
   label: string; value: number | null | undefined; onChange: (v: number | null) => void; className?: string; quiet?: boolean;
 }) {
   return (
-    <input aria-label={label} type="number" inputMode="decimal" placeholder="-" className={`${quiet ? QUIET_NUMBER_CLASS : NUMBER_CLASS} ${className}`}
-      value={value ?? ""} onFocus={(e) => e.target.select()}
-      onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />
+    <NumberBox label={label} value={value} placeholder="-" className={className} quiet={quiet}
+      onValue={(raw) => onChange(raw === "" ? null : Number(raw))} />
   );
 }
 

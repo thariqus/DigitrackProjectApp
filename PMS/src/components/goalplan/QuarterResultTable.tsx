@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { PlanPerspective, QuarterInfo } from "@/hooks/goalplan";
 import { AddedTag, GoalDetailPanel, GoalNameCell } from "./GoalCells";
-import { uomLabel } from "./fields";
+import { Num, uomLabel } from "./fields";
+import { achievedTitle } from "./QuarterGoalTable";
 
 interface Props {
   quarter: QuarterInfo;
@@ -20,7 +21,7 @@ export default function QuarterResultTable({ quarter, perspectives }: Props) {
     // The table, and the open goal's details in a panel on its right.
     <div className="flex min-h-40 w-full flex-1">
       <div className="min-w-0 flex-1 overflow-auto rounded-lg border">
-      <table className="w-full min-w-[900px] table-fixed text-sm">
+      <table className="w-full min-w-[900px] table-fixed text-sm goal-table">
         <thead className="sticky top-0 z-10 border-b bg-gray-50 text-xs text-gray-600">
           <tr>
             <th className="w-1/4 px-3 py-3 text-left">Goal</th>
@@ -56,9 +57,9 @@ export default function QuarterResultTable({ quarter, perspectives }: Props) {
                     <td className="px-1 py-2 text-center">{uomLabel(item.uom)}</td>
                     <td className="px-1 py-2 text-center">{item.direction}</td>
                     <td className="px-1 py-2 text-right">{item.weightage}%</td>
-                    <td className="px-1 py-2 text-right">{item.uom === "Text" ? "-" : item.target}</td>
-                    <td className="px-1 py-2 text-right">{item.actual}{item.uom === "Text" && "%"}</td>
-                    <td className="px-1 py-2 text-right font-medium">{item.achievement_pct ?? 0}%</td>
+                    <td className="px-1 py-2 text-right">{item.uom === "Text" ? "-" : <Num value={item.target} />}</td>
+                    <td className="px-1 py-2 text-right"><Num value={item.actual} suffix={item.uom === "Text" ? "%" : ""} /></td>
+                    <td className="px-1 py-2 text-right font-medium" title={achievedTitle(item)}>{item.achievement_pct ?? 0}%</td>
                     <td className="px-1 py-2 text-right text-gray-600">{item.ytd_pct ?? 0}%</td>
                     <td className="px-3 py-2 text-right">{item.weighted_score ?? 0}</td>
                   </tr>

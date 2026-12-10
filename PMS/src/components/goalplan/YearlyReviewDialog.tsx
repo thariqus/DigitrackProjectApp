@@ -5,7 +5,7 @@ import { Paperclip, Star, X } from "lucide-react";
 import {
   useDeleteGoalAttachment, useGoalAssessment, useSubmitGoalEvaluation, useYearlySubmission, type GoalDocumentAttachment,
 } from "@/hooks/goalevaluation";
-import { useFilesUpload } from "@/hooks/file";
+import { ACCEPT_FILES, ALLOWED_FILE_TYPES, MAX_FILE_MB, fileProblem, useFilesUpload } from "@/hooks/file";
 import GoalsDialog from "./GoalsDialog";
 import Notice from "./Notice";
 import { BTN_OUTLINE, BTN_PRIMARY } from "./fields";
@@ -34,7 +34,7 @@ interface Props {
 // After Q4 is approved: the manager's yearly review as a short form. It saves the same record
 // Yearly Submission shows; submitting is done there, once HR enables the yearly appraisal.
 export default function YearlyReviewDialog({ open, onClose, goalPlan, year, employeeName }: Props) {
-  const { evaluations, loading, refetch, enableYearlyAppraisal } = useYearlySubmission(year);
+  const { evaluations, loading, fetching, refetch, enableYearlyAppraisal } = useYearlySubmission(year);
   const evaluation = evaluations.find((e: { goal_plan?: string }) => e.goal_plan === goalPlan);
   const { createGoalAssessment } = useGoalAssessment();
   const { submitGoalEvaluation } = useSubmitGoalEvaluation();
@@ -51,6 +51,12 @@ export default function YearlyReviewDialog({ open, onClose, goalPlan, year, empl
   const [saved, setSaved] = useState<GoalDocumentAttachment[]>([]);
   const [busy, setBusy] = useState<"save" | "submit" | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  // Each time it opens, load the yearly evaluations again: it may have been created moments ago
+  // (approving Q4 creates it), and an older list would say "Not ready yet".
+  useEffect(() => {
+    if (open) refetch();
+  }, [open, refetch]);
 
   // Start from what is saved.
   useEffect(() => {
@@ -164,7 +170,7 @@ export default function YearlyReviewDialog({ open, onClose, goalPlan, year, empl
           )}
         </>
       )}>
-      {loading ? (
+      {loading || (fetching && !evaluation) ? (
         <p className="py-6 text-center text-sm text-gray-500">Loading...</p>
       ) : !evaluation ? (
         <Notice tone="info" title="Not ready yet" message="The yearly evaluation is created when Q4 is approved. Open it later from Yearly Submission." />
@@ -218,15 +224,19 @@ export default function YearlyReviewDialog({ open, onClose, goalPlan, year, empl
                   <Paperclip className="size-4" /> Add files
                 </button>
               )}
-              <input ref={fileInput} type="file" multiple hidden
+              {/* Only the types and size the upload accepts, so a file is never taken here and refused later. */}
+              <input ref={fileInput} type="file" multiple hidden accept={ACCEPT_FILES}
                 onChange={(e) => {
-                  const chosen = Array.from(e.target.files ?? []).slice(0, Math.max(roomForFiles, 0));
+                  const picked = Array.from(e.target.files ?? []);
+                  const problems = picked.map(fileProblem).filter(Boolean);
+                  if (problems.length) toast.error(`Not attached. ${problems.join("; ")}.`);
+                  const chosen = picked.filter((f) => !fileProblem(f)).slice(0, Math.max(roomForFiles, 0));
                   setFiles((list) => [...list, ...chosen]);
                   e.target.value = "";
                 }} />
             </div>
             {saved.length + files.length === 0 ? (
-              <p className="mt-2 text-xs text-gray-500">No attachments. Up to {MAX_FILES} files.</p>
+              <p className="mt-2 text-xs text-gray-500">No attachments. Up to {MAX_FILES} files: {ALLOWED_FILE_TYPES.join(", ")}, {MAX_FILE_MB} MB each.</p>
             ) : (
               <ul className="mt-2 flex flex-col gap-1.5 text-sm">
                 {saved.map((f) => (

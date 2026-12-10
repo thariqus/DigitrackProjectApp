@@ -95,8 +95,12 @@ export default function TeamMemberGoals() {
       await Promise.all(
         ["member-plan", "member-quarter", "team-goals", "goal-history", "yearly-submission"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))
       );
-      // Approving Q4 completes the year: the manager fills in the yearly submission next.
-      if (choice === "approve" && quarterTab === "Q4") setYearlyOpen(true);
+      // Approving Q4 completes the year and creates the yearly evaluation: wait until the yearly
+      // list has it, then open the yearly review (opening earlier showed "Not ready yet").
+      if (choice === "approve" && quarterTab === "Q4") {
+        await queryClient.refetchQueries({ queryKey: ["yearly-submission"] });
+        setYearlyOpen(true);
+      }
     } catch {
       // The API client already shows the server's message.
     } finally {

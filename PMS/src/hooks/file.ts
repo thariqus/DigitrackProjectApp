@@ -17,9 +17,20 @@ type Props = {
   fieldname?: string;
 };
  
-const ALLOWED_FILE_TYPES = [
+// The attachment types and size every upload screen allows; pickers use the same list.
+export const ALLOWED_FILE_TYPES = [
   "pdf", "docx", "xlsx", "jpg", "jpeg", "png", "csv", "svg"
 ];
+export const MAX_FILE_MB = 2;
+export const ACCEPT_FILES = ALLOWED_FILE_TYPES.map((ext) => `.${ext}`).join(",");
+
+// Why a chosen file can't be uploaded, or null when it can.
+export function fileProblem(file: File) {
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (!ALLOWED_FILE_TYPES.includes(extension)) return `${file.name}: only ${ALLOWED_FILE_TYPES.join(", ")} files`;
+  if (file.size > MAX_FILE_MB * 1024 * 1024) return `${file.name}: larger than ${MAX_FILE_MB} MB`;
+  return null;
+}
  
 export const useFilesUpload = () => {
   return useMutation({
@@ -49,13 +60,9 @@ export const useFilesUpload = () => {
  
       for (const [index, fileObj] of files.entries()) {
         try {
-          if (fileObj.size > 2 * 1024 * 1024) {
-            throw new Error(`File "${fileObj.name}" exceeds 2MB limit.`);
-          }
- 
-          const extension = fileObj.name.split(".").pop()?.toLowerCase();
-          if (!extension || !["pdf", "docx", "xlsx", "jpg", "jpeg", "png", "csv", "svg"].includes(extension)) {
-            throw new Error("The attached file type is not allowed.");
+          const problem = fileProblem(fileObj);
+          if (problem) {
+            throw new Error(problem);
           }
  
           const response = await file.uploadFile(
