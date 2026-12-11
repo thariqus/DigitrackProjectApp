@@ -68,7 +68,10 @@ function NumberBox({ label, value, placeholder, onValue, className, disabled, qu
       title={!editing && shown !== "" && shortNumber(Number(shown)) !== formatNumber(Number(shown)) ? formatNumber(Number(shown)) : undefined}
       onFocus={(e) => { setEditing(true); const el = e.target; requestAnimationFrame(() => el.select()); }}
       onBlur={() => setEditing(false)}
-      onChange={(e) => editing && onValue(e.target.value)} />
+      // Weightage, targets and actuals are 0 or more: no minus sign, no exponent.
+      min={0}
+      onKeyDown={(e) => { if (["-", "+", "e", "E"].includes(e.key)) e.preventDefault(); }}
+      onChange={(e) => editing && !(Number(e.target.value) < 0) && onValue(e.target.value)} />
   );
 }
 

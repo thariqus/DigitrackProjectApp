@@ -18,3 +18,9 @@ export function limitWeight(value: number, left: number, name: string) {
 export function goalWeightLeft(rows: Weighted[], perspective: { perspective: string; weightage: number }, index: number) {
   return weightLeft(Number(perspective.weightage || 0), rows.filter((r, i) => i !== index && r.perspective === perspective.perspective));
 }
+
+// Names are compared without case and outer spaces, as on the server.
+export function hasDuplicateNames(rows: { goal: string }[]) {
+  const names = rows.map((r) => r.goal.trim().toLowerCase()).filter(Boolean);
+  return new Set(names).size !== names.length;
+}

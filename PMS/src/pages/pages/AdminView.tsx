@@ -369,6 +369,12 @@ function AdminView() {
     }
   };
 
+  // The list shows "Name (code)", so the search matches the name or the employee code.
+  const matchesEmployeeSearch = (e: EmployeeSummary) => {
+    const term = employeeSearch.trim().toLowerCase();
+    return !term || [e.employee_name, e.employee_code].some((v) => (v || "").toLowerCase().includes(term));
+  };
+
   const getEmployeeList = (): EmployeeSummary[] => {
     if (!selectedModalManager) return [];
 
@@ -688,6 +694,15 @@ function AdminView() {
             </tr>
           </thead>
           <tbody>
+            {!loading && currentRows.length === 0 && (
+              <tr>
+                <td colSpan={13} className="px-4 py-8 text-center text-sm text-gray-500">
+                  {managers.length === 0
+                    ? "No employees are assigned to your admin view. Ask HR to add them in PMS Admin Access List."
+                    : "No managers match the filters."}
+                </td>
+              </tr>
+            )}
             {currentRows.map((manager) => (
               <tr key={manager.manager_code} className="border-b text-xs text-center transition">
                 <td
@@ -794,9 +809,7 @@ function AdminView() {
 
               <ul className="space-y-2">
                 {getEmployeeList()
-                  .filter((e) =>
-                    (e.employee_name || "").toLowerCase().includes(employeeSearch.toLowerCase())
-                  )
+                  .filter(matchesEmployeeSearch)
                   .map((emp) => (
                     <li
                       key={emp.employee_name}
@@ -892,9 +905,7 @@ function AdminView() {
                   ))}
               </ul>
 
-              {getEmployeeList().filter((emp) =>
-                (emp.employee_name || "").toLowerCase().includes(employeeSearch.toLowerCase())
-              ).length === 0 && (
+              {getEmployeeList().filter(matchesEmployeeSearch).length === 0 && (
                 <div className="text-center text-gray-500 italic mt-10">
                   No employees found.
                 </div>

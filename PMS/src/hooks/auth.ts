@@ -70,6 +70,11 @@ export const useCurrentPmsEmployee = () => {
     queryFn: async () => {
       const currentUser = await frappe.auth.getLoggedInUser();
 
+      // Without the PMS User role the PMS Employees record cannot be read: say "no PMS access"
+      // (null) instead of asking for it and showing the permission error.
+      const role: any = await frappe.api.get("jh_digitrack.api.user_details.has_pms_role", { email: currentUser });
+      if (!role?.message?.message?.has_access) return null;
+
       const jhUser: any = await frappe.db.getLastDoc("JH User Master", {
         filters: [["email", "=", currentUser]],
       });

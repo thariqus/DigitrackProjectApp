@@ -71,7 +71,10 @@ export default function TeamGoals() {
               <tbody>
                 {members.map((m) => (
                   // A request the manager has not opened yet is dark and bold, with a red eye.
-                  <tr key={m.employee} className={`border-b ${m.needs_review ? "bg-st-pending-soft/60" : ""} ${m.unseen ? "font-semibold text-gray-900" : ""}`}>
+                  // The whole row opens the preview, not only the eye.
+                  <tr key={m.employee}
+                    className={`border-b ${m.needs_review ? "bg-st-pending-soft/60" : ""} ${m.unseen ? "font-semibold text-gray-900" : ""} ${m.plan ? "cursor-pointer hover:bg-gray-50" : ""}`}
+                    onClick={() => m.plan && navigate(`/team-goals/${m.employee}?year=${encodeURIComponent(data.year)}`)}>
                     <td className="px-3 py-2">
                       <p className={`${m.unseen ? "font-bold text-gray-900" : "font-medium text-gray-800"}`}>
                         {m.employee_name}
@@ -89,7 +92,7 @@ export default function TeamGoals() {
                       <button type="button" aria-label={`Show preview for ${m.employee_name}`}
                         title={m.plan ? (m.unseen ? "New - not opened yet" : "Show preview") : "No yearly plan yet"} disabled={!m.plan}
                         className={`${BTN_ICON} ${m.unseen ? "text-st-rejected hover:text-st-rejected" : "text-gray-400"} disabled:opacity-40`}
-                        onClick={() => navigate(`/team-goals/${m.employee}?year=${encodeURIComponent(data.year)}`)}>
+                        onClick={(e) => { e.stopPropagation(); navigate(`/team-goals/${m.employee}?year=${encodeURIComponent(data.year)}`); }}>
                         <Eye className="size-5" />
                       </button>
                     </td>

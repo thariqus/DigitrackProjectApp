@@ -5,6 +5,7 @@ plans and the yearly evaluation are set up in one place (Admin Settings).
 """
 
 import frappe
+from frappe import _
 
 SETTINGS_DOCTYPE = "PMS Settings"
 
@@ -16,6 +17,20 @@ def goal_settings():
 		plan_window_open=bool(frappe.utils.cint(values.get("goal_plan_window_open"))),
 		open_quarter=values.get("goal_open_quarter"),
 	)
+
+
+def plan_can_change(status, year):
+	"""A draft yearly plan is changed and sent only while yearly planning is open for its year.
+	A plan the manager rejected can always be fixed and sent again."""
+	if status == "Rejected":
+		return True
+	settings = goal_settings()
+	return settings.plan_window_open and str(year) == str(settings.open_year)
+
+
+def check_plan_can_change(plan):
+	if not plan_can_change(plan.status, plan.year):
+		frappe.throw(_("Yearly planning for {0} is closed: a draft plan can no longer be changed or sent.").format(plan.year))
 
 
 def open_year():

@@ -13,7 +13,7 @@ import GoalsDialog from "@/components/goalplan/GoalsDialog";
 import HistoryPanel, { HistoryButton } from "@/components/goalplan/HistoryPanel";
 import PinnedComment from "@/components/goalplan/PinnedComment";
 import YearSelect from "@/components/goalplan/YearSelect";
-import { sumWeight } from "@/components/goalplan/weightage";
+import { hasDuplicateNames, sumWeight } from "@/components/goalplan/weightage";
 import { useGoalYear, useKeepGoalYear } from "@/hooks/goalYear";
 import { BTN_OUTLINE, BTN_PRIMARY } from "@/components/goalplan/fields";
 import { saveMyPlan, sendPlanForApproval, useMyGoalPlan, type MyPlanResponse, type PlanGoal } from "@/hooks/goalplan";
@@ -58,6 +58,12 @@ export default function MyGoalPlan() {
   const dialogPerspective = perspectives.find((p) => p.perspective === dialog);
 
   const save = async (employeeComment = comment) => {
+    // A blank row would fail on the server; say which one here instead.
+    const blank = goals.findIndex((g) => !(g.goal || "").trim());
+    if (blank >= 0) {
+      toast.error(`Goal ${blank + 1} under ${goals[blank].perspective} has no name. Enter a name or delete the row.`);
+      throw new Error("blank goal");
+    }
     const name = await saveMyPlan({ year: data.year, goals, employee_comment: employeeComment });
     await refetch();
     return name;
@@ -119,10 +125,18 @@ export default function MyGoalPlan() {
           {!plan && !data.planning_open && (
             <Notice tone="info" title="Goal planning is not open" message="You can create your yearly goals once HR opens planning." />
           )}
-          {editable && view === "goals" && blockers.length > 0 && (
-            <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
-              <span className="font-medium text-gray-700">To send for approval: </span>{blockers.join(" · ")}
+          {/* Always one line while editing, so the table does not move as the checklist changes. */}
+          {editable && view === "goals" && (
+            <div className="shrink-0 truncate rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600"
+              title={blockers.length ? blockers.join("\n") : undefined}>
+              {blockers.length > 0
+                ? <><span className="font-medium text-gray-700">To send for approval: </span>{blockers.join(" · ")}</>
+                : <span className="font-medium text-st-approved">Ready to send for approval.</span>}
             </div>
+          )}
+          {plan?.planning_closed && (
+            <Notice tone="info" title={`Yearly planning for ${data.year} is closed`}
+              message="This draft can no longer be changed or sent. Ask HR to reopen yearly planning if it still needs to be sent." />
           )}
           {plan?.status === "Rejected" && (
             <Notice tone="rejected" title="Rejected by your manager"
@@ -226,7 +240,7 @@ export default function MyGoalPlan() {
 
       <SendDialog
         open={sendOpen}
-        initialComment={comment}
+        initialComment="" // a new comment for each send, also when resending after a rejection
         busy={busy}
         onClose={() => setSendOpen(false)}
         onSend={(text) => {
@@ -263,7 +277,11 @@ function sendBlockers(goals: PlanGoal[]) {
   if (!goals.length) reasons.push("add at least one goal");
   if (goals.some((g) => g.uom === "Percentage" && Math.abs(yearFromQuarters(g) - Number(g.yearly_target || 0)) > 0.01))
     reasons.push("a Percentage goal's yearly target must be the average of its quarters: enter the yearly target again");
+  if (goals.some((g) => g.uom && g.uom !== "Percentage" && g.uom !== "Text" && Math.abs(yearFromQuarters(g) - Number(g.yearly_target || 0)) > 0.01))
+    reasons.push("a goal's quarter targets must add up to its yearly target");
   if (goals.some((g) => !g.uom)) reasons.push("every goal needs a UOM");
   if (goals.some((g) => !g.goal.trim())) reasons.push("every goal needs a name");
+  if (goals.some((g) => g.goal.trim() && !(Number(g.weightage) > 0))) reasons.push("every goal needs a weightage above 0%");
+  if (hasDuplicateNames(goals)) reasons.push("two goals have the same name");
   return reasons;
 }

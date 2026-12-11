@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Plus, Trash2 } from "lucide-react";
 import type { PlanPerspective, QuarterItem } from "@/hooks/goalplan";
 import { DirectionSelect, IconButton, NUMBER_CLASS, Num, NumberInput, OptionalNumberInput, UomSelect, formatNumber, uomLabel } from "./fields";
 import { goalWeightLeft, limitWeight, sumWeight } from "./weightage";
@@ -29,6 +29,14 @@ export const achievement = (item: QuarterItem) =>
   achievementOf(item.uom, item.direction, Number(item.target || 0), Number(item.actual || 0));
 
 // Hover text for an achievement: what it was worked out from.
+// An actual this many times the target is probably a typing mistake (an extra 0).
+const FAR_FACTOR = 3;
+function farFromTarget(item: Pick<QuarterItem, "direction" | "target" | "actual">) {
+  const target = Number(item.target || 0), actual = Number(item.actual || 0);
+  if (target <= 0 || actual <= 0) return false;
+  return item.direction === "D" ? target / actual > FAR_FACTOR : actual / target > FAR_FACTOR;
+}
+
 export function achievedTitle(item: Pick<QuarterItem, "uom" | "direction" | "target" | "actual">) {
   if (item.uom === "Text") return `Rated ${formatNumber(item.actual ?? 0)}% by the manager`;
   const rule = item.direction === "D" ? "lower is better: target ÷ actual" : "higher is better: actual ÷ target";
@@ -125,14 +133,24 @@ export default function QuarterGoalTable({ quarter, items, perspectives, editabl
                       <td className="px-1 py-2 text-right">
                         {editable ? <NumberInput label="Weightage" value={item.weightage} onChange={(v) => update(index, { weightage: limitWeight(v, goalWeightLeft(items, p, index), p.perspective) })} className="w-11" quiet /> : `${item.weightage}%`}
                       </td>
-                      <td className="px-1 py-2 text-right text-gray-500">{isNew || isText ? "-" : <Num value={item.yearly_target} />}</td>
+                      {/* A goal added in a quarter has no yearly plan target: "-" before and after approval. */}
+                      <td className="px-1 py-2 text-right text-gray-500">{ownTarget || isText ? "-" : <Num value={item.yearly_target} />}</td>
                       <td className="px-1 py-2 text-right">
                         {isText ? "-" : editable && ownTarget ? <NumberInput label={`${quarter} target`} value={item.target} onChange={(v) => update(index, { target: v })} className="w-11" quiet /> : <Num value={item.target} />}
                       </td>
                       <td className="px-1 py-2 text-right">
                         {isText
                           ? <TextActual item={item} approved={approved} rating={ratings[item.name ?? ""]} onRate={onRate} />
-                          : editable ? <OptionalNumberInput label="Actual" value={item.actual} onChange={(v) => update(index, { actual: v })} className="w-11" quiet /> : <Num value={item.actual} />}
+                          : editable
+                            ? <span className="inline-flex items-center justify-end gap-0.5">
+                                {farFromTarget(item) && (
+                                  <span title={`Please check this value: it is more than ${FAR_FACTOR} times the target.`} aria-label="Please check this value">
+                                    <AlertTriangle className="size-3.5 text-st-pending" />
+                                  </span>
+                                )}
+                                <OptionalNumberInput label="Actual" value={item.actual} onChange={(v) => update(index, { actual: v })} className="w-11" quiet />
+                              </span>
+                            : <Num value={item.actual} />}
                       </td>
                       <td className="px-1 py-2 text-right font-medium" title={isText && !approved ? undefined : achievedTitle(item)}>{isText && !approved ? "-" : `${achievement(item)}%`}</td>
                       <td className="px-1 py-2 text-right text-gray-500">{isText ? "-" : <Num value={ytd.target} />}</td>

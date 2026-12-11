@@ -10,7 +10,13 @@ frappe.axios.interceptors.response.use(undefined, function (error) {
     const errors = JSON.parse(error?.response?.data?._server_messages || "[]") || [];
     const err = errors.at(-1);
     const message = err ? JSON.parse(err).message : "";
-    if (message) toast.error(String(message).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""));
+    if (message) {
+      toast.error(String(message).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""));
+    } else if (error?.response?.status && error.response.status !== 401) {
+      // No message from the server (e.g. an unexpected error): still tell the user it did not work.
+      const exception = String(error.response.data?.exception || "").split(":").slice(1).join(":").trim();
+      toast.error(exception || "The request failed. Please try again.");
+    }
   } catch (parseError) {
     console.error(parseError);
   }

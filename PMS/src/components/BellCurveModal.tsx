@@ -7,7 +7,7 @@ import frappeClient from "@/utils/frappe-client";
 
 interface BellCurveRow {
   rating: number;
-  // null until expected percentages are set in PMS Settings > Bell Curve
+  // null until expected percentages are set in Admin Settings > Bell Curve
   expected_percentage: number | null;
   actual_percentage: number;
   count: number;
@@ -163,6 +163,14 @@ function BellCurveModal({ open, onClose, years, defaultYear }: BellCurveModalPro
     grid: { borderColor: "#e5e7eb" },
   };
 
+  // Escape closes the pop-up, as the other dialogs do.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
@@ -251,7 +259,7 @@ function BellCurveModal({ open, onClose, years, defaultYear }: BellCurveModalPro
 
           {data && !configured && !loading && (
             <div className="text-center text-amber-600 text-xs mb-2">
-              Bell curve is not configured. Add the expected percentages in PMS Settings &gt; Bell Curve.
+              Bell curve is not configured. A PMS admin adds the expected percentages in Admin Settings &gt; Bell Curve.
             </div>
           )}
 

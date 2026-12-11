@@ -649,6 +649,10 @@ function ManagerYearlySubmission({ goalPlan, year }: { goalPlan?: string; year?:
                   Loading data...
                 </td>
               </tr>
+            ) : currentRows.length === 0 ? (
+              <tr>
+                <td colSpan={3} className="py-8 text-center text-sm text-gray-500">No employees to review for this year.</td>
+              </tr>
             ) : (
               currentRows.map((emp) => {
                 const rowKey = emp.docname || emp.employee_code;

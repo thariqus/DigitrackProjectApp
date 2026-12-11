@@ -8,7 +8,7 @@ import StatusBadge from "@/components/goalplan/StatusBadge";
 import PerspectiveTable from "@/components/goalplan/PerspectiveTable";
 import QuarterGoalTable, { achievement, quarterYtd } from "@/components/goalplan/QuarterGoalTable";
 import { weighted } from "@/components/goalplan/ytd";
-import { sumWeight } from "@/components/goalplan/weightage";
+import { hasDuplicateNames, sumWeight } from "@/components/goalplan/weightage";
 import { useGoalYear, useKeepGoalYear } from "@/hooks/goalYear";
 import { BTN_OUTLINE, BTN_PRIMARY } from "@/components/goalplan/fields";
 import SendDialog from "@/components/goalplan/SendDialog";
@@ -151,9 +151,13 @@ export default function MyQuarterGoals() {
           {status === "Pending Approval" && (
             <Notice tone="pending" title="Waiting for approval" message="Your manager is reviewing this quarter. It can't be changed now." />
           )}
-          {editable && view === "goals" && blockers.length > 0 && (
-            <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
-              <span className="font-medium text-gray-700">To send for approval: </span>{blockers.join(" · ")}
+          {/* Always one line while editing, so the table does not move as the checklist changes. */}
+          {editable && view === "goals" && (
+            <div className="shrink-0 truncate rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600"
+              title={blockers.length ? blockers.join("\n") : undefined}>
+              {blockers.length > 0
+                ? <><span className="font-medium text-gray-700">To send for approval: </span>{blockers.join(" · ")}</>
+                : <span className="font-medium text-st-approved">Ready to send for approval.</span>}
             </div>
           )}
 
@@ -217,7 +221,7 @@ export default function MyQuarterGoals() {
 
       <SendDialog
         open={sendOpen}
-        initialComment={comment}
+        initialComment="" // a new comment for each send, also when resending after a rejection
         busy={busy}
         onClose={() => setSendOpen(false)}
         onSend={(text) => {
@@ -243,8 +247,10 @@ function sendBlockers(perspectives: PlanPerspective[], items: QuarterItem[]) {
   }
   if (items.some((i) => !i.plan_item && !i.uom)) reasons.push("every new goal needs a UOM");
   if (items.some((i) => !i.goal.trim())) reasons.push("every goal needs a name");
-  // Text goals have no actual: the manager rates them on approval.
-  const noActual = items.filter((i) => i.uom !== "Text" && !Number(i.actual)).length;
+  if (items.some((i) => !(Number(i.weightage) > 0))) reasons.push("every goal needs a weightage above 0%");
+  if (hasDuplicateNames(items)) reasons.push("two goals have the same name");
+  // Text goals have no actual: the manager rates them on approval. 0 is a valid actual.
+  const noActual = items.filter((i) => i.uom !== "Text" && (i.actual == null || String(i.actual) === "")).length;
   if (noActual) reasons.push(`enter the actual for ${noActual} ${noActual === 1 ? "goal" : "goals"}`);
   return reasons;
 }

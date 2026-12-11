@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -40,6 +40,17 @@ export default function TeamMemberGoals() {
   const [reviewOpen, setReviewOpen] = useState(false);
   // The employee's yearly submission, in a pop-up: opens by itself once Q4 is approved.
   const [yearlyOpen, setYearlyOpen] = useState(false);
+
+  // Open on what is waiting for review: the yearly plan, else the quarter sent for approval.
+  const openedOn = useRef<string | null>(null);
+  useEffect(() => {
+    if (!data || openedOn.current === `${employee}-${data.year}`) return;
+    openedOn.current = `${employee}-${data.year}`;
+    const waiting = data.plan?.status === PENDING
+      ? "Yearly Goals"
+      : data.quarters.find((q) => q.status === PENDING)?.quarter;
+    if (waiting) setTab(waiting);
+  }, [data, employee]);
 
   // Opening the preview marks what the employee sent so far as seen.
   useEffect(() => {

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import frappeClient from "@/utils/frappe-client";
+import { setAchievementCap } from "@/components/goalplan/ytd";
 
 export type GoalStatus = "Draft" | "Pending Approval" | "Rejected" | "Approved" | "Not Started";
 
@@ -47,6 +48,7 @@ export interface GoalPlan {
   status: GoalStatus;
   docstatus: number;
   editable: boolean;
+  planning_closed?: boolean;
   employee_name: string;
   manager_name?: string;
   total_weightage: number;
@@ -70,6 +72,7 @@ export interface MyPlanResponse {
   plan: GoalPlan | null;
   quarters: QuarterInfo[];
   periods?: Record<string, QuarterPeriod>; // quarters HR has opened, from the PMS Settings period table
+  max_pct?: number; // Max value in PMS Settings: the cap on achievement %
 }
 
 export interface QuarterPeriod {
@@ -85,6 +88,7 @@ export function useMyGoalPlan(year?: string, enabled = true) {
     enabled,
     queryFn: async () => {
       const res = await frappeClient.api.get(`${API}.my_goals.get_my_plan`, year ? { year } : {});
+      setAchievementCap(res.message?.max_pct);
       return res.message as MyPlanResponse;
     },
   });
@@ -141,6 +145,7 @@ export interface MyQuarterResponse {
   year: string;
   quarter: string;
   period?: QuarterPeriod | null;
+  max_pct?: number;
   is_open: boolean;
   plan_approved: boolean;
   previous_approved?: boolean; // the quarter before this one
@@ -161,6 +166,7 @@ export function useMyQuarter(quarter: string, year?: string) {
     queryKey: ["my-goal-quarter", quarter, year],
     queryFn: async () => {
       const res = await frappeClient.api.get(`${API}.my_goals.get_my_quarter`, { quarter, ...(year ? { year } : {}) });
+      setAchievementCap(res.message?.max_pct);
       return res.message as MyQuarterResponse;
     },
   });
@@ -231,6 +237,7 @@ export function useMemberPlan(employee: string, year?: string) {
     queryKey: ["member-plan", employee, year],
     queryFn: async () => {
       const res = await frappeClient.api.get(`${API}.team_goals.get_member_plan`, { employee, ...(year ? { year } : {}) });
+      setAchievementCap(res.message?.max_pct);
       return res.message as MyPlanResponse & { employee_name: string };
     },
   });
@@ -242,6 +249,7 @@ export function useMemberQuarter(employee: string, quarter: string | null, year?
     enabled: Boolean(quarter),
     queryFn: async () => {
       const res = await frappeClient.api.get(`${API}.team_goals.get_member_quarter`, { employee, quarter, ...(year ? { year } : {}) });
+      setAchievementCap(res.message?.max_pct);
       return res.message as MyQuarterResponse;
     },
   });
@@ -262,6 +270,7 @@ export function useGoalPreview(employeeCode: string | null, year?: string) {
     enabled: Boolean(employeeCode && year),
     queryFn: async () => {
       const res = await frappeClient.api.get(`${API}.goal_preview.get_goal_preview`, { employee_code: employeeCode, year });
+      setAchievementCap(res.message?.plan?.max_pct);
       return res.message as GoalPreviewResponse;
     },
   });
