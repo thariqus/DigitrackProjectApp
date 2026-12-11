@@ -588,3 +588,87 @@ def send_pending_evaluation_emails(emails, year, cc_email=None):
     frappe.db.commit()
     return {"status": "success"}
 
+
+
+# Goal Progress: where each employee's yearly goal plan, or one quarter's review, stands.
+GOAL_PROGRESS_BUCKETS = (
+    ("working", ("Draft", "Rejected")),
+    ("pending", ("Pending Approval",)),
+    ("completed", ("Approved",)),
+)
+
+
+@frappe.whitelist(methods=["GET"])
+def get_goal_progress(year=None, stage=None, scope="team"):
+    """Goal Progress for the logged-in manager: the yearly goal approval (no stage) or a
+    quarter's (stage Q1-Q4). Team: one row, the manager's direct reports. Org: one row per
+    manager below, as in the Org view. Yearly appraisal employees have no goal plan and are left out."""
+    year = str(year or default_year() or "")
+    stage = (stage or "").upper()
+    if stage and stage not in ("Q1", "Q2", "Q3", "Q4"):
+        frappe.throw(frappe._("Choose Q1, Q2, Q3 or Q4."))
+    user = frappe.session.user
+    if scope == "org":
+        teams = [
+            (
+                row.manager_id,
+                frappe.db.get_value("JH User Master", {"employee_code": row.manager_id}, "full_name") or row.manager_name,
+                _goal_plan_employees({"manager_code": row.manager_id}),
+            )
+            for row in frappe.get_all(
+                "Manager Hierarchy",
+                filters={"reporting_manager_email": user},
+                fields=["manager_id", "manager_name"],
+                ignore_permissions=True,
+            )
+        ]
+    else:
+        me = frappe.db.get_value("PMS Employees", {"employee_email": user}, ["name", "full_name"], as_dict=True) or {}
+        name = me.get("full_name") or frappe.db.get_value("User", user, "full_name") or user
+        teams = [(me.get("name") or user, name, _goal_plan_employees({"manager_email": user}))]
+    return {
+        "message": [_goal_progress_row(code, name, employees, year, stage) for code, name, employees in teams],
+        "year": year,
+        "years": _period_years(year),
+    }
+
+
+def _period_years(year):
+    """Years in the PMS Settings periods, newest first, with the year shown."""
+    years = set(frappe.get_all("PMS Settings Table", filters={"parent": "PMS Settings"}, pluck="year", ignore_permissions=True))
+    years.add(year)
+    return sorted((str(y) for y in years if y), reverse=True)
+
+
+def _goal_plan_employees(filters):
+    return frappe.get_all(
+        "PMS Employees",
+        filters={**filters, "pms_employee": 1, "yearly_appraisal_employee": 0},
+        fields=["employee_code", "full_name as employee_name"],
+        ignore_permissions=True,
+    )
+
+
+def _goal_progress_row(manager_code, manager_name, employees, year, stage):
+    codes = [e.employee_code for e in employees]
+    status_of = {}
+    if codes:
+        doctype, filters = ("JH Goal Quarterly Review", {"quarter": stage}) if stage else ("JH Goal Plan", {})
+        for record in frappe.get_all(
+            doctype,
+            filters={**filters, "year": year, "employee": ["in", codes], "docstatus": ["<", 2]},
+            fields=["employee", "status"],
+            ignore_permissions=True,
+        ):
+            status_of[record.employee] = record.status
+    row = {"manager_code": manager_code, "manager_name": manager_name, "employee_count": len(employees),
+           "employees_under_manager": employees}
+    for key, _statuses in GOAL_PROGRESS_BUCKETS + (("not_started", ()),):
+        row[f"{key}_employees"] = []
+    for employee in employees:
+        status = status_of.get(employee.employee_code)
+        key = next((k for k, statuses in GOAL_PROGRESS_BUCKETS if status in statuses), "not_started")
+        row[f"{key}_employees"].append(employee)
+    for key, _statuses in GOAL_PROGRESS_BUCKETS + (("not_started", ()),):
+        row[key] = len(row[f"{key}_employees"])
+    return row

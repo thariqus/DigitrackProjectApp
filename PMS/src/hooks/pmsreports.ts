@@ -66,7 +66,7 @@ export interface GoalAssessmentResponse {
 
 
 export function useGoalAssessment(
-  selectedYear?: string,
+  selectedYear: string | undefined,
   reportMode: "team" | "org",
   selectedQuarterly?: string
 ) {
@@ -277,4 +277,35 @@ export function useGoalAssessmentAdmin(
     refetch,
   };
 
+}
+
+// Goal Progress: per manager, how many employees' yearly goals (no stage) or a quarter's goals
+// are not started, being worked on (Draft or Rejected), pending approval or approved.
+export interface GoalProgressRow {
+  manager_code: string;
+  manager_name: string;
+  employee_count: number;
+  employees_under_manager: EmployeeSummary[];
+  not_started: number;
+  working: number;
+  pending: number;
+  completed: number;
+  not_started_employees: EmployeeSummary[];
+  working_employees: EmployeeSummary[];
+  pending_employees: EmployeeSummary[];
+  completed_employees: EmployeeSummary[];
+}
+
+export function useGoalProgress(enabled: boolean, year: string, stage: string, scope: "team" | "org") {
+  const { data, isLoading } = useQuery({
+    queryKey: ["goal-progress", year, stage, scope],
+    queryFn: async () => {
+      const res: any = await frappeClient.api.get("jh_digitrack.api.pms_report.get_goal_progress", {
+        ...(year ? { year } : {}), ...(stage ? { stage } : {}), scope,
+      });
+      return res.message as { message: GoalProgressRow[]; year: string; years: string[] };
+    },
+    enabled,
+  });
+  return { rows: data?.message ?? [], year: data?.year ?? "", years: data?.years ?? [], loading: isLoading };
 }

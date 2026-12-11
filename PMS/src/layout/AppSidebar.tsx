@@ -151,8 +151,16 @@ const AppSidebar: React.FC = () => {
     }
     return shown;
   };
-  const subLabel = (sub: { name: string; path: string }) =>
-    (sub.path.startsWith("/my-goals/") && periodLabel(myPlan?.periods?.[sub.name])) || sub.name;
+  // A quarter shows its dates once HR has opened it, e.g. "Q1 (01 Jan - 31 Mar)"; Q1-Q4 until then.
+  const subLabel = (sub: { name: string; path: string }) => {
+    const period = sub.path.startsWith("/my-goals/") ? periodLabel(myPlan?.periods?.[sub.name]) : undefined;
+    return (
+      <span className="whitespace-nowrap">
+        {sub.name}
+        {period && <span className="ml-1 text-[10px] text-gray-500">({period})</span>}
+      </span>
+    );
+  };
   // A menu with sub-items opens while hovered, and stays open on its own pages.
   const [hoveredMenu, setHoveredMenu] = useState<string | null>(null);
   const showSubItems = (nav: NavItem) =>
@@ -238,7 +246,6 @@ const AppSidebar: React.FC = () => {
                         location.pathname === sub.path ? "menu-dropdown-item-active" : "menu-dropdown-item-inactive"
                       }`}
                     >
-                      {/* A quarter is named by its dates once HR has opened it; Q1-Q4 until then. */}
                       <span title={sub.name}>{subLabel(sub)}</span>
                       <StatusDot status={quarterStatus[sub.path]} className="ml-auto" />
                     </Link>

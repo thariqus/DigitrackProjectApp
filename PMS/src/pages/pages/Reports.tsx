@@ -1,549 +1,186 @@
-import { useState, useRef, useEffect } from "react";
-import { HiOutlineSearch, HiChevronDown } from "react-icons/hi";
-import { IoMdClose } from "react-icons/io";
-import { IoCloseOutline, IoCloudDownloadOutline } from "react-icons/io5";
-import { CiSearch } from "react-icons/ci";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Download, FileSpreadsheet, FileText, Search, X } from "lucide-react";
 import Pagination from "../../components/Pagination";
+import { Modal } from "@/components/ui/modal";
+import { BTN_ICON, BTN_PRIMARY, INPUT_CLASS, SelectBox } from "@/components/goalplan/fields";
+import { useGoalAssessment, useGoalProgress, EmployeeSummary } from "../../hooks/pmsreports";
 import {
-  useGoalAssessment,
-  ManagerSummary,
-  EmployeeSummary,
-} from "../../hooks/pmsreports";
-import { useCurrentUser } from "../../hooks/auth";
+  EVALUATION_GROUPS, ReportTable, byOpenWork, formatDate,
+  type ReportColumn as Column, type ReportGroup as Group, type ReportRow as Row,
+} from "@/components/reports/ReportTable";
 
-function Reports() {
-  const [managerSearch, setManagerSearch] = useState("");
-  const [showManagerDropdown, setShowManagerDropdown] = useState(false);
-  const [selectedModalManager, setSelectedModalManager] =
-    useState<ManagerSummary | null>(null);
-  const [employeeSearch, setEmployeeSearch] = useState("");
-  const [modalType, setModalType] = useState("");
-  const [openSingleShowModal, setOpenSingleShowModal] = useState(false);
+type ReportType = "evaluation" | "goal";
+type Scope = "team" | "org";
 
-  const [currentPage, setCurrentPage] = useState(1);
+// Goal Progress: where each employee's yearly goals, or one quarter's goals, are.
+const GOAL_GROUPS: Group[] = [
+  {
+    columns: [
+      { key: "not_started", label: "Not Started" },
+      { key: "working", label: "Working Goals" },
+      { key: "pending", label: "Goals Pending" },
+      { key: "completed", label: "Goals Completed", tone: "done" },
+    ],
+  },
+];
+
+const DONE_KEY: Record<ReportType, string> = { evaluation: "evaluation_submitted", goal: "completed" };
+const STAGES = ["", "Q1", "Q2", "Q3", "Q4"];
+
+export default function Reports() {
+  const [reportType, setReportType] = useState<ReportType>("evaluation");
+  const [scope, setScope] = useState<Scope>("team");
+  const [year, setYear] = useState("");
+  const [stage, setStage] = useState(""); // Goal Progress: "" is the yearly goal approval
+  const [manager, setManager] = useState("All");
+  const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [list, setList] = useState<{ row: Row; column: Column | null } | null>(null);
 
-  const [selectedYear, setSelectedYear] = useState("");
-  const [selectedQuarterly, setSelectedQuarterly] = useState("");
-  const [selectedManager, setSelectedManager] = useState("All");
-  const [reportMode, setReportMode] = useState<"team" | "org">("team");
+  const evaluation = useGoalAssessment(year, scope);
+  const goal = useGoalProgress(reportType === "goal" && !!year, year, stage, scope);
+  const baseYear = evaluation.baseYear;
+  useEffect(() => { if (baseYear && !year) setYear(baseYear); }, [baseYear, year]);
+  useEffect(() => { setPage(1); setManager("All"); }, [scope, reportType]);
 
-  const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const rows = (reportType === "goal" ? goal.rows : evaluation.managers) as unknown as Row[];
+  const loading = reportType === "goal" ? goal.loading : evaluation.loading;
+  const groups = reportType === "goal" ? GOAL_GROUPS : EVALUATION_GROUPS;
+  const doneKey = DONE_KEY[reportType];
 
-  const { managers, baseYear, baseQuarterly, periods, fromDate, toDate } =
-    useGoalAssessment(selectedYear, reportMode, selectedQuarterly);
-
-  const { data: currentUser } = useCurrentUser();
-
-  /* ---------------- Helpers ---------------- */
-
-  const formatDate = (dateStr?: string) => {
-    if (!dateStr) return "";
-    return new Date(dateStr)
-      .toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
-      .toUpperCase();
-  };
-
-  /* ---------------- Effects ---------------- */
-
-  useEffect(() => {
-    if (baseYear && !selectedYear) {
-      setSelectedYear(baseYear);
-    }
-  }, [baseYear]);
-
-  useEffect(() => {
-    if (baseQuarterly && !selectedQuarterly) {
-      setSelectedQuarterly(baseQuarterly);
-    }
-  }, [baseQuarterly]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-    setSelectedManager("All");
-    setManagerSearch("");
-  }, [reportMode]);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
-      ) {
-        setShowManagerDropdown(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () =>
-      document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  /* ---------------- Filtering & Pagination ---------------- */
-
-  const filteredManagers = managers.filter((m) => {
-    if (
-      selectedManager !== "All" &&
-      (m.manager_name || "").toLowerCase() !== selectedManager.toLowerCase()
-    ) {
-      return false;
-    }
-    return true;
-  });
-
-  // Red managers on top
-  const sortedManagers = [...filteredManagers].sort((a, b) => {
-    const aHasPending = a.evaluation_submitted < a.employee_count;
-    const bHasPending = b.evaluation_submitted < b.employee_count;
-    if (aHasPending && !bHasPending) return -1;
-    if (!aHasPending && bHasPending) return 1;
-    return 0;
-  });
-
-  const totalPages = Math.ceil(sortedManagers.length / rowsPerPage);
-  const indexOfLastRow = currentPage * rowsPerPage;
-  const indexOfFirstRow = indexOfLastRow - rowsPerPage;
-  const currentRows = sortedManagers.slice(
-    indexOfFirstRow,
-    indexOfLastRow
+  const years = useMemo(
+    () => Array.from(new Set([...evaluation.periods.map((p) => p.year), ...goal.years])).filter(Boolean).sort().reverse(),
+    [evaluation.periods, goal.years]
   );
+  // The report is yearly: its period runs from the year's first quarter start to its last quarter end.
+  const yearPeriods = evaluation.periods.filter((p) => p.year === year);
+  const from = yearPeriods.map((p) => p.from_date).filter(Boolean).sort()[0];
+  const to = yearPeriods.map((p) => p.to_date).filter(Boolean).sort().slice(-1)[0];
 
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(1);
-    }
-  }, [totalPages]);
-  const handleEmployeePdfDownload = (
-    e: React.MouseEvent,
-    employeeCode: string
-  ) => {
-    e.stopPropagation();
- 
-    if (!employeeCode || !selectedYear) return;
- 
-    const url =
-      `/api/method/jh_digitrack.api.report_download.download_self_evaluation_pdf` +
-      `?year=${selectedYear}&employee_code=${employeeCode}`;
- 
-    window.open(url, "_blank");
-  };
-  const handleEmployeeExcelDownload = (
-    e: React.MouseEvent,
-    employeeCode: string
-  ) => {
-    e.stopPropagation();
- 
-    if (!employeeCode || !selectedYear) return;
- 
-    const url =
-      `/api/method/jh_digitrack.api.report_download.download_self_evaluation_excel` +
-      `?year=${selectedYear}&employee_code=${employeeCode}`;
- 
-    window.open(url, "_blank");
-  };
-  const isDownloadable =
-    modalType === "evaluation_submitted" ||
-    modalType === "goals_submitted";
- 
+  const shown = rows.filter((r) => manager === "All" || r.manager_name === manager).sort(byOpenWork(doneKey));
+  const totalPages = Math.max(1, Math.ceil(shown.length / rowsPerPage));
+  useEffect(() => { if (page > totalPages) setPage(1); }, [page, totalPages]);
+  const pageRows = shown.slice((page - 1) * rowsPerPage, page * rowsPerPage);
+  const filtered = manager !== "All" || year !== baseYear || stage !== "";
 
-  /* ---------------- Modal Helpers ---------------- */
-
-  const employeeListForModal = (
-    manager: ManagerSummary | null,
-    type: string
-  ): EmployeeSummary[] => {
-    if (!manager) return [];
-    switch (type) {
-      case "goals_started":
-        return manager.goals_started_employees;
-      case "employees":
-        return manager.employees_under_manager || [];
-      default: {
-        // Every status column ("goals_started", "rpt_manager_submitted", ...) has a
-        // matching "<column>_employees" list in the summary
-        const list = (manager as unknown as Record<string, unknown>)[`${type}_employees`];
-        return Array.isArray(list) ? (list as EmployeeSummary[]) : [];
-      }
-    }
-  };
-
-  const openSingleColumnModal = (
-    manager: ManagerSummary,
-    type: string
-  ) => {
-    setSelectedModalManager(manager);
-    setModalType(type);
-    setEmployeeSearch("");
-    setOpenSingleShowModal(true);
-  };
-
-  const closeModal = () => {
-    setOpenSingleShowModal(false);
-    setSelectedModalManager(null);
-    setEmployeeSearch("");
-  };
-
-  const clearFilters = () => {
-    if (!baseYear) return;
-    setSelectedYear(baseYear);
-    setSelectedQuarterly(baseQuarterly);
-    setSelectedManager("All");
-    setManagerSearch("");
-  };
-
-  const renderCountCell = (
-    count: number,
-    manager: ManagerSummary,
-    type: string
-  ) => {
-    if (!count) return <span>{count}</span>;
-    return (
-      <span
-        className="text-black-500 underline cursor-pointer"
-        onClick={() => openSingleColumnModal(manager, type)}
-      >
-        {count}
-      </span>
+  const download = () => {
+    if (!shown.length) return toast.error("There is nothing to download in this view.");
+    window.open(
+      `/api/method/jh_digitrack.api.report_download.download_excel?year=${year}&filter_manager=${encodeURIComponent(manager)}&view_type=${scope}`,
+      "_blank"
     );
   };
 
-   const handlePageChange = (page: number) => {
-    const p = Math.max(1, Math.min(page, totalPages));
-    setCurrentPage(p);
-  };
-
-  /* ---------------- UI ---------------- */
-
   return (
-    <div className="bg-white min-h-screen border rounded-lg px-6 py-2">
-      {/* Header */}
-      <div className="flex items-center pb-2">
-        <h1 className="text-primary font-semibold mr-4">Reports</h1>
-
-        <div className="flex items-center gap-2">
-          <span
-            className={`text-[0.7rem] cursor-pointer ${
-              reportMode === "team"
-                ? "text-primary font-semibold underline"
-                : "text-gray-500"
-            }`}
-            onClick={() => setReportMode("team")}
-          >
-            Team
-          </span>
-          <span className="text-[0.7rem] text-primary">/</span>
-          <span
-            className={`text-[0.7rem] cursor-pointer ${
-              reportMode === "org"
-                ? "text-primary font-semibold underline"
-                : "text-gray-500"
-            }`}
-            onClick={() => setReportMode("org")}
-          >
-            Org
-          </span>
-        </div>
-      </div>
-
-      {/* Filters */}
-      <div className="flex justify-between pb-3">
-        <div className="flex gap-3">
-          <select
-            value={selectedQuarterly}
-            onChange={(e) => {
-              const quaterly = e.target.value;
-              const period = periods.find((p) => p.quaterly === quaterly);
-              setSelectedQuarterly(quaterly);
-              if (period) setSelectedYear(period.year);
-            }}
-            className="px-2 py-1 border rounded-md text-[0.65rem]"
-          >
-            {periods.map((p) => (
-              <option key={p.quaterly || p.year} value={p.quaterly || p.year}>
-                {p.quaterly || p.year}
-              </option>
+    <div className="flex w-full flex-col [contain:inline-size] lg:h-[calc(100dvh-5rem)]">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-white">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-rose-50/70 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <h1 className="text-lg font-semibold text-gray-800">Reports</h1>
+            <SelectBox aria-label="Report" value={reportType} onChange={(e) => setReportType(e.target.value as ReportType)} className="w-48 font-medium">
+              <option value="evaluation">Evaluation Progress</option>
+              <option value="goal">Goal Progress</option>
+            </SelectBox>
+          </div>
+          <div className="flex items-center gap-4">
+            {/* Team: your direct reports. Org: the managers below you. One is always ticked. */}
+            {(["team", "org"] as const).map((s) => (
+              <label key={s} className="flex cursor-pointer items-center gap-1.5 text-sm text-gray-700">
+                <input type="checkbox" checked={scope === s} onChange={() => setScope(s)} className="size-4 accent-[#972e26]" />
+                {s === "team" ? "Team" : "Org"}
+              </label>
             ))}
-          </select>
-
-          {fromDate && toDate && (
-            <div className="text-[0.65rem] text-gray-600 flex items-center gap-1">
-              <span className="font-medium">Period:</span>
-              <span>{formatDate(fromDate)}</span>–
-              <span>{formatDate(toDate)}</span>
-            </div>
-          )}
-
-          {/* Manager dropdown */}
-          <div className="relative" ref={dropdownRef}>
-            <button
-              onClick={() => setShowManagerDropdown((p) => !p)}
-              className="px-2 py-1 border rounded-md text-[0.65rem] w-56 flex justify-between"
-            >
-              {selectedManager}
-              <HiChevronDown />
-            </button>
-
-            {showManagerDropdown && (
-              <div className="absolute mt-1 bg-white border rounded-lg shadow-lg w-56 z-50">
-                <div className="p-2 border-b relative">
-                  <HiOutlineSearch className="absolute left-3 top-3 text-gray-400 text-sm" />
-                  <input
-                    className="pl-7 pr-2 py-1 border w-full text-[0.65rem]"
-                    placeholder="Search manager..."
-                    value={managerSearch}
-                    onChange={(e) =>
-                      setManagerSearch(e.target.value)
-                    }
-                  />
-                </div>
-
-                <ul className="max-h-60 overflow-y-auto">
-                  <li
-                    className="px-2 py-1 cursor-pointer hover:bg-gray-100 text-[0.65rem]"
-                    onClick={() => {
-                      setSelectedManager("All");
-                      setShowManagerDropdown(false);
-                      setManagerSearch("");
-                    }}
-                  >
-                    All
-                  </li>
-
-                  {managers
-                    .filter((m) =>
-                      (m.manager_name || "")
-                        .toLowerCase()
-                        .includes(managerSearch.toLowerCase())
-                    )
-                    .map((m) => (
-                      <li
-                        key={m.manager_code}
-                        className="px-2 py-1 cursor-pointer hover:bg-gray-100 text-[0.65rem]"
-                        onClick={() => {
-                          setSelectedManager(m.manager_name);
-                          setShowManagerDropdown(false);
-                          setManagerSearch("");
-                        }}
-                      >
-                        {m.manager_name}
-                      </li>
-                    ))}
-                </ul>
-              </div>
+            {reportType === "evaluation" && (
+              <button type="button" className={BTN_PRIMARY} onClick={download}>
+                <Download className="size-4" /> Download
+              </button>
             )}
           </div>
+        </div>
 
-          {(selectedManager !== "All" ||
-            selectedQuarterly !== baseQuarterly) && (
-            <button
-              onClick={clearFilters}
-              className="text-red-500 text-xs flex items-center gap-1"
-            >
-              Clear Filters <IoCloseOutline />
+        <div className="flex shrink-0 flex-wrap items-end gap-4 px-4 pt-3">
+          <SelectBox aria-label="Year" value={year} onChange={(e) => setYear(e.target.value)} className="w-24">
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </SelectBox>
+          {reportType === "goal" && (
+            // "--" is the yearly goal approval; Q1-Q4 are the quarterly goal approvals.
+            <SelectBox aria-label="Yearly goals or quarter" value={stage} onChange={(e) => setStage(e.target.value)} className="w-24">
+              {STAGES.map((s) => <option key={s} value={s}>{s || "--"}</option>)}
+            </SelectBox>
+          )}
+          {/* Team is one row (you); the manager filter is for Org, where there is a row per manager. */}
+          {scope === "org" && (
+          <SelectBox aria-label="Manager" value={manager} onChange={(e) => setManager(e.target.value)} className="w-56">
+            <option value="All">All managers</option>
+            {[...rows].sort((a, b) => a.manager_name.localeCompare(b.manager_name)).map((r) => (
+              <option key={r.manager_code} value={r.manager_name}>{r.manager_name}</option>
+            ))}
+          </SelectBox>
+          )}
+          {from && to && <p className="pb-1.5 text-xs text-gray-500">Period: {formatDate(from)} – {formatDate(to)}</p>}
+          {filtered && (
+            <button type="button" className="inline-flex items-center gap-1 pb-1.5 text-xs font-medium text-[#972e26] hover:underline"
+              onClick={() => { setYear(baseYear); setStage(""); setManager("All"); }}>
+              <X className="size-3.5" /> Clear filters
             </button>
           )}
         </div>
 
-        <button
-          onClick={() =>
-            window.open(
-              `/api/method/jh_digitrack.api.report_download.download_excel?year=${selectedYear}&manager=${encodeURIComponent(
-                selectedManager === "All"
-                  ? currentUser || ""
-                  : selectedManager
-              )}&view_type=${reportMode}`,
-              "_blank"
-            )
-          }
-          className="px-3 py-2 text-xs flex items-center gap-1 bg-primary text-white rounded-md"
-        >
-          <IoCloudDownloadOutline />
-          Download
-        </button>
-      </div>
-
-      {/* TABLE */}
-      <div className="border rounded-lg overflow-x-auto">
-        {/* <table className="w-full text-xs text-center"> */}
-        <table className="w-full text-center text-sm">
-          {/* <thead className="bg-gray-100"> */}
-          <thead className="bg-gray-100 text-xs text-gray-700">
-            <tr>
-              {/* <th className="text-left px-2 py-2">Manager Name</th> */}
-              <th className="py-3 px-1 text-left whitespace-nowrap">Manager Name</th>              
-              <th>Employees</th>
-              <th className="whitespace-nowrap leading-tight">
-                Goals<br />Started
-              </th>
-
-              <th className="whitespace-nowrap leading-tight">
-                Goals<br />Submitted
-              </th>
-
-              <th className="whitespace-nowrap leading-tight">
-                RPT Mgr<br />Started
-              </th>
-
-              <th className="whitespace-nowrap leading-tight">
-                RPT Mgr<br />Submitted
-              </th>
-
-              <th className="whitespace-nowrap leading-tight">
-                FM Mgr<br />Started
-              </th>
-
-              <th className="whitespace-nowrap leading-tight">
-                FM Mgr<br />Submitted
-              </th>
-
-              <th className="whitespace-nowrap leading-tight">
-                SM Mgr<br />Started
-              </th>
-
-              <th className="whitespace-nowrap leading-tight">
-                SM Mgr<br />Submitted
-              </th>
-
-              <th className="whitespace-nowrap leading-tight">
-                HR<br />Started
-              </th>
-
-              <th className="whitespace-nowrap leading-tight">
-                HR<br />Submitted
-              </th>              
-            </tr>
-          </thead>
-          <tbody>
-            {currentRows.map((m) => (
-              <tr key={m.manager_code} className="border-b text-xs">
-                <td
-                  className={`text-left px-2 py-2 ${
-                    m.evaluation_submitted < m.employee_count
-                      ? "text-red-600 font-semibold text-xs"
-                      : ""
-                  }`}
-                >
-                  {m.manager_name}
-                </td>
-                <td>{renderCountCell(m.employee_count, m, "employees")}</td>
-                <td>{renderCountCell(m.goals_started, m, "goals_started")}</td>
-                <td>{renderCountCell(m.goals_submitted, m, "goals_submitted")}</td>
-
-                <td>{renderCountCell(m.rpt_manager_started, m, "rpt_manager_started")}</td>
-                <td>{renderCountCell(m.rpt_manager_submitted, m, "rpt_manager_submitted")}</td>
-
-                <td>{renderCountCell(m.fm_manager_started, m, "fm_manager_started")}</td>
-                <td>{renderCountCell(m.fm_manager_submitted, m, "fm_manager_submitted")}</td>
-
-                <td>{renderCountCell(m.sm_manager_started, m, "sm_manager_started")}</td>
-                <td>{renderCountCell(m.sm_manager_submitted, m, "sm_manager_submitted")}</td>
-
-                <td>{renderCountCell(m.evaluation_started, m, "evaluation_started")}</td>
-                <td>{renderCountCell(m.evaluation_submitted, m, "evaluation_submitted")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-         <Pagination
-          rowsPerPage={rowsPerPage}
-          setRowsPerPage={setRowsPerPage}
-          currentPage={currentPage}
-          totalPages={totalPages}
-          handlePageChange={handlePageChange}
-        />
-      </div>
-
-      {/* MODAL */}
-      {openSingleShowModal && selectedModalManager && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div
-            className="absolute inset-0 bg-black/40"
-            onClick={closeModal}
-          />
-          <div className="bg-white rounded-xl w-[450px] h-[80vh] z-50 overflow-hidden flex flex-col">
-            <div className="flex justify-between items-center px-4 py-3 border-b">
-              <h2 className="text-xs font-semibold text-primary">
-                {selectedModalManager.manager_name}
-              </h2>
-              <button onClick={closeModal}>
-                <IoMdClose />
-              </button>
-            </div>
-
-            <div className="p-4 overflow-y-auto">
-              <div className="flex items-center border mb-2 rounded-full px-2 relative">
-                <CiSearch className="absolute text-sm text-gray-500" />
-                <input
-                  className="pl-6 py-1 w-full text-xs focus:outline-none"
-                  placeholder="Search employee"
-                  value={employeeSearch}
-                  onChange={(e) =>
-                    setEmployeeSearch(e.target.value)
-                  }
-                />
-              </div>
-
-              <ul className="space-y-2">
-                {employeeListForModal(selectedModalManager, modalType)
-                  .filter((emp) =>
-                    (emp.employee_name || "").toLowerCase().includes(employeeSearch.toLowerCase())
-                  )
-                  .map((emp) => (
-                    // <li
-                    //   key={emp.employee_name}
-                    //   className="px-3 my-2 bg-secondary/50 backdrop-blur-xs py-2 text-xs text-gray-700 rounded-sm"
-                    // >
-                    //   {emp.employee_name} ({emp.employee_code})
-                    // </li>
-                    <li
-                      key={emp.employee_name}
-                      className={`px-3 my-2 bg-secondary/50 backdrop-blur-xs py-2 text-xs rounded-sm flex items-center gap-2
-                        ${
-                          isDownloadable
-                            ? "text-primary underline cursor-pointer hover:bg-secondary"
-                            : "text-gray-700 cursor-default"
-                        }
-                      `}
-                      onClick={(e) => {
-                        if (modalType === "evaluation_submitted") {
-                          handleEmployeePdfDownload(e, emp.employee_code);
-                        }
- 
-                        if (modalType === "goals_submitted") {
-                          handleEmployeeExcelDownload(e, emp.employee_code);
-                        }
-                      }}
-                    >
-                      {/* Download icon ONLY for submitted cases */}
-                      {isDownloadable && (
-                        <IoCloudDownloadOutline className="text-sm text-primary shrink-0" />
-                      )}
- 
-                      <span>
-                        {emp.employee_name} ({emp.employee_code})
-                      </span>
-                    </li>
- 
-                  ))}
-              </ul>
- 
-              {employeeListForModal(selectedModalManager, modalType).filter((emp) =>
-                (emp.employee_name || "").toLowerCase().includes(employeeSearch.toLowerCase())
-              ).length === 0 && (
-                  <div className="text-center text-gray-500 italic mt-10">
-                    No employees found.
-                  </div>
-                )}
-            </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
+          <div className="min-h-40 flex-1 overflow-auto rounded-lg border">
+            <ReportTable groups={groups} rows={pageRows} doneKey={doneKey} loading={loading}
+              onOpen={(row, column) => setList({ row, column })} />
+          </div>
+          <div className="shrink-0">
+            <Pagination rowsPerPage={rowsPerPage} setRowsPerPage={setRowsPerPage} currentPage={page} setCurrentPage={setPage}
+              totalPages={totalPages} handlePageChange={(p) => setPage(Math.max(1, Math.min(p, totalPages)))} />
           </div>
         </div>
-      )}
+      </div>
+      <EmployeeList open={list} year={year} onClose={() => setList(null)} />
     </div>
   );
 }
 
-export default Reports;
+// The employees behind a count. A submitted evaluation downloads as PDF; submitted goals as Excel.
+function EmployeeList({ open, year, onClose }: { open: { row: Row; column: Column | null } | null; year: string; onClose: () => void }) {
+  const [search, setSearch] = useState("");
+  useEffect(() => setSearch(""), [open]);
+  const key = open?.column?.key;
+  const employees = ((open && (key ? open.row[`${key}_employees`] : open.row.employees_under_manager)) ?? []) as EmployeeSummary[];
+  const shown = employees.filter((e) => `${e.employee_name} ${e.employee_code}`.toLowerCase().includes(search.toLowerCase()));
+  const file = key === "evaluation_submitted" ? "pdf" : key === "goals_submitted" ? "excel" : null;
+  const openFile = (code: string) =>
+    window.open(`/api/method/jh_digitrack.api.report_download.download_self_evaluation_${file}?year=${year}&employee_code=${code}`, "_blank");
+
+  return (
+    <Modal isOpen={Boolean(open)} onClose={onClose} className="m-4 max-w-md p-6">
+      {open && (
+        <div className="flex max-h-[75vh] flex-col gap-3">
+          <div className="pr-8">
+            <h2 className="text-lg font-semibold text-gray-800">{open.row.manager_name}</h2>
+            <p className="text-sm text-gray-500">{open.column ? [open.column.group, open.column.label].filter(Boolean).join(" · ") : "Employees"} · {employees.length}</p>
+          </div>
+          <div className="relative shrink-0">
+            <Search className="pointer-events-none absolute left-1 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
+            <input className={`${INPUT_CLASS} pl-7`} placeholder="Search employee" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+          <ul className="min-h-0 flex-1 divide-y overflow-y-auto rounded-md border">
+            {shown.length === 0 && <li className="p-6 text-center text-sm text-gray-500">No employees found.</li>}
+            {shown.map((e) => (
+              <li key={e.employee_code} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                <span className="min-w-0 truncate text-gray-800">{e.employee_name} <span className="text-gray-500">({e.employee_code})</span></span>
+                {file && (
+                  <button type="button" className={BTN_ICON} title={file === "pdf" ? "Download PDF" : "Download Excel"} onClick={() => openFile(e.employee_code)}>
+                    {file === "pdf" ? <FileText className="size-4" /> : <FileSpreadsheet className="size-4" />}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Modal>
+  );
+}
