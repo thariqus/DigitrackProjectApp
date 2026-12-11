@@ -141,11 +141,13 @@ class GoalPeriod:
 		quarter = self.doc.goal_open_quarter or self.current_row_quarter()
 		if quarter != "Q4":
 			frappe.throw(_("Yearly Appraisal can be enabled only when the open quarter is Q4."))
-		if not cint(self.before.get("enable_yearly_appraisal")):
-			# Q4 is complete: no new yearly plans once the appraisal starts.
-			self.doc.goal_plan_window_open = 0
-		elif cint(self.doc.goal_plan_window_open):
+		if not cint(self.doc.goal_plan_window_open):
+			return
+		if cint(self.before.get("enable_yearly_appraisal")) and not cint(self.before.get("goal_plan_window_open")):
 			frappe.throw(_("Yearly planning cannot be opened while the yearly appraisal is on."))
+		# Starting the appraisal closes planning. Settings saved before this rule may have both on:
+		# any save closes planning then, instead of refusing every save.
+		self.doc.goal_plan_window_open = 0
 
 	def keep_open_year_rows(self):
 		"""Quarters already opened in the open year stay in the table."""

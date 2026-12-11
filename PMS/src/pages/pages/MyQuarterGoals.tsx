@@ -221,7 +221,7 @@ export default function MyQuarterGoals() {
 
       <SendDialog
         open={sendOpen}
-        initialComment={comment}
+        initialComment="" // a new comment for each send, also when resending after a rejection
         busy={busy}
         onClose={() => setSendOpen(false)}
         onSend={(text) => {

@@ -137,11 +137,13 @@ export default function AdminSettings() {
       });
       toast.success(done);
       setConfirm(null);
+      await load();
     } catch {
-      // The API client shows the server's reason.
+      // The API client shows the server's reason. The page keeps what HR typed (e.g. period dates)
+      // so it can be corrected and saved again.
+      setConfirm(null);
     } finally {
       setBusy(false);
-      await load();
     }
   };
 
@@ -213,13 +215,14 @@ function GoalCycle({ settings, busy, onAsk }: { settings: Settings; busy: boolea
 function PlanningSwitch({ settings, busy, onAsk }: { settings: Settings; busy: boolean; onAsk: (c: Confirm) => void }) {
   const year = settings.goal_open_year;
   const on = settings.goal_plan_window_open;
-  const locked = !year || settings.enable_yearly_appraisal;
+  // During the appraisal planning can still be closed (old settings may have it open), not opened.
+  const locked = !year || (settings.enable_yearly_appraisal && !on);
   const toggle = () => onAsk({
     title: on ? "Close yearly planning" : "Open yearly planning",
     label: on ? "Close planning" : "Open planning",
     done: on ? "Yearly planning is closed." : "Yearly planning is open.",
     message: on
-      ? `Employees can no longer create or send ${year} yearly plans. Plans already sent can still be approved.`
+      ? `Employees can no longer create a ${year} yearly plan, or change or send a draft. A plan the manager rejected can still be fixed and sent again, and plans already sent can still be approved.`
       : `Employees can create, edit and send their ${year} yearly plans.`,
     patch: { goal_plan_window_open: !on },
   });
