@@ -1,13 +1,15 @@
-import { useEffect, useRef, useMemo, useState } from "react";
-import { HiOutlineSearch, HiChevronDown } from "react-icons/hi";
-import { IoMdClose } from "react-icons/io";
-import { IoCloseOutline, IoCloudDownloadOutline } from "react-icons/io5";
-import { CiMail, CiSearch } from "react-icons/ci";
+import { useEffect, useMemo, useState } from "react";
+import { BarChart3, Download, FileSpreadsheet, FileText, Mail, Search, X } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
+import { BTN_ICON, BTN_OUTLINE, BTN_PRIMARY, INPUT_CLASS, SelectBox } from "@/components/goalplan/fields";
+import {
+  ReportTable, byOpenWork, formatDate,
+  type ReportColumn, type ReportGroup, type ReportRow,
+} from "@/components/reports/ReportTable";
 import Pagination from "../../components/Pagination";
 import BellCurveModal from "../../components/BellCurveModal";
 import { useCurrentUser } from "../../hooks/auth";
 import frappeClient from "@/utils/frappe-client";
-import { BsGraphDown } from "react-icons/bs";
 import { toast } from "sonner";
 import GoalPreviewDialog, { PreviewGoalsButton } from "@/components/goalplan/GoalPreviewDialog";
 
@@ -61,6 +63,25 @@ interface ManagerSummary {
   employees_under_manager: EmployeeSummary[];
 }
 
+// Admin > View: its own report, the same columns as before the restyle.
+const NOT_PARTICIPATING: ReportColumn[] = [{ key: "not_participating", label: "Not Participating" }];
+const ADMIN_GROUPS: ReportGroup[] = [
+  {
+    columns: [
+      { key: "goals_started", label: "Goals Started" },
+      { key: "goals_submitted", label: "Goals Submitted" },
+      { key: "rpt_manager_started", label: "RPT Mgr Started" },
+      { key: "rpt_manager_submitted", label: "RPT Mgr Submitted" },
+      { key: "fm_manager_started", label: "FM Mgr Started" },
+      { key: "fm_manager_submitted", label: "FM Mgr Submitted" },
+      { key: "sm_manager_started", label: "SM Mgr Started" },
+      { key: "sm_manager_submitted", label: "SM Mgr Submitted" },
+      { key: "evaluation_started", label: "HR Started" },
+      { key: "evaluation_submitted", label: "HR Submitted" },
+    ],
+  },
+];
+
 function AdminView() {
   const { data: currentUser } = useCurrentUser();
 
@@ -73,10 +94,8 @@ function AdminView() {
   const [preview, setPreview] = useState<{ code: string; name: string } | null>(null);
 
   const [selectedManager, setSelectedManager] = useState("All");
-  const [managerSearch, setManagerSearch] = useState("");
-  const [showManagerDropdown, setShowManagerDropdown] = useState(false);
-
   const [selectedDepartment, setSelectedDepartment] = useState("All");
+
 
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -86,6 +105,7 @@ function AdminView() {
   const [selectedModalManager, setSelectedModalManager] =
     useState<ManagerSummary | null>(null);
   const [employeeSearch, setEmployeeSearch] = useState("");
+  const [modalLabel, setModalLabel] = useState("");
   // Checkbox state for the Not Participating modal, keyed by employee_code
   const [participation, setParticipation] = useState<Record<string, ParticipationFlags>>({});
   // Employees ticked as "Not Participating" in the No. of Employees modal
@@ -94,7 +114,6 @@ function AdminView() {
   const [reloadKey, setReloadKey] = useState(0);
   const [showBellCurve, setShowBellCurve] = useState(false);
 
-  const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   const reportMode = "admin";
 
@@ -102,17 +121,6 @@ function AdminView() {
     modalType === "evaluation_submitted" || modalType === "goals_submitted";
   const [fromDate, setFromDate] = useState<string | null>(null);
   const [toDate, setToDate] = useState<string | null>(null);
-  const formatDate = (dateStr?: string | null) => {
-    if (!dateStr) return "";
-    const date = new Date(dateStr);
-    return date
-      .toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
-      .toUpperCase();
-  };
 
   const [yearMeta, setYearMeta] = useState<any[]>([]);
 
@@ -161,7 +169,6 @@ function AdminView() {
         }));
 
         setManagers(normalized);
-        console.log(normalized,"manager all list here")
 
         if (!baseYear && yearFromApi) {
           setBaseYear(yearFromApi);
@@ -185,23 +192,10 @@ function AdminView() {
     const ends = periods.map((y: any) => y.to_date).filter(Boolean).sort();
 
     setFromDate(starts[0] || null);
-    setToDate(ends.at(-1) || null);
+    setToDate(ends[ends.length - 1] || null);
   }, [selectedYear, yearMeta]);
 
 
-  // Close manager dropdown if clicked outside
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node)
-      ) {
-        setShowManagerDropdown(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
 
  
 
@@ -215,28 +209,22 @@ function AdminView() {
       )
         return false;
 
-      if (selectedDepartment !== "All" && m.department !== selectedDepartment)
-        return false;
+      if (selectedDepartment !== "All" && m.department !== selectedDepartment) return false;
 
       return true;
     });
   }, [managers, selectedManager, selectedDepartment]);
 
+  const departments = useMemo(
+    () => Array.from(new Set(managers.map((m) => m.department).filter((d): d is string => Boolean(d)))).sort((a, b) => a.localeCompare(b)),
+    [managers]
+  );
+
   // Sort managers
-  const sortedManagers = useMemo(() => {
-    return [...filteredManagers].sort((a, b) => {
-      const aHasPending = a.evaluation_submitted < a.employee_count;
-      const bHasPending = b.evaluation_submitted < b.employee_count;
-
-      if (aHasPending !== bHasPending) {
-        return aHasPending ? -1 : 1;
-      }
-
-      return (a.manager_name || "").localeCompare(b.manager_name || "", undefined, {
-        sensitivity: "base",
-      });
-    });
-  }, [filteredManagers]);
+  const sortedManagers = useMemo(
+    () => [...filteredManagers].sort((a, b) => byOpenWork("evaluation_submitted")(a as unknown as ReportRow, b as unknown as ReportRow)),
+    [filteredManagers]
+  );
 
 
   const totalPages = Math.max(1, Math.ceil(sortedManagers.length / rowsPerPage));
@@ -250,13 +238,6 @@ function AdminView() {
     });
   }, [totalPages]);
 
-  useEffect(()=>{
-  console.log(
-  "Rendering page",
-  currentPage,
-  currentRows.map(m => m.manager_code)
-);
-  })
 
   // Reset page to 1 when user changes filters or rowsPerPage
   useEffect(() => {
@@ -271,13 +252,6 @@ function AdminView() {
   }, [sortedManagers, currentPage, rowsPerPage]);
 
  
-  const departments = useMemo(() => {
-    return Array.from(
-      new Set(
-        managers.map((m) => m.department).filter((d): d is string => Boolean(d))
-      )
-    ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
-  }, [managers]);
 
   
   const [years, setYears] = useState<string[]>([]);
@@ -293,7 +267,6 @@ function AdminView() {
     setSelectedManager("All");
     setSelectedDepartment("All");
     setSelectedYear(baseYear);
-    setManagerSearch("");
     setCurrentPage(1);
   };
 
@@ -367,12 +340,6 @@ function AdminView() {
     } finally {
       setSavingParticipation(false);
     }
-  };
-
-  // The list shows "Name (code)", so the search matches the name or the employee code.
-  const matchesEmployeeSearch = (e: EmployeeSummary) => {
-    const term = employeeSearch.trim().toLowerCase();
-    return !term || [e.employee_name, e.employee_code].some((v) => (v || "").toLowerCase().includes(term));
   };
 
   const getEmployeeList = (): EmployeeSummary[] => {
@@ -467,472 +434,203 @@ function AdminView() {
 
   };
 
+  const employeeList = getEmployeeList().filter((e) =>
+    `${e.employee_name} ${e.employee_code}`.toLowerCase().includes(employeeSearch.toLowerCase())
+  );
+  const editsParticipation = modalType === "not_participating" || modalType === "employees";
+  const filtered = selectedManager !== "All" || selectedDepartment !== "All" || (baseYear && selectedYear !== baseYear);
+
   return (
-    <div className="bg-white min-h-screen border rounded-lg px-6 py-2 relative">
-      <div className="flex items-center pb-1">
-        <h1 className="text-primary font-semibold mr-4">Reports</h1>
-      </div>
-
-      {/* Filters */}
-      <div className="flex items-center  justify-between  pb-2">
-        <div className="flex gap-3 items-center">
-          {/* Year Filter */}
-          <select
-            value={selectedYear}
-            onChange={(e) => {
-              const newYear = e.target.value;
-              setSelectedYear(newYear);
-            }}
-            className="px-2 py-1 border rounded-md text-[0.65rem] focus:outline-none"
-          >
-            {years.map((year) => (
-              <option key={year} value={year}>
-                {year}
-              </option>
-            ))}
-          </select>
-
-          {fromDate && toDate && (
-            <div className="flex items-center gap-1 text-[0.65rem] text-gray-600 px-2">
-              <span className="font-medium">Period:</span>
-              <span>{formatDate(fromDate)}</span>
-              <span>–</span>
-              <span>{formatDate(toDate)}</span>
-            </div>
-          )}
-
-          {/* Manager Dropdown */}
-          <div className="relative" ref={dropdownRef}>
-            <button
-              onClick={() => setShowManagerDropdown(!showManagerDropdown)}
-              className="px-2 py-1 border rounded-md text-[0.65rem] flex items-center justify-between w-66 focus:outline-none"
-            >
-              <span className="text-[0.65rem]">{selectedManager}</span>
-              <HiChevronDown className="text-gray-500" />
+    <div className="flex w-full flex-col [contain:inline-size] lg:h-[calc(100dvh-5rem)]">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-white">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-rose-50/70 px-4 py-3">
+          <div>
+            <h1 className="text-lg font-semibold text-gray-800">Reports</h1>
+            <p className="mt-0.5 text-xs text-gray-500">Evaluation progress of every manager's team.</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" className={BTN_OUTLINE} onClick={() => setShowBellCurve(true)}>
+              <BarChart3 className="size-4" /> Bell Curve
             </button>
-
-            {showManagerDropdown && (
-              <div className="absolute mt-1 bg-white border rounded-lg shadow-lg w-56 z-50">
-                <div className="relative p-2 border-b">
-                  <HiOutlineSearch className="absolute left-4 top-4 text-gray-400 text-sm" />
-                  <input
-                    type="text"
-                    placeholder="Search manager..."
-                    className="pl-7 pr-3 py-1 rounded-md placeholder:text-[0.65rem] border w-full text-sm focus:outline-none"
-                    value={managerSearch}
-                    onChange={(e) => setManagerSearch(e.target.value)}
-                  />
-                </div>
-                <ul className="max-h-60 overflow-y-auto text-sm">
-                  <li
-                    onClick={() => {
-                      setSelectedManager("All");
-                      setShowManagerDropdown(false);
-                      setManagerSearch("");
-                    }}
-                    className={`px-2 text-[0.65rem] py-1 cursor-pointer hover:bg-gray-100 ${
-                      selectedManager === "All" ? "bg-gray-100 font-medium" : ""
-                    }`}
-                  >
-                    All
-                  </li>
-                  {managers
-                    .filter((m) =>
-                      (m.manager_name || "")
-                        .toLowerCase()
-                        .includes(managerSearch.toLowerCase())
-                    )
-                    .sort((a, b) =>
-                      (a.manager_name || "").localeCompare(b.manager_name || "", undefined, {
-                        sensitivity: "base",
-                      })
-                    )
-                    .map((m) => (
-                      <li
-                        key={m.manager_code}
-                        onClick={() => {
-                          setSelectedManager(m.manager_name);
-                          setShowManagerDropdown(false);
-                          setManagerSearch("");
-                        }}
-                        className={`px-2 py-1 text-[0.65rem] cursor-pointer hover:bg-gray-100 ${
-                          selectedManager === m.manager_name
-                            ? "bg-gray-100 font-medium"
-                            : ""
-                        }`}
-                      >
-                        {m.manager_name}
-                      </li>
-                    ))}
-                </ul>
-              </div>
-            )}
-          </div>
-
-          {/* Department */}
-          <div className="relative">
-            <select
-              value={selectedDepartment}
-              onChange={(e) => setSelectedDepartment(e.target.value)}
-              className="px-2 py-1 border rounded-md text-[0.65rem] focus:outline-none"
-            >
-              <option value="All">All Departments</option>
-              {departments
-                .filter((d) => d)
-                .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
-                .map((dept) => (
-                  <option key={dept} value={dept}>
-                    {dept}
-                  </option>
-                ))}
-            </select>
-          </div>
-
-          {/* Clear Filters */}
-          {(selectedManager !== "All" ||
-            (baseYear && selectedYear !== baseYear) ||
-            (selectedDepartment !== "All")) && (
+            <button type="button" className={BTN_OUTLINE} onClick={handleSendEmail}>
+              <Mail className="size-4" /> Send Email
+            </button>
             <button
-              onClick={clearFilters}
-              className="px-3 py-2 text-xs flex items-center gap-1 text-red-500 rounded-md hover:bg-gray-100"
+              type="button"
+              className={BTN_PRIMARY}
+              onClick={() => {
+                if (sortedManagers.length === 0) {
+                  toast.error("There is nothing to download in this view.");
+                  return;
+                }
+                window.open(
+                  `/api/method/jh_digitrack.api.report_download.download_excel?year=${selectedYear}&filter_manager=${encodeURIComponent(
+                    selectedManager
+                  )}&view_type=${reportMode}`,
+                  "_blank"
+                );
+              }}
             >
-              <span className="text-xs">Clear Filters</span>
-              <IoCloseOutline />
+              <Download className="size-4" /> Download
+            </button>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-end gap-4 px-4 pt-3">
+          <SelectBox aria-label="Year" value={selectedYear} onChange={(e) => setSelectedYear(e.target.value)} className="w-24">
+            {years.map((year) => <option key={year} value={year}>{year}</option>)}
+          </SelectBox>
+          <SelectBox aria-label="Manager" value={selectedManager} onChange={(e) => setSelectedManager(e.target.value)} className="w-56">
+            <option value="All">All managers</option>
+            {[...managers]
+              .sort((a, b) => (a.manager_name || "").localeCompare(b.manager_name || ""))
+              .map((m) => <option key={m.manager_code} value={m.manager_name}>{m.manager_name}</option>)}
+          </SelectBox>
+          <SelectBox aria-label="Department" value={selectedDepartment} onChange={(e) => setSelectedDepartment(e.target.value)} className="w-48">
+            <option value="All">All departments</option>
+            {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+          </SelectBox>
+          {fromDate && toDate && <p className="pb-1.5 text-xs text-gray-500">Period: {formatDate(fromDate)} – {formatDate(toDate)}</p>}
+          {filtered && (
+            <button type="button" className="inline-flex items-center gap-1 pb-1.5 text-xs font-medium text-[#972e26] hover:underline" onClick={clearFilters}>
+              <X className="size-3.5" /> Clear filters
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-3">
-            <button
-            onClick={() => setShowBellCurve(true)}
-            className="px-3 py-2 text-xs flex items-center gap-1 bg-primary text-white rounded-md hover:bg-[#7d241f]"
-          >
-            <BsGraphDown className="text-md" />
-            <span className="text-[0.65rem]">Bell Curve</span>
-          </button>
-          <button
-            onClick={handleSendEmail}
-            className="px-3 py-2 text-xs flex items-center gap-1 bg-primary text-white rounded-md hover:bg-[#7d241f]"
-          >
-            <CiMail className="text-md" />
-            <span className="text-[0.65rem]">Send Email</span>
-          </button>
-
-          <button
-            onClick={() => {
-              if (sortedManagers.length === 0) {
-                alert("No data available to download");
-                return;
-              }
-              const managerToSend = selectedManager === "All" ? currentUser || "" : selectedManager;
-              window.open(
-                `/api/method/jh_digitrack.api.report_download.download_excel?year=${selectedYear}&manager=${encodeURIComponent(
-                  managerToSend
-                )}&view_type=${reportMode}`,
-                "_blank"
-              );
-            }}
-            className="px-3 py-2 text-xs flex items-center gap-1 bg-primary text-white rounded-md hover:bg-[#7d241f]"
-          >
-            <IoCloudDownloadOutline className="text-md" />
-            <span className="text-[0.65rem]">Download</span>
-          </button>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
+          <div className="min-h-40 flex-1 overflow-auto rounded-lg border">
+            <ReportTable
+              groups={ADMIN_GROUPS}
+              lead={NOT_PARTICIPATING}
+              employeesLabel="No. of Employees"
+              progress={false}
+              flagOpen
+              emptyText={managers.length === 0
+                ? "No employees are assigned to your admin view. Ask HR to add them in PMS Admin Access List."
+                : "No managers match the filters."}
+              rows={currentRows as unknown as ReportRow[]}
+              doneKey="evaluation_submitted"
+              loading={loading}
+              onOpen={(row, column) => {
+                setModalLabel(column ? [column.group, column.label].filter(Boolean).join(" · ") : "Employees");
+                openCountModal(row as unknown as ManagerSummary, column?.key ?? "employees");
+              }}
+            />
+          </div>
+          <div className="shrink-0">
+            <Pagination
+              rowsPerPage={rowsPerPage}
+              setRowsPerPage={setRowsPerPage}
+              currentPage={currentPage}
+              setCurrentPage={setCurrentPage}
+              totalPages={totalPages}
+              handlePageChange={handlePageChange}
+            />
+          </div>
         </div>
       </div>
 
-      {/* Table */}
-      <div className="border rounded-lg w-full overflow-x-auto">
-        <table className="w-full text-center text-sm">
-          <thead className="bg-gray-100 text-xs text-gray-700">
-            <tr>
-            <th className="py-3 px-1 text-left whitespace-nowrap">Manager Name</th>
-            <th className="py-3 px-1 whitespace-nowrap leading-tight">
-              Not<br />Participating
-            </th>
-            <th className="py-3 px-1 whitespace-nowrap leading-tight">
-              No. of<br />Employees
-            </th>
-            <th className="py-3 px-1 whitespace-nowrap leading-tight">
-              Goals<br />Started
-            </th>
-
-            <th className="py-3 px-1 whitespace-nowrap leading-tight">
-              Goals<br />Submitted
-            </th>
-
-            <th className="py-3 px-1 whitespace-nowrap leading-tight">
-              RPT Mgr<br />Started
-            </th>
-
-            <th className="py-3 px-1 whitespace-nowrap leading-tight">
-              RPT Mgr<br />Submitted
-            </th>
-
-            <th className="py-3 px-1 whitespace-nowrap leading-tight">
-              FM Mgr<br />Started
-            </th>
-
-            <th className="py-3 px-1 whitespace-nowrap leading-tight">
-              FM Mgr<br />Submitted
-            </th>
-
-            <th className="py-3 px-1 whitespace-nowrap leading-tight">
-              SM Mgr<br />Started
-            </th>
-
-            <th className="py-3 px-1 whitespace-nowrap leading-tight">
-              SM Mgr<br />Submitted
-            </th>
-
-            <th className="py-3 px-1 whitespace-nowrap leading-tight">
-              HR<br />Started
-            </th>
-
-            <th className="py-3 px-1 whitespace-nowrap leading-tight">
-              HR<br />Submitted
-            </th>              
-            </tr>
-          </thead>
-          <tbody>
-            {!loading && currentRows.length === 0 && (
-              <tr>
-                <td colSpan={13} className="px-4 py-8 text-center text-sm text-gray-500">
-                  {managers.length === 0
-                    ? "No employees are assigned to your admin view. Ask HR to add them in PMS Admin Access List."
-                    : "No managers match the filters."}
-                </td>
-              </tr>
-            )}
-            {currentRows.map((manager) => (
-              <tr key={manager.manager_code} className="border-b text-xs text-center transition">
-                <td
-                  className={`px-1 py-2 text-left ${manager.evaluation_submitted < manager.employee_count ? "text-red-600 font-semibold" : ""
-                    }`}
-                >
-                  {manager.manager_name}
-                </td>
-                <td className="px-1 py-2">
-                  {renderCountCell(manager.not_participating, manager, "not_participating")}
-                </td>
-                <td className="px-1 py-2">
-                  {renderCountCell(manager.employee_count, manager, "employees")}
-                </td>                
-                {/* <td className="px-1 py-2">
-                  {renderCountCell(manager.goals_pending, manager, "goals_pending")}
-                </td> */}
-                <td className="px-1 py-2">
-                  {renderCountCell(manager.goals_started, manager, "goals_started")}
-                </td>
-                <td className="px-1 py-2">
-                  {renderCountCell(manager.goals_submitted, manager, "goals_submitted")}
-                </td>
-                {/* <td className="px-1 py-2">
-                  {renderCountCell(manager.evaluation_pending, manager, "evaluation_pending")}
-                </td> */}
-                <td className="px-1 py-2">
-                  {renderCountCell(manager.rpt_manager_started, manager, "rpt_manager_started")}
-                </td>
-
-                <td className="px-1 py-2">
-                  {renderCountCell(manager.rpt_manager_submitted, manager, "rpt_manager_submitted")}
-                </td>
-
-                <td className="px-1 py-2">
-                  {renderCountCell(manager.fm_manager_started, manager, "fm_manager_started")}
-                </td>
-
-                <td className="px-1 py-2">
-                  {renderCountCell(manager.fm_manager_submitted, manager, "fm_manager_submitted")}
-                </td>
-
-                <td className="px-1 py-2">
-                  {renderCountCell(manager.sm_manager_started, manager, "sm_manager_started")}
-                </td>
-
-                <td className="px-1 py-2">
-                  {renderCountCell(manager.sm_manager_submitted, manager, "sm_manager_submitted")}
-                </td>
-                <td className="px-1 py-2">
-                  {renderCountCell(manager.evaluation_started, manager, "evaluation_started")}
-                </td>
-                <td className="px-1 py-2">
-                  {renderCountCell(manager.evaluation_submitted, manager, "evaluation_submitted")}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {/* Pagination */}
-        <Pagination
-          rowsPerPage={rowsPerPage}
-          setRowsPerPage={setRowsPerPage}
-          currentPage={currentPage}
-          totalPages={totalPages}
-          handlePageChange={handlePageChange}
-        />
-      </div>
-
-      {/* Single Column Modal */}
-      {openModal && selectedModalManager && (
-        <div className="fixed inset-0 z-400 flex items-center justify-center">
-          <div
-            className="absolute top-13 inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={() => setOpenModal(false)}
-          />
-          <div className="bg-white rounded-xl shadow-lg w-[550px] mt-25 max-w-full h-[80vh] flex flex-col z-50 overflow-hidden">
-            <div className="flex justify-between items-center border-b px-5 py-4">
-              <h2 className=" font-semibold text-xs text-primary">{selectedModalManager.manager_name}</h2>
-              <div className="ml-auto flex items-center gap-4">
-                <div className="text-primary text-xs">
-                  {modalType === "not_participating"
-                    ? `Total No. of Not Participating Employees: ${selectedModalManager.not_participating}`
-                    : `Total Number of Employees: ${selectedModalManager.employee_count}`}
-                </div>
-                <button onClick={() => setOpenModal(false)} className="text-gray-500 hover:text-black">
-                  <IoMdClose className="text-md" />
-                </button>
-              </div>
+      {/* The employees behind a count. Employees / Not Participating also set who takes part in PMS. */}
+      <Modal isOpen={openModal && !!selectedModalManager} onClose={() => setOpenModal(false)} className="m-4 max-w-xl p-6">
+        {selectedModalManager && (
+          <div className="flex max-h-[75vh] flex-col gap-3">
+            <div className="pr-8">
+              <h2 className="text-lg font-semibold text-gray-800">{selectedModalManager.manager_name}</h2>
+              <p className="text-sm text-gray-500">{modalLabel} · {getEmployeeList().length}</p>
             </div>
-
-            <div className="p-4 overflow-y-auto">
-              <div className="flex items-center border mb-2 rounded-full px-2 relative">
-                <input
-                  className="px-5 placeholder:text-[0.65rem] py-1 rounded-full focus:outline-none"
-                  type="text"
-                  placeholder="Search Employees"
-                  value={employeeSearch}
-                  onChange={(e) => setEmployeeSearch(e.target.value)}
-                />
-                <CiSearch className="absolute text-sm text-gray-500" />
-              </div>
-
-              <ul className="space-y-2">
-                {getEmployeeList()
-                  .filter(matchesEmployeeSearch)
-                  .map((emp) => (
-                    <li
-                      key={emp.employee_name}
-                      className={`px-3 my-2 bg-secondary/50 backdrop-blur-xs py-2 text-xs rounded-sm flex items-center gap-2
-                        ${
-                          isDownloadable
-                            ? "text-primary underline cursor-pointer hover:bg-secondary"
-                            : "text-gray-700 cursor-default"
-                        }
-                      `}
-                      onClick={(e) => {
-                        if (modalType === "evaluation_submitted") {
-                          handleEmployeePdfDownload(e, emp.employee_code);
-                        }
-
-                        if (modalType === "goals_submitted") {
-                          handleEmployeeExcelDownload(e, emp.employee_code);
-                        }
-                      }}
+            <div className="relative shrink-0">
+              <Search className="pointer-events-none absolute left-1 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
+              <input className={`${INPUT_CLASS} pl-7`} placeholder="Search employee" value={employeeSearch} onChange={(e) => setEmployeeSearch(e.target.value)} />
+            </div>
+            <ul className="min-h-0 flex-1 divide-y overflow-y-auto rounded-md border">
+              {employeeList.length === 0 && <li className="p-6 text-center text-sm text-gray-500">No employees found.</li>}
+              {employeeList.map((emp) => (
+                <li key={emp.employee_code} className="flex items-center gap-3 px-3 py-2 text-sm">
+                  <span className="min-w-0 flex-1 truncate text-gray-800">
+                    {emp.employee_name} <span className="text-gray-500">({emp.employee_code})</span>
+                  </span>
+                  {(modalType === "evaluation_started" || modalType === "evaluation_submitted") && (
+                    <PreviewGoalsButton onClick={() => setPreview({ code: emp.employee_code, name: emp.employee_name })} />
+                  )}
+                  {isDownloadable && (
+                    <button
+                      type="button"
+                      className={BTN_ICON}
+                      title={modalType === "evaluation_submitted" ? "Download PDF" : "Download Excel"}
+                      onClick={(e) =>
+                        modalType === "evaluation_submitted"
+                          ? handleEmployeePdfDownload(e, emp.employee_code)
+                          : handleEmployeeExcelDownload(e, emp.employee_code)
+                      }
                     >
-                      {isDownloadable && (
-                        <IoCloudDownloadOutline className="text-sm text-primary shrink-0" />
-                      )}
-
-                      <span>
-                        {emp.employee_name} ({emp.employee_code})
-                      </span>
-
-                      {(modalType === "evaluation_started" || modalType === "evaluation_submitted") && (
-                        <span className="ml-auto shrink-0 no-underline" onClick={(e) => e.stopPropagation()}>
-                          <PreviewGoalsButton onClick={() => setPreview({ code: emp.employee_code, name: emp.employee_name })} />
-                        </span>
-                      )}
-
-                      {modalType === "not_participating" && (
-                        <div className="ml-auto flex items-center gap-4 shrink-0">
-                          <label className="flex items-center gap-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              className="accent-primary"
-                              checked={!!participation[emp.employee_code]?.pms_employee}
-                              onChange={() => toggleParticipation(emp.employee_code, "pms_employee")}
-                            />
-                            <span className="text-[0.65rem]">PMS Employee</span>
-                          </label>
-                          <label
-                            className={`flex items-center gap-1 ${
-                              participation[emp.employee_code]?.pms_employee
-                                ? "cursor-pointer"
-                                : "cursor-not-allowed opacity-50"
-                            }`}
-                            title={
-                              participation[emp.employee_code]?.pms_employee
-                                ? undefined
-                                : "Tick PMS Employee first"
-                            }
-                          >
-                            <input
-                              type="checkbox"
-                              className="accent-primary"
-                              disabled={!participation[emp.employee_code]?.pms_employee}
-                              checked={!!participation[emp.employee_code]?.yearly_appraisal_employee}
-                              onChange={() => toggleParticipation(emp.employee_code, "yearly_appraisal_employee")}
-                            />
-                            <span className="text-[0.65rem]" title="Ticked: Yearly Submission only. Not ticked: Yearly Goals and Q1-Q4, then the Yearly Submission after Q4.">Yearly Appraisal</span>
-                          </label>
-                        </div>
-                      )}
-
-                      {modalType === "employees" && (
-                        <label className="ml-auto flex items-center gap-1 cursor-pointer shrink-0">
-                          <input
-                            type="checkbox"
-                            className="accent-primary"
-                            checked={!!markedNotParticipating[emp.employee_code]}
-                            onChange={() => {
-                              if (emp.evaluation_started) {
-                                toast.error(
-                                  `${emp.employee_name}'s evaluation has already started, so they can't be marked as Not Participating.`
-                                );
-                                return;
-                              }
-                              setMarkedNotParticipating((prev) => ({
-                                ...prev,
-                                [emp.employee_code]: !prev[emp.employee_code],
-                              }));
-                            }}
-                          />
-                          <span className="text-[0.65rem]">Not Participating</span>
-                        </label>
-                      )}
-                    </li>
-                  ))}
-              </ul>
-
-              {getEmployeeList().filter(matchesEmployeeSearch).length === 0 && (
-                <div className="text-center text-gray-500 italic mt-10">
-                  No employees found.
-                </div>
-              )}
-            </div>
-
-            {(modalType === "not_participating" || modalType === "employees") && (
-              <div className="mt-auto border-t px-5 py-3 flex justify-end">
-                <button
-                  onClick={handleSaveParticipation}
-                  disabled={savingParticipation}
-                  className="px-4 py-2 text-[0.65rem] bg-primary text-white rounded-md hover:bg-[#7d241f] disabled:opacity-60"
-                >
+                      {modalType === "evaluation_submitted" ? <FileText className="size-4" /> : <FileSpreadsheet className="size-4" />}
+                    </button>
+                  )}
+                  {modalType === "not_participating" && (
+                    <div className="flex shrink-0 items-center gap-4 text-xs text-gray-700">
+                      <label className="flex cursor-pointer items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-[#972e26]"
+                          checked={!!participation[emp.employee_code]?.pms_employee}
+                          onChange={() => toggleParticipation(emp.employee_code, "pms_employee")}
+                        />
+                        PMS Employee
+                      </label>
+                      <label
+                        className={`flex items-center gap-1.5 ${participation[emp.employee_code]?.pms_employee ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}
+                        title={
+                          participation[emp.employee_code]?.pms_employee
+                            ? "Ticked: Yearly Submission only. Not ticked: Yearly Goals and Q1-Q4, then the Yearly Submission after Q4."
+                            : "Tick PMS Employee first"
+                        }
+                      >
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-[#972e26]"
+                          disabled={!participation[emp.employee_code]?.pms_employee}
+                          checked={!!participation[emp.employee_code]?.yearly_appraisal_employee}
+                          onChange={() => toggleParticipation(emp.employee_code, "yearly_appraisal_employee")}
+                        />
+                        Yearly Appraisal
+                      </label>
+                    </div>
+                  )}
+                  {modalType === "employees" && (
+                    <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-gray-700">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-[#972e26]"
+                        checked={!!markedNotParticipating[emp.employee_code]}
+                        onChange={() => {
+                          if (emp.evaluation_started) {
+                            toast.error(
+                              `${emp.employee_name}'s evaluation has already started, so they can't be marked as Not Participating.`
+                            );
+                            return;
+                          }
+                          setMarkedNotParticipating((prev) => ({ ...prev, [emp.employee_code]: !prev[emp.employee_code] }));
+                        }}
+                      />
+                      Not Participating
+                    </label>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {editsParticipation && (
+              <div className="flex shrink-0 justify-end">
+                <button type="button" className={BTN_PRIMARY} onClick={handleSaveParticipation} disabled={savingParticipation}>
                   {savingParticipation ? "Saving..." : "Save"}
                 </button>
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
-      <BellCurveModal
-        open={showBellCurve}
-        onClose={() => setShowBellCurve(false)}
-        years={years}
-        defaultYear={baseYear}
-      />
+      <BellCurveModal open={showBellCurve} onClose={() => setShowBellCurve(false)} years={years} defaultYear={baseYear} />
       <GoalPreviewDialog employeeCode={preview?.code ?? null} employeeName={preview?.name} year={selectedYear} onClose={() => setPreview(null)} />
     </div>
   );

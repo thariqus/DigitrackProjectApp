@@ -176,39 +176,25 @@ def write_goal_assessment_details(ws, year, employee_codes):
         ws.column_dimensions[get_column_letter(i)].width = min(max_length + 3, 60)
 
 @frappe.whitelist(methods=["GET"])
-def download_excel(year=None, manager=None, view_type="team"):
+def download_excel(year=None, view_type="team", filter_manager=None, manager=None):
+    """The report the user sees on screen, as Excel. The viewer is always the logged-in
+    user; `filter_manager` (a manager name from the screen's filter) narrows the rows.
+    `manager` is ignored: it was the viewer, sent by the browser."""
+    summary_methods = {
+        "org": "jh_digitrack.api.pms_report.get_goal_assessment_summary_org",
+        "admin": "jh_digitrack.api.pms_report.get_goal_assessment_summary_admin",
+    }
+    method = summary_methods.get(view_type, "jh_digitrack.api.pms_report.get_goal_assessment_summary")
     try:
-        # =====================================================
-        # SELECT WHICH SUMMARY FUNCTION TO CALL
-        # =====================================================
-        if view_type == "org":
-            summary_response = frappe.call(
-                "jh_digitrack.api.pms_report.get_goal_assessment_summary_org",
-                year=year,
-                manager=manager
-            )
-        elif view_type == "admin":
-            summary_response = frappe.call(
-                "jh_digitrack.api.pms_report.get_goal_assessment_summary_admin",
-                year=year,
-                manager=manager
-            )
-        else:
-            summary_response = frappe.call(
-                "jh_digitrack.api.pms_report.get_goal_assessment_summary",
-                year=year,
-                manager=manager
-            )
-
-        if isinstance(summary_response, dict) and "message" in summary_response:
-            summary_response = summary_response
+        summary_response = frappe.call(method, year=year, manager=frappe.session.user)
 
         data = summary_response.get("message", [])
-        # year = summary_response.get("year")
         year = year or summary_response.get("current_year")
+        if filter_manager and filter_manager != "All":
+            data = [row for row in data if row.get("manager_name") == filter_manager]
 
         if not data:
-            frappe.throw("No summary data available for this selection.")
+            frappe.throw(_("There is nothing to download for {0} in this view.").format(year))
 
 
         wb = Workbook()
@@ -404,6 +390,8 @@ def download_excel(year=None, manager=None, view_type="team"):
 
         return response
 
+    except frappe.ValidationError:
+        raise
     except Exception as e:
         frappe.log_error(frappe.get_traceback(), "PMS Report Excel Generation Error")
         frappe.throw(_("Error generating Excel: ") + str(e))
