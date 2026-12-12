@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { CalendarPlus, Copy, Eye, FileSpreadsheet, MoreVertical, Plus, Search } from "lucide-react";
+import { CalendarPlus, Copy, Download, Eye, FileSpreadsheet, Mail, MoreVertical, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,8 @@ import { lspApi, notifyError } from "../api";
 import { LSP_BASE_PATH } from "../constants";
 import { exportLspFamily } from "../export";
 import { useLspStore } from "../store";
-import { canExport, formatDate, isMidMonth, lspOpenPath, nextMonth, planningMonths } from "../utils";
-import { EmptyRow, FieldSelect, Notice, PageHeader, SectionCard, StatusBadge, TypeBadge, headClass } from "../components/shared";
+import { canExport, canSendToDistributor, formatDate, isMidMonth, lspOpenPath, nextMonth, planningMonths } from "../utils";
+import { DistributorCell, EmptyRow, FieldSelect, Notice, PageHeader, SectionCard, StatusBadge, TypeBadge, headClass } from "../components/shared";
 import type { LspSummary } from "../types";
 
 const ALL = "All";
@@ -81,7 +81,7 @@ function DuplicateDialog({ source, onClose }: { source: LspSummary; onClose: () 
 
 export default function LspHistory() {
   const navigate = useNavigate();
-  const { lsps, role, context, createMidMonth } = useLspStore();
+  const { lsps, role, context, createMidMonth, refresh } = useLspStore();
   const [filters, setFilters] = useState({ month: ALL, country: ALL, brand: ALL, status: ALL });
   const [search, setSearch] = useState("");
   const [duplicating, setDuplicating] = useState<LspSummary | null>(null);
@@ -126,6 +126,15 @@ export default function LspHistory() {
     }
   };
 
+  const onSendToDistributor = async (summary: LspSummary) => {
+    try {
+      toast.success((await lspApi.sendToDistributor(summary.id)).message);
+      await refresh();
+    } catch (error) {
+      notifyError(error, "The email could not be sent.");
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -162,7 +171,7 @@ export default function LspHistory() {
         <Table>
           <TableHeader>
             <TableRow>
-              {["Month", "Region", "Brand", "Type", "Status", "Created By", "Created", "Approved By", "Approved", ""].map((h) => (
+              {["Month", "Region", "Brand", "Type", "Status", "Created By", "Created", "Approved By", "Approved", "Distributor", ""].map((h) => (
                 <TableHead key={h} className={headClass}>{h}</TableHead>
               ))}
             </TableRow>
@@ -188,6 +197,7 @@ export default function LspHistory() {
                   <TableCell>{formatDate(x.createdAt)}</TableCell>
                   <TableCell>{x.approvedBy || "-"}</TableCell>
                   <TableCell>{formatDate(x.approvedAt)}</TableCell>
+                  <TableCell><DistributorCell lsp={x} /></TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -214,13 +224,23 @@ export default function LspHistory() {
                             <FileSpreadsheet /> Export to Excel
                           </DropdownMenuItem>
                         )}
+                        {canSendToDistributor(x) && (
+                          <DropdownMenuItem onClick={() => lspApi.downloadDistributorExcel(x.id)}>
+                            <Download /> Distributor Excel
+                          </DropdownMenuItem>
+                        )}
+                        {canSendToDistributor(x) && x.distributor.hasEmail && (
+                          <DropdownMenuItem onClick={() => onSendToDistributor(x)}>
+                            <Mail /> {x.distributor.lastMail ? "Send to distributor again" : "Send to distributor"}
+                          </DropdownMenuItem>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
                 </TableRow>
               ))
             ) : (
-              <EmptyRow colSpan={10}>No LSPs match the selected filters.</EmptyRow>
+              <EmptyRow colSpan={11}>No LSPs match the selected filters.</EmptyRow>
             )}
           </TableBody>
         </Table>

@@ -1,5 +1,6 @@
 """LSP master data uploads (``LSP Master Upload``): a sheet of the client's "LSP - Master Data & Spend
-Configuration" workbook (xlsx, or csv) into LSP Customer, LSP PTT Cost, LSP Target or LSP Brand.
+Configuration" workbook (xlsx, or csv) into LSP Customer, LSP PTT Cost, LSP Target or LSP Brand, or the
+Distributor Mapping sheet into LSP Distributor.
 
 Replace mode swaps the master's rows of every country in the file (LSP Target: every country and year
 in the file) for the file's rows, in one transaction: if any row is invalid nothing changes. Existing
@@ -46,13 +47,21 @@ COLUMNS = {
 		"budget_eligibility": ("budget elig", "budget eligibility"),
 	},
 	"LSP Brand": {"brand_name": ("brand", "brand name")},
+	"LSP Distributor": {
+		"country": ("country", "region"),
+		"brand": ("brand", "brandname", "brand name"),
+		"distributor_name": ("distributor", "distributor name"),
+		"email_to": ("email", "email to", "to"),
+		"email_cc": ("email cc", "cc"),
+	},
 }
-OPTIONAL = {"hierarchy", "budget_qty"}
+OPTIONAL = {"hierarchy", "budget_qty", "email_to", "email_cc"}
 # A row repeating one of these keys is skipped (the masters refuse exact repeats)
 KEYS = {
 	"LSP Customer": ("country", "channel", "customer_code", "customer_name"),
 	"LSP PTT Cost": ("country", "channel", "article_code", "article_name", "uom"),
 	"LSP Target": ("country", "brand", "month", "year"),
+	"LSP Distributor": ("country", "brand"),
 }
 NUMBERS = {"ptt", "cost", "budget_value", "budget_qty", "budget_eligibility"}
 
@@ -101,6 +110,8 @@ def _find_table(master: str, sheets) -> tuple[str, dict, list[list]]:
 
 
 def _records(master: str, index: dict, rows: list[list]) -> list[dict]:
+	# The Distributor Mapping spells some brands differently from the master ("Rkg" for "RKG")
+	brands = {b.lower(): b for b in frappe.get_all("LSP Brand", pluck="name")} if master == "LSP Distributor" else {}
 	out = []
 	for row in rows:
 		values = {}
@@ -111,6 +122,9 @@ def _records(master: str, index: dict, rows: list[list]) -> list[dict]:
 			continue  # blank line
 		if master == "LSP Target":
 			values["year"] = cint(flt(values.get("year")))
+		if master == "LSP Distributor":
+			values["country"] = values["country"].upper()
+			values["brand"] = brands.get(values["brand"].lower(), values["brand"])
 		out.append(values)
 	return out
 

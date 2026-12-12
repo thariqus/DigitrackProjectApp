@@ -14,6 +14,7 @@ import { buildIncentiveSummary, consolidation, fmt, formatDate, isMidMonth, lspS
 import {
   Accordion,
   DisplaySummaryTable,
+  DistributorCard,
   IncentiveSummaryReadOnly,
   Notice,
   PageHeader,
@@ -90,6 +91,7 @@ export default function ApprovalDetail() {
     ...(task ? ([["With", task.assignedToName ?? "DGM queue (unclaimed)"], ["Due", task.dueOn ? formatDate(task.dueOn) : "-"]] as [string, string][]) : []),
     [midMonth ? "This Addition" : "LSP Spend", fmt(lspSpend(lsp).total)],
     ...(midMonth || cons.approvedCount ? ([["Consolidated Spend", fmt(cons.total.total)]] as [string, string][]) : []),
+    ["Distributor", lsp.distributor.name ?? <span className="text-red-600">No distributor mapped</span>],
   ];
 
   return (
@@ -115,6 +117,23 @@ export default function ApprovalDetail() {
           </>
         }
       />
+
+      {pending && (!lsp.distributor.name || !lsp.distributor.hasEmail) && (
+        <div className="mb-4">
+          <Notice tone="warning">
+            {lsp.distributor.name
+              ? `${lsp.distributor.name} has no email address yet`
+              : `No distributor is mapped for ${lsp.country} / ${lsp.brand}`}
+            : when approved, this LSP is not emailed to the distributor. LSP Support can complete the LSP Distributor master and send it from the LSP afterwards.
+          </Notice>
+        </div>
+      )}
+
+      {lsp.status === "Approved" && (
+        <div className="mb-4">
+          <DistributorCard lsp={lsp} />
+        </div>
+      )}
 
       {!pending && (
         <div className="mb-4">

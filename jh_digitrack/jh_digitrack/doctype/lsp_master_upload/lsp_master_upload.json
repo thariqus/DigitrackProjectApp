@@ -25,7 +25,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Master",
-   "options": "LSP Customer\nLSP PTT Cost\nLSP Target\nLSP Brand",
+   "options": "LSP Customer\nLSP PTT Cost\nLSP Target\nLSP Brand\nLSP Distributor",
    "reqd": 1
   },
   {
@@ -39,7 +39,7 @@
    "reqd": 1
   },
   {
-   "description": "The sheet of the LSP Master Data workbook: LSP Customer = Customer Master (Country, Channel, Hierarchy, Customer Code, Customer Name); LSP PTT Cost = PTT & Cost (Country, Channel, Brand, Article Code, Article Name, UOM, PTT, Cost); LSP Target = Target (Country, Brand, Month, Year, Budget Val, Budget Qty, Budget Elig); LSP Brand = Brand.",
+   "description": "The sheet of the LSP Master Data workbook: LSP Customer = Customer Master (Country, Channel, Hierarchy, Customer Code, Customer Name); LSP PTT Cost = PTT & Cost (Country, Channel, Brand, Article Code, Article Name, UOM, PTT, Cost); LSP Target = Target (Country, Brand, Month, Year, Budget Val, Budget Qty, Budget Elig); LSP Brand = Brand; LSP Distributor = Distributor Mapping (Country, Brand, Distributor; optional Email To, Email CC).",
    "fieldname": "file",
    "fieldtype": "Attach",
    "label": "File (xlsx or csv)",
@@ -91,7 +91,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-10 17:45:17.850628",
+ "modified": "2026-12-11 10:24:30.136429",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "LSP Master Upload",

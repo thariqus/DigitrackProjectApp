@@ -19,6 +19,7 @@ import {
   CellInput,
   CommentDialog,
   DisplaySummaryTable,
+  DistributorCard,
   IncentiveSummaryReadOnly,
   Notice,
   PageHeader,
@@ -223,6 +224,12 @@ export default function Summary() {
           </>
         }
       />
+
+      {lsp.status === "Approved" && (
+        <div className="mb-4">
+          <DistributorCard lsp={lsp} />
+        </div>
+      )}
 
       {midMonth && (
         <div className="mb-4">

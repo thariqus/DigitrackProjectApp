@@ -73,6 +73,7 @@ const MASTER_LINKS = [
   { label: "Targets", doctype: "lsp-target" },
   { label: "Brands", doctype: "lsp-brand" },
   { label: "Regions", doctype: "lsp-region" },
+  { label: "Distributors", doctype: "lsp-distributor" },
   { label: "Settings", doctype: "lsp-settings" },
 ];
 

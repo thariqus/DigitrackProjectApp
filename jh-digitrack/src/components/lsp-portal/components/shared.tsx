@@ -1,6 +1,7 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown, Download, Mail } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -12,8 +13,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-import { buildDisplaySummary, displaySummaryTotal, fmt, pct, tradeOverview } from "../utils";
-import type { DisplayOutlet, IncentiveSummaryRow, Lsp, LspStatus, LspType } from "../types";
+import { lspApi, notifyError } from "../api";
+import { useLspStore } from "../store";
+import { buildDisplaySummary, displaySummaryTotal, distributorStatus, fmt, pct, tradeOverview } from "../utils";
+import type { DisplayOutlet, IncentiveSummaryRow, Lsp, LspDistributor, LspStatus, LspSummary, LspType } from "../types";
 
 const STATUS_STYLES: Record<LspStatus, string> = {
   Draft: "bg-slate-100 text-slate-700 border-slate-200",
@@ -355,5 +358,78 @@ export function CommentDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- distributor
+
+/** Distributor of an LSP with the state of its email, for lists. */
+export function DistributorCell({ lsp }: { lsp: LspSummary }) {
+  const status = distributorStatus(lsp);
+  return (
+    <div className="flex flex-col">
+      <span>{lsp.distributor.name ?? "-"}</span>
+      {status.text && <span className={cn("text-[11px]", status.warn ? "text-red-600" : "text-muted-foreground")}>{status.text}</span>}
+    </div>
+  );
+}
+
+/**
+ * The distributor of an approved LSP: its email state, the distributor Excel (no internal costs) and sending it
+ * again, e.g. once LSP Support has added the distributor's email address.
+ */
+export function DistributorCard({ lsp }: { lsp: LspSummary }) {
+  const { refresh } = useLspStore();
+  const [distributor, setDistributor] = useState<LspDistributor>(lsp.distributor);
+  const [sending, setSending] = useState(false);
+  const current = { ...lsp, distributor };
+  const status = distributorStatus(current);
+
+  const send = async () => {
+    setSending(true);
+    try {
+      const res = await lspApi.sendToDistributor(lsp.id);
+      setDistributor(res.distributor);
+      toast.success(res.message);
+      void refresh(); // History and the other lists show the new email state
+    } catch (error) {
+      notifyError(error, "The email could not be sent.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <SectionCard
+      title="Distributor"
+      actions={
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => lspApi.downloadDistributorExcel(lsp.id)}>
+            <Download /> Distributor Excel
+          </Button>
+          {distributor.name && (
+            <Button size="sm" disabled={sending || !distributor.hasEmail} onClick={send}>
+              <Mail /> {sending ? "Sending..." : distributor.lastMail ? "Send again" : "Send to distributor"}
+            </Button>
+          )}
+        </div>
+      }
+    >
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
+        <span className="font-medium">{distributor.name ?? "No distributor mapped"}</span>
+        {status.text && distributor.name && <span className={status.warn ? "text-red-600" : "text-muted-foreground"}>{status.text}</span>}
+        {distributor.lastMail && <span className="text-muted-foreground">To: {distributor.lastMail.to}</span>}
+      </div>
+      {!distributor.name && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          LSP Support maps the distributor of {lsp.country} / {lsp.brand} in the LSP Distributor master; then send it from here.
+        </p>
+      )}
+      {distributor.name && !distributor.hasEmail && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {distributor.name} has no email address yet. LSP Support adds it in the LSP Distributor master; then send it from here.
+        </p>
+      )}
+    </SectionCard>
   );
 }

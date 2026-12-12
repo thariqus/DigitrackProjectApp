@@ -23,6 +23,7 @@ from frappe import _
 from frappe.utils import cint, get_fullname, getdate
 
 from jh_digitrack.api import lsp_calculations as calc
+from jh_digitrack.api.lsp_distributor import distributor_info, distributor_infos
 from jh_digitrack.jh_digitrack.doctype.local_sales_promotion.local_sales_promotion import (
 	BEGINNING_OF_MONTH,
 	MID_MONTH,
@@ -409,7 +410,8 @@ def get_lsps():
 	rows = frappe.get_list(DOCTYPE, fields=list(LIST_FIELDS), order_by="creation desc", limit_page_length=0)
 	_parent_sales_planned(rows)
 	tasks = _open_tasks([r.name for r in rows])
-	return [_header(r, tasks.get(r.name), roles) for r in rows]
+	distributors = distributor_infos(rows)
+	return [{**_header(r, tasks.get(r.name), roles), "distributor": distributors[r.name]} for r in rows]
 
 
 def _parent_sales_planned(rows):
@@ -458,6 +460,7 @@ def get_lsp(name: str):
 	out["related"] = _related(doc)
 	cutoff = cutoff_date(doc.lsp_month) if doc.lsp_month else None
 	out["mid_month_cutoff"] = cutoff
+	out["distributor"] = distributor_info(doc)
 	return out
 
 
