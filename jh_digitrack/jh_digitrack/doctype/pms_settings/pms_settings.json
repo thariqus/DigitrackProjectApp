@@ -1,6 +1,5 @@
 {
  "actions": [],
- "allow_rename": 1,
  "autoname": "GS-.#",
  "creation": "2025-10-13 18:52:03.118184",
  "doctype": "DocType",
@@ -17,7 +16,14 @@
   "column_break_cnza",
   "email_template",
   "section_break_mtvw",
-  "pms_settings_table"
+  "pms_settings_table",
+  "bell_curve_section",
+  "bell_curve_ratings",
+  "section_goal_plan",
+  "goal_open_year",
+  "goal_plan_window_open",
+  "column_goal_plan",
+  "goal_open_quarter"
  ],
  "fields": [
   {
@@ -83,17 +89,56 @@
    "fieldname": "enable_yearly_appraisal",
    "fieldtype": "Check",
    "label": "Enable Yearly Appraisal"
+  },
+  {
+   "fieldname": "bell_curve_section",
+   "fieldtype": "Section Break",
+   "label": "Bell Curve"
+  },
+  {
+   "fieldname": "bell_curve_ratings",
+   "fieldtype": "Table",
+   "label": "Bell Curve Ratings",
+   "options": "PMS Bell Curve Rating"
+  },
+  {
+   "fieldname": "section_goal_plan",
+   "fieldtype": "Section Break",
+   "label": "Goal Plan (Yearly / Quarterly)"
+  },
+  {
+   "description": "Year employees can create a new yearly goal plan for.",
+   "fieldname": "goal_open_year",
+   "fieldtype": "Data",
+   "label": "Goal Plan Open Year"
+  },
+  {
+   "default": "0",
+   "fieldname": "goal_plan_window_open",
+   "fieldtype": "Check",
+   "label": "Yearly Planning Open"
+  },
+  {
+   "fieldname": "column_goal_plan",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Quarter employees can fill actuals for, in every year.",
+   "fieldname": "goal_open_quarter",
+   "fieldtype": "Select",
+   "label": "Open Quarter",
+   "options": "\nQ1\nQ2\nQ3\nQ4"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-09-08 10:10:24.068130",
+ "modified": "2026-12-02 16:04:18.558291",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "PMS Settings",
- "naming_rule": "Expression (old style)",
+ "naming_rule": "Expression",
  "owner": "Administrator",
  "permissions": [
   {
@@ -108,6 +153,7 @@
   }
  ],
  "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": []

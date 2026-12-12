@@ -6,6 +6,7 @@ import {
   User,
   ClipboardCheck,
   FolderOpenDot,
+  FolderKanban,
   Search,
   Recycle,
   LayoutDashboard,
@@ -13,10 +14,12 @@ import {
   Users,
   LineChart,
   Warehouse,
+  Megaphone,
   LayoutGrid,
   ChevronDown,
-  Mail,
+  // Mail,
   UserPlus,
+  Clock,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
 import JHLogo from "@/assets/digitrack-logo.png";
@@ -31,8 +34,9 @@ import { useCurrentJhUser, useLogout } from "@/hooks/auth";
 import { useAppVersion } from "@/hooks/system";
 import { JHDigitrackSettings } from "@/types/JHDigitrack/JHDigitrackSettings";
 import { useDocDetail } from "@/hooks/doc";
-import { useHasPmsAccess, useHasPropertyAccess, useHasCustomerRegistrationRole } from "@/hooks/userrole";
-import { useDelegationPanel } from "@/context/DelegationPanelContext";
+import { useHasPmsAccess, useHasPropertyAccess, useHasCustomerRegistrationRole, useHasLspPortalRole } from "@/hooks/userrole";
+// Manage Delegation hidden from the menu for now; uncomment to restore.
+// import { useDelegationPanel } from "@/context/DelegationPanelContext";
 
 export function MainNav() {
   const { pathname } = useLocation();
@@ -40,7 +44,7 @@ export function MainNav() {
   const { data: appVersion } = useAppVersion();
   const { mutate: logout } = useLogout();
   const navigate = useNavigate()
-  const { setOpen } = useDelegationPanel();
+  // const { setOpen } = useDelegationPanel();
   const [isAppsOpen, setIsAppsOpen] = useState(false);
  
  
@@ -67,6 +71,7 @@ export function MainNav() {
   const { data: pmsRole } = useHasPmsAccess();
   const { data: propertyRole, isLoading: isPropertyRoleLoading, isFetching: isPropertyRoleFetching } = useHasPropertyAccess();
   const { data: customerRegRole } = useHasCustomerRegistrationRole();
+  const { data: lspPortalRole } = useHasLspPortalRole();
 
   return (
     <header className="border-b">
@@ -184,7 +189,24 @@ export function MainNav() {
                   </span>
                   <span className="text-xs font-medium text-gray-700">Customer Registration</span>
                 </button>
-
+                  <button
+                    onClick={() => {
+                      if (!lspPortalRole?.message?.has_access) {
+                        alert("You have no access to LSP Portal. Please contact admin.");
+                        return;
+                      }
+                      setIsAppsOpen(false);
+                      navigate("lsp-portal");
+                    }}
+                    className="group flex items-center gap-2 rounded-xl p-1 text-center transition-all duration-200 hover:bg-white/50 hover:shadow-sm hover:backdrop-blur-md"
+                  >
+                    <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/15 text-primary shadow-inner shadow-primary/10 ring-1 ring-primary/25 border border-primary/20 backdrop-blur-md backdrop-saturate-150 transition-all duration-200 group-hover:scale-105 group-hover:bg-primary/25 group-hover:shadow-primary/20">
+                      <Megaphone className="h-5 w-5" />
+                    </span>
+                    <span className="text-xs font-medium text-gray-700">
+                      LSP Portal
+                    </span>
+                  </button>
                 <div className="col-span-3  border-t border-gray-200"></div>
 
                  <Link
@@ -209,6 +231,26 @@ export function MainNav() {
                   <span className="text-xs font-medium text-gray-700">Idle Assets</span>
                 </Link>
                 <Link
+                  to="projects"
+                  onClick={() => setIsAppsOpen(false)}
+                  className="group flex items-center  gap-2 rounded-xl p-1 text-center transition-all duration-200 hover:bg-white/50 hover:shadow-sm hover:backdrop-blur-md"
+                >
+                  <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/15 text-primary shadow-inner shadow-primary/10 ring-1 ring-primary/25 border border-primary/20 backdrop-blur-md backdrop-saturate-150 transition-all duration-200 group-hover:scale-105 group-hover:bg-primary/25 group-hover:shadow-primary/20">
+                    <FolderKanban className="h-5 w-5" />
+                  </span>
+                  <span className="text-xs font-medium text-gray-700">Projects</span>
+                </Link>
+                <Link
+                  to="timesheet"
+                  onClick={() => setIsAppsOpen(false)}
+                  className="group flex items-center gap-2 rounded-xl p-1 text-center transition-all duration-200 hover:bg-white/50 hover:shadow-sm hover:backdrop-blur-md"
+                >
+                  <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/15 text-primary shadow-inner shadow-primary/10 ring-1 ring-primary/25 border border-primary/20 backdrop-blur-md backdrop-saturate-150 transition-all duration-200 group-hover:scale-105 group-hover:bg-primary/25 group-hover:shadow-primary/20">
+                    <Clock className="h-5 w-5" />
+                  </span>
+                  <span className="text-xs font-medium text-gray-700">Time Sheet</span>
+                </Link>
+                {/* <Link
                   to="email"
                   onClick={() => setIsAppsOpen(false)}
                   className="group flex items-center gap-2 rounded-xl p-1 text-center transition-all duration-200 hover:bg-white/50 hover:shadow-sm hover:backdrop-blur-md"
@@ -217,7 +259,7 @@ export function MainNav() {
                     <Mail className="h-5 w-5" />
                   </span>
                   <span className="text-xs font-medium text-gray-700">Email</span>
-                </Link>
+                </Link> */}
                
                
               </div>
@@ -286,6 +328,7 @@ export function MainNav() {
                 </DropdownMenuItem>
               )}
 
+              {/* Manage Delegation hidden from the menu for now; uncomment to restore.
               <DropdownMenuItem
                   onSelect={(e) => {
                     e.preventDefault();
@@ -298,6 +341,7 @@ export function MainNav() {
                 >
                   <span>Manage Delegation</span>
                 </DropdownMenuItem>
+              */}
 
               <DropdownMenuItem
                 className="w-full"

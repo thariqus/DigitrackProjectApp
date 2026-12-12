@@ -1,0 +1,95 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-10-16 15:44:18.325932",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "channel",
+  "hierarchy",
+  "customer_code",
+  "customer_name",
+  "customer_count",
+  "invoice_value",
+  "discount_pct",
+  "sales_exp",
+  "total_spend",
+  "spend_pct"
+ ],
+ "fields": [
+  {
+   "fieldname": "channel",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Channel"
+  },
+  {
+   "fieldname": "hierarchy",
+   "fieldtype": "Data",
+   "label": "Hierarchy"
+  },
+  {
+   "fieldname": "customer_count",
+   "fieldtype": "Int",
+   "label": "Count of Customer"
+  },
+  {
+   "fieldname": "total_spend",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Total Spend",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sales_exp",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Revenue",
+   "read_only": 1
+  },
+  {
+   "fieldname": "spend_pct",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "% Spend",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer Code"
+  },
+  {
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "label": "Customer Name"
+  },
+  {
+   "fieldname": "invoice_value",
+   "fieldtype": "Currency",
+   "label": "Inv. Value"
+  },
+  {
+   "fieldname": "discount_pct",
+   "fieldtype": "Percent",
+   "label": "Disc. %"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-09 10:39:40.916173",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "LSP Invoice Discount",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

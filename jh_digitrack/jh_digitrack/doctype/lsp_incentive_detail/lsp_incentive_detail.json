@@ -1,0 +1,78 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-10-16 15:44:19.016266",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "incentive_type",
+  "customer_code",
+  "recipient_name",
+  "team_count",
+  "sales_planned",
+  "value",
+  "pct"
+ ],
+ "fields": [
+  {
+   "fieldname": "incentive_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Type of Incentive",
+   "options": "Distributor\nSales Team\nNo. of Customer"
+  },
+  {
+   "description": "Distributor / No. of Customer: from the LSP Customer master.",
+   "fieldname": "customer_code",
+   "fieldtype": "Data",
+   "label": "Customer Code"
+  },
+  {
+   "fieldname": "recipient_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Name"
+  },
+  {
+   "fieldname": "sales_planned",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Sales Planned"
+  },
+  {
+   "fieldname": "value",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Incentive"
+  },
+  {
+   "description": "Incentive / Sales Planned x 100; typing the % fills the Incentive.",
+   "fieldname": "pct",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "Incentive %"
+  },
+  {
+   "description": "Sales Team: the number of salesmen (names change often, so only the count is kept).",
+   "fieldname": "team_count",
+   "fieldtype": "Int",
+   "label": "Count"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-02 10:57:13.075029",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "LSP Incentive Detail",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

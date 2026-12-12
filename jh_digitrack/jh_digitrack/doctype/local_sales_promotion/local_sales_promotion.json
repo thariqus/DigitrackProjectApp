@@ -1,0 +1,502 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "format:LSP-{#####}",
+ "creation": "2026-10-16 15:44:19.103602",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "section_lsp",
+  "lsp_month",
+  "month_label",
+  "lsp_type",
+  "parent_lsp",
+  "column_break_lsp",
+  "country",
+  "brand",
+  "lsp_status",
+  "section_trade",
+  "sell_in",
+  "invoice_discount",
+  "foc",
+  "qps",
+  "sell_out",
+  "margin_support",
+  "trade_notes",
+  "section_display",
+  "display_outlets",
+  "display_summary",
+  "section_incentive",
+  "incentive_details",
+  "incentive_summary",
+  "section_summary",
+  "sales_budget",
+  "sales_planned",
+  "budget_eligibility",
+  "planned_sales_pct",
+  "spends_eligibility",
+  "column_break_summary",
+  "rebates",
+  "damages",
+  "near_exp",
+  "others",
+  "foc_support",
+  "section_calculated",
+  "trade_spend",
+  "incentive_spend",
+  "display_spend",
+  "lsp_spend",
+  "pct_to_planned",
+  "pct_to_budget",
+  "column_break_calculated",
+  "net_spend_eligibility",
+  "total_spend_eligibility",
+  "total_elig_pct",
+  "foc_pct",
+  "difference",
+  "act_spend_var_pct",
+  "section_comments",
+  "internal_comments",
+  "section_approval",
+  "submitted_on",
+  "approved_by",
+  "approved_on",
+  "column_break_approval",
+  "dgm_comment"
+ ],
+ "fields": [
+  {
+   "fieldname": "lsp_month",
+   "fieldtype": "Date",
+   "label": "Month",
+   "reqd": 1
+  },
+  {
+   "fieldname": "month_label",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Month Label",
+   "read_only": 1
+  },
+  {
+   "fieldname": "country",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Region",
+   "options": "LSP Region",
+   "reqd": 1
+  },
+  {
+   "fieldname": "brand",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Brand",
+   "options": "LSP Brand",
+   "reqd": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "lsp_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "LSP Status",
+   "options": "Draft\nSubmitted\nReturned for Revision\nApproved\nCancelled",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sell_in",
+   "fieldtype": "Table",
+   "label": "Sell In",
+   "options": "LSP Sell In"
+  },
+  {
+   "fieldname": "invoice_discount",
+   "fieldtype": "Table",
+   "label": "Invoice Discount",
+   "options": "LSP Invoice Discount"
+  },
+  {
+   "fieldname": "foc",
+   "fieldtype": "Table",
+   "label": "FOC",
+   "options": "LSP FOC"
+  },
+  {
+   "fieldname": "qps",
+   "fieldtype": "Table",
+   "label": "QPS",
+   "options": "LSP QPS"
+  },
+  {
+   "fieldname": "sell_out",
+   "fieldtype": "Table",
+   "label": "Sell Out",
+   "options": "LSP Sell Out"
+  },
+  {
+   "fieldname": "margin_support",
+   "fieldtype": "Table",
+   "label": "Margin Support",
+   "options": "LSP Margin Support"
+  },
+  {
+   "fieldname": "trade_notes",
+   "fieldtype": "Small Text",
+   "label": "Trade Expense Notes"
+  },
+  {
+   "fieldname": "display_outlets",
+   "fieldtype": "Table",
+   "label": "Selected Outlets",
+   "options": "LSP Display Outlet"
+  },
+  {
+   "fieldname": "display_summary",
+   "fieldtype": "Table",
+   "label": "Display Summary",
+   "options": "LSP Display Summary",
+   "read_only": 1
+  },
+  {
+   "description": "Built from the details, one row per incentive type; Remarks and Attachment are entered here.",
+   "fieldname": "incentive_summary",
+   "fieldtype": "Table",
+   "label": "Incentive Summary",
+   "options": "LSP Incentive Summary"
+  },
+  {
+   "fieldname": "incentive_details",
+   "fieldtype": "Table",
+   "label": "Incentive Details",
+   "options": "LSP Incentive Detail"
+  },
+  {
+   "description": "From the LSP Target.",
+   "fieldname": "sales_budget",
+   "fieldtype": "Currency",
+   "label": "Sales Budget"
+  },
+  {
+   "fieldname": "sales_planned",
+   "fieldtype": "Currency",
+   "label": "Sales Planned"
+  },
+  {
+   "description": "From the LSP Target.",
+   "fieldname": "budget_eligibility",
+   "fieldtype": "Currency",
+   "label": "Budget Eligibility"
+  },
+  {
+   "description": "Sales Planned x % to Planned Sales",
+   "fieldname": "spends_eligibility",
+   "fieldtype": "Currency",
+   "label": "Spends Eligibility",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rebates",
+   "fieldtype": "Currency",
+   "label": "Rebates"
+  },
+  {
+   "fieldname": "damages",
+   "fieldtype": "Currency",
+   "label": "Damages"
+  },
+  {
+   "fieldname": "others",
+   "fieldtype": "Currency",
+   "label": "Others"
+  },
+  {
+   "fieldname": "foc_support",
+   "fieldtype": "Currency",
+   "label": "FOC / HO Funds Support"
+  },
+  {
+   "fieldname": "trade_spend",
+   "fieldtype": "Currency",
+   "label": "Trade Spend",
+   "read_only": 1
+  },
+  {
+   "fieldname": "display_spend",
+   "fieldtype": "Currency",
+   "label": "Display",
+   "read_only": 1
+  },
+  {
+   "fieldname": "incentive_spend",
+   "fieldtype": "Currency",
+   "label": "Incentive",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lsp_spend",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Total LSP Spend",
+   "read_only": 1
+  },
+  {
+   "fieldname": "net_spend_eligibility",
+   "fieldtype": "Currency",
+   "label": "Net Spend Eligibility",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_spend_eligibility",
+   "fieldtype": "Currency",
+   "label": "Total Spend Eligibility",
+   "read_only": 1
+  },
+  {
+   "fieldname": "difference",
+   "fieldtype": "Currency",
+   "label": "Difference",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pct_to_budget",
+   "fieldtype": "Percent",
+   "label": "% to Budgeted Sales",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pct_to_planned",
+   "fieldtype": "Percent",
+   "label": "% Sales Planned",
+   "read_only": 1
+  },
+  {
+   "fieldname": "foc_pct",
+   "fieldtype": "Percent",
+   "label": "FOC HO % to Planned Sales",
+   "read_only": 1
+  },
+  {
+   "fieldname": "internal_comments",
+   "fieldtype": "Small Text",
+   "label": "Comments"
+  },
+  {
+   "fieldname": "submitted_on",
+   "fieldtype": "Datetime",
+   "label": "Submitted On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "dgm_comment",
+   "fieldtype": "Small Text",
+   "label": "DGM Comment",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_lsp",
+   "fieldtype": "Section Break",
+   "label": "LSP"
+  },
+  {
+   "default": "Beginning of Month",
+   "description": "Mid-Month Addition: promotions added to an approved LSP, approved on their own.",
+   "fieldname": "lsp_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "LSP Type",
+   "options": "Beginning of Month\nMid-Month Addition",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.lsp_type=='Mid-Month Addition'",
+   "fieldname": "parent_lsp",
+   "fieldtype": "Link",
+   "label": "Added To LSP",
+   "options": "Local Sales Promotion",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_lsp",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "section_trade",
+   "fieldtype": "Section Break",
+   "label": "Trade Expense"
+  },
+  {
+   "fieldname": "section_display",
+   "fieldtype": "Section Break",
+   "label": "Display"
+  },
+  {
+   "fieldname": "section_incentive",
+   "fieldtype": "Section Break",
+   "label": "Incentive"
+  },
+  {
+   "fieldname": "section_summary",
+   "fieldtype": "Section Break",
+   "label": "Summary"
+  },
+  {
+   "fieldname": "planned_sales_pct",
+   "fieldtype": "Percent",
+   "label": "% to Planned Sales"
+  },
+  {
+   "fieldname": "column_break_summary",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "near_exp",
+   "fieldtype": "Currency",
+   "label": "Near Exp."
+  },
+  {
+   "fieldname": "section_calculated",
+   "fieldtype": "Section Break",
+   "label": "Calculated Values"
+  },
+  {
+   "fieldname": "column_break_calculated",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_elig_pct",
+   "fieldtype": "Percent",
+   "label": "% To Planned Sales",
+   "read_only": 1
+  },
+  {
+   "fieldname": "act_spend_var_pct",
+   "fieldtype": "Percent",
+   "label": "Act Spends var %",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_comments",
+   "fieldtype": "Section Break",
+   "label": "Comments"
+  },
+  {
+   "fieldname": "section_approval",
+   "fieldtype": "Section Break",
+   "label": "Approval"
+  },
+  {
+   "fieldname": "column_break_approval",
+   "fieldtype": "Column Break"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-11-09 10:40:33.142437",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "Local Sales Promotion",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Flow Administrator",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Flow Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "if_owner": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "LSP Brand Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "LSP DGM",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "LSP Support",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "month_label,country,brand",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "month_label",
+ "track_changes": 1
+}

@@ -13,7 +13,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { format } from "date-fns";
 import { useSaveDoc } from "@/hooks/doc";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -400,7 +399,6 @@ export default function StartRenewalModal({
                     {...field}
                     disabled
                     type="date"
-                    min={format(new Date(), "yyyy-MM-dd")}
                   />
                 )}
               />

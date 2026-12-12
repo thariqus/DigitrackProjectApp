@@ -1,0 +1,106 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-10-16 15:44:18.761342",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "channel",
+  "hierarchy",
+  "customer_code",
+  "customer_name",
+  "remark",
+  "start_date",
+  "tentative_date",
+  "no_of_days",
+  "sales_value",
+  "display_amount",
+  "spend_pct"
+ ],
+ "fields": [
+  {
+   "fieldname": "customer_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer Code",
+   "reqd": 1
+  },
+  {
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "hierarchy",
+   "fieldtype": "Data",
+   "label": "Hierarchy"
+  },
+  {
+   "fieldname": "channel",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Group (Channel)"
+  },
+  {
+   "description": "From LSP Settings > Display Types.",
+   "fieldname": "remark",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Display Type / Remark"
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Start Date"
+  },
+  {
+   "fieldname": "tentative_date",
+   "fieldtype": "Date",
+   "label": "Tentative Date"
+  },
+  {
+   "fieldname": "sales_value",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Projected Sales Value"
+  },
+  {
+   "fieldname": "display_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Display Amount"
+  },
+  {
+   "description": "Tentative Date - Start Date + 1",
+   "fieldname": "no_of_days",
+   "fieldtype": "Int",
+   "label": "No. of Days",
+   "read_only": 1
+  },
+  {
+   "description": "Display Amount / Projected Sales Value",
+   "fieldname": "spend_pct",
+   "fieldtype": "Percent",
+   "label": "% Spend",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-02 10:25:15.259780",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "LSP Display Outlet",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

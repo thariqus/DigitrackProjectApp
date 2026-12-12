@@ -127,11 +127,18 @@ after_migrate = "jh_digitrack.setup.after_migrate.run"
 
 permission_query_conditions = {
     "JH Travel Request": "jh_digitrack.permissions.travel_request_query",
+    "JH Project": "jh_digitrack.permissions.project_query",
+    "JH Project Item": "jh_digitrack.permissions.project_item_query",
+    "JH Goal Plan": "jh_digitrack.permissions.goal_plan_query",
+    "JH Goal Quarterly Review": "jh_digitrack.permissions.goal_quarterly_review_query",
 }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
+
+has_permission = {
+    "JH Project": "jh_digitrack.permissions.project_has_permission",
+    "JH Project Item": "jh_digitrack.permissions.project_item_has_permission",
+    "JH Goal Plan": "jh_digitrack.permissions.goal_has_permission",
+    "JH Goal Quarterly Review": "jh_digitrack.permissions.goal_has_permission",
+}
 
 # DocType Class
 # ---------------
@@ -158,6 +165,7 @@ doc_events = {
         "before_save": "jh_digitrack.jh_digitrack.doc_events.user_manual_route.populate_user_manual",
     },
     "Comment": {
+        "before_insert": "jh_digitrack.permissions.check_project_comment",
         "after_insert": "jh_digitrack.jh_digitrack.doc_events.update_comments.update_last_activity_on"
     },
     # File upload validation to prevent malicious file uploads (VAPT fix)
@@ -166,6 +174,16 @@ doc_events = {
     },
     "JH Property Rental Renewal": {
         "on_update": "jh_digitrack.api.helpers.delegation.expire_adhoc_delegations_on_update"
+    },
+    # Time Sheet assignments follow the Project's Participant List
+    "JH Project": {
+        "on_update": "jh_digitrack.api.timesheet.sync_project_assignments",
+        "on_trash": "jh_digitrack.api.timesheet.remove_project_assignments",
+    },
+    # Email the assignees of a new Project Item
+    "JH Project Item": {
+        "after_insert": "jh_digitrack.api.project_items.notify_item_assignees",
+        "on_update": "jh_digitrack.api.project_items.notify_added_item_assignees",
     },
 }     
 
@@ -190,6 +208,10 @@ scheduler_events = {
         "0 7 * * *": [
             "jh_digitrack.api.property_notifications.process_property_notifications"
         ],
+        "0 8 * * *": [
+            "jh_digitrack.api.project_items.send_scheduled_update_emails",
+            "jh_digitrack.api.project_items.send_item_due_today_emails"
+        ],
         "0 0 * * *": [
             "jh_digitrack.api.helpers.delegation.check_delegation_expiry"
         ],
@@ -201,6 +223,9 @@ scheduler_events = {
         ],
         "0 3 * * *": [
             "jh_digitrack.api.password_policy.flag_users_for_password_reset"
+        ],
+        "0 */4 * * *": [
+            "jh_digitrack.api.pms_review_notifications.send_pending_review_emails"
         ]
     },
     # "hourly": [
@@ -301,11 +326,29 @@ fixtures = [
     },
     {
         "doctype": "Role",
-        "filters": [["role_name", "in", ["JRC Permission","JH Property Department","JH Licensing Team","JH GL Team","idle asset","Customer Registration","PMS Manager","Customer Site Code Access",]]],
+        "filters": [["role_name", "in", ["JRC Permission","JH Property Department","JH Licensing Team","JH GL Team","idle asset","Customer Registration","PMS Manager","LSP Brand Manager","LSP DGM","LSP Support","Customer Site Code Access",]]],
     },
     {
         "doctype": "Print Format",
         "filters": [["name", "in", ["Property Template"]]],
+    },
+    {
+        "doctype": "JH Email Template",
+        "filters": [["name", "in", [
+            "J-Reflect Functional Manager Review",
+            "J-Reflect Skip Level Manager Review",
+            "J-Reflect Evaluation Completed",
+            "Property MD FYI",
+            "Property MD Approval Request",
+            "Project Item Email",
+            "Project Item Assigned",
+            "Project Item Due Today",
+        ]]],
+    },
+    # Jaleel Stratex LSP Approval: the flow itself is synced by setup/lsp_flow.py on migrate
+    {
+        "doctype": "Flow Category",
+        "filters": [["name", "in", ["Sales"]]],
     },
 ]
 
@@ -313,4 +356,9 @@ website_route_rules = [
     {"from_route": "/jh-digitrack/<path:app_path>", "to_route": "jh-digitrack"},
     {"from_route": "/PMS/<path:app_path>", "to_route": "PMS"},
 
+]
+
+website_redirects = [
+    # LSP Portal used to be linked as a standalone page; it now lives inside the SPA
+    {"source": r"/lsp-portal(/.*)?", "target": "/jh-digitrack/lsp-portal"},
 ]

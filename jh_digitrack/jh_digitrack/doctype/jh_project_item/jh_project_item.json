@@ -1,0 +1,220 @@
+{
+ "actions": [],
+ "autoname": "Prompt",
+ "creation": "2026-11-18 11:40:59.088485",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "project",
+  "item_number",
+  "item_description",
+  "requirement_or_defect",
+  "due_date",
+  "revised_due_date",
+  "item_closure_date",
+  "reported_site",
+  "severity",
+  "status",
+  "assigned_participants",
+  "rca_required",
+  "rca_approved",
+  "rca_approved_by",
+  "rca_approved_at",
+  "rca_approval_comments",
+  "created_by",
+  "created_at",
+  "deleted_at",
+  "deleted_by"
+ ],
+ "fields": [
+  {
+   "fieldname": "project",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Project",
+   "options": "JH Project",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "item_number",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Item Number",
+   "read_only": 1
+  },
+  {
+   "fieldname": "item_description",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Item Description",
+   "reqd": 1
+  },
+  {
+   "default": "FR",
+   "fieldname": "requirement_or_defect",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Req/Defect",
+   "options": "FR\nNFR\nDefect",
+   "reqd": 1
+  },
+  {
+   "fieldname": "due_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Due Date"
+  },
+  {
+   "fieldname": "revised_due_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Task Due Date"
+  },
+  {
+   "fieldname": "reported_site",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Reported Site"
+  },
+  {
+   "default": "Medium",
+   "fieldname": "severity",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Severity",
+   "options": "Critical\nHigh\nMedium\nLow",
+   "reqd": 1
+  },
+  {
+   "default": "Open",
+   "fieldname": "status",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "JH Project Item Status",
+   "reqd": 1
+  },
+  {
+   "fieldname": "assigned_participants",
+   "fieldtype": "Table",
+   "label": "Assigned Participants",
+   "options": "JH Project Participant"
+  },
+  {
+   "default": "0",
+   "fieldname": "rca_required",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "RCA Required"
+  },
+  {
+   "default": "0",
+   "fieldname": "rca_approved",
+   "fieldtype": "Check",
+   "label": "RCA Approved",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rca_approved_by",
+   "fieldtype": "Link",
+   "label": "RCA Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rca_approved_at",
+   "fieldtype": "Datetime",
+   "label": "RCA Approved At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rca_approval_comments",
+   "fieldtype": "Small Text",
+   "label": "RCA Approval Comments",
+   "read_only": 1
+  },
+  {
+   "fieldname": "created_by",
+   "fieldtype": "Link",
+   "label": "Created By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "created_at",
+   "fieldtype": "Datetime",
+   "label": "Created Date Time",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deleted_at",
+   "fieldtype": "Datetime",
+   "label": "Deleted At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deleted_by",
+   "fieldtype": "Link",
+   "label": "Deleted By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "description": "Optional. The date the Item was or will be closed.",
+   "fieldname": "item_closure_date",
+   "fieldtype": "Date",
+   "label": "Item Closure Date"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-07 15:17:12.423953",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "JH Project Item",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "JH Digitrack Admin",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "JH Digitrack Member",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "item_description,project,reported_site,status,severity",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "item_description",
+ "track_changes": 1
+}

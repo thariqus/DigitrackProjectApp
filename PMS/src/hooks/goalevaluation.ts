@@ -16,6 +16,9 @@ export interface GoalAssessment {
   eligible_for_increment?: number;
   training_requirement_identified?: number;
   eligible_for_promotion?: number;
+  pip?: number;
+  goal_plan?: string | null;
+  goal_plan_score?: number | null;
   manager_email?: string;
   manager_name?: string;
   submitted_on?: string;
@@ -24,6 +27,10 @@ export interface GoalAssessment {
   functional_manager_comment?: string;
   skip_level_manager_rating?: number;
   skip_level_manager_comment?: string;
+  hr_rating?: number;
+  hr_comment?: string;
+  hr_submitted_by?: string;
+  hr_submitted_on?: string;
   reviewer_role?: "functional" | "skip_level" | null;
 }
  

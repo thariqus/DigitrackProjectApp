@@ -1,6 +1,8 @@
 import frappe
 from frappe import _
 
+from jh_digitrack.api.pms_review_notifications import queue_review_notification
+
 GOAL_BASED_QUERY = """
     SELECT
         ga.name AS docname,
@@ -30,7 +32,14 @@ GOAL_BASED_QUERY = """
         COALESCE(ga.skip_level_manager_rating, 0) * 5 AS skip_level_manager_rating,
         ga.skip_level_manager_comment,
         SM.full_name AS skip_level_manager_name,
-        ga.skip_level_manager_submitted_on
+        ga.skip_level_manager_submitted_on,
+        COALESCE(ga.hr_rating, 0) * 5 AS hr_rating,
+        ga.hr_comment,
+        ga.hr_submitted_by,
+        ga.hr_submitted_on,
+        ga.goal_plan,
+        ga.goal_plan_score,
+        ga.pip
     FROM
         `tabGoal Assessment` ga
     LEFT JOIN
@@ -77,7 +86,14 @@ ALL_EMPLOYEES_QUERY = """
         COALESCE(ga.skip_level_manager_rating, 0) * 5 AS skip_level_manager_rating,
         ga.skip_level_manager_comment,
         SM.full_name AS skip_level_manager_name,
-        ga.skip_level_manager_submitted_on
+        ga.skip_level_manager_submitted_on,
+        COALESCE(ga.hr_rating, 0) * 5 AS hr_rating,
+        ga.hr_comment,
+        ga.hr_submitted_by,
+        ga.hr_submitted_on,
+        ga.goal_plan,
+        ga.goal_plan_score,
+        ga.pip
     FROM
         `tabPMS Employees` pe
     LEFT JOIN
@@ -124,6 +140,9 @@ FUNCTIONAL_OR_SKIP_LEVEL_QUERY = """
         ga.skip_level_manager_comment,
         SM.full_name AS skip_level_manager_name,
         ga.skip_level_manager_submitted_on,
+        ga.goal_plan,
+        ga.goal_plan_score,
+        ga.pip,
         CASE
             WHEN pe.functional_manager_email = %(user)s THEN 'functional'
             WHEN pe.skip_level_manager_email = %(user)s THEN 'skip_level'
@@ -170,6 +189,26 @@ ALLOWED_EVALUATION_STATUSES = (
     "Evaluation Submitted",
     "Goal Submitted",
 )
+
+HR_REVIEW_FIELDS = ("hr_rating", "hr_comment", "hr_submitted_by", "hr_submitted_on")
+
+
+def _is_hr_review_released(status, year):
+    """HR's review is shown only once Close Appraisal Cycle has submitted the evaluation."""
+    from jh_digitrack.api.hr_submission import _is_cycle_closed_for_year
+
+    return status == "Evaluation Submitted" and _is_cycle_closed_for_year(year)
+
+
+def _hide_unreleased_hr_reviews(result, year):
+    from jh_digitrack.api.hr_submission import _is_cycle_closed_for_year
+
+    cycle_closed = _is_cycle_closed_for_year(year)
+    for row in result:
+        if not (cycle_closed and row.get("status") == "Evaluation Submitted"):
+            for field in HR_REVIEW_FIELDS:
+                row[field] = None
+
 
 def _attach_documents(result):
     docnames = [row["docname"] for row in result if row["docname"]]
@@ -228,7 +267,8 @@ def _fetch_evaluations(user, year, include_all_employees):
     )
 
     if include_all_employees:
-        result = [row for row in result if row.get("yearly_appraisal_employee")]
+        # Records made from an approved Q4 goal plan always belong in Yearly Submission.
+        result = [row for row in result if row.get("yearly_appraisal_employee") or row.get("goal_plan")]
 
         all_employees_result = frappe.db.sql(
             ALL_EMPLOYEES_QUERY,
@@ -241,9 +281,8 @@ def _fetch_evaluations(user, year, include_all_employees):
             if row["employee_code"] not in seen_employee_codes
         ]
 
-    for row in result:
-        row.pop("yearly_appraisal_employee", None)
-
+    _mark_yearly_appraisal(result)
+    _hide_unreleased_hr_reviews(result, assessment_year)
     _attach_documents(result)
 
     return _evaluation_response(assessment_year, settings_row, enable_yearly_appraisal, result)
@@ -276,9 +315,21 @@ def get_functional_or_skiplevel_yearly_submission(user, year=None):
         as_dict=True
     )
 
+    _mark_yearly_appraisal(result)
     _attach_documents(result)
 
     return _evaluation_response(assessment_year, settings_row, enable_yearly_appraisal, result)
+
+
+def _mark_yearly_appraisal(result):
+    """Each row says whether the employee is on the yearly appraisal only (no goal plan or
+    quarters), for the Yearly Submission filter."""
+    codes = list({row["employee_code"] for row in result if row.get("employee_code")})
+    yearly_only = set(frappe.get_all(
+        "PMS Employees", filters={"name": ["in", codes], "yearly_appraisal_employee": 1}, pluck="name"
+    )) if codes else set()
+    for row in result:
+        row["yearly_appraisal_employee"] = 1 if row.get("employee_code") in yearly_only else 0
 
 import frappe
 from frappe.utils import flt
@@ -375,6 +426,8 @@ def create_goal_evaluation(data=None, session_user=None):
             doc.training_requirement_identified = 1 if data.get("training_requirement_identified") else 0
         if "eligible_for_promotion" in data:
             doc.eligible_for_promotion = 1 if data.get("eligible_for_promotion") else 0
+        if "pip" in data:
+            doc.pip = 1 if data.get("pip") else 0
         if "goal_name_for_yearly_assesment" in data and not doc.goal_name_for_yearly_assesment:
             doc.goal_name_for_yearly_assesment = data.get("goal_name_for_yearly_assesment")
 
@@ -438,6 +491,9 @@ def create_goal_evaluation(data=None, session_user=None):
             goal_row.remark = remark
             weighted_score = (achieved_score * weightage) / 100
             total_score += weighted_score
+        if doc.goal_plan:
+            # Scored by the approved quarters, not here: keep the goal plan score.
+            total_score = flt(doc.goal_plan_score)
         doc.total_score = total_score
 
         doc.save(ignore_permissions=True, ignore_version=True)
@@ -475,7 +531,7 @@ def get_employee_goals(employee_code, year):
         # so only expose it once the evaluation is submitted.
         hr_comment = (
             goal_assessment.hr_comment or ""
-            if goal_assessment.status == "Evaluation Submitted"
+            if _is_hr_review_released(goal_assessment.status, year)
             else ""
         )
 
@@ -592,6 +648,10 @@ def submit_goal_evaluation(employee_code, year, rating=None, comment=None):
     if not employee_code or not year:
         frappe.throw(_("Employee code and year are required."))
 
+    # Reviews can be saved as drafts any time; submitting waits for HR to enable the yearly appraisal.
+    if not frappe.utils.cint(frappe.db.get_single_value("PMS Settings", "enable_yearly_appraisal")):
+        frappe.throw(_("Yearly appraisal is not enabled yet. Save your review as a draft; you can submit it once HR enables it."))
+
     goal_eval = frappe.db.get_value(
         "Goal Assessment",
         {"employee_code": employee_code, "year": year},
@@ -620,6 +680,7 @@ def submit_goal_evaluation(employee_code, year, rating=None, comment=None):
 
         next_status = _status_after_functional_review(employee_code)
         _finalize_or_save(doc, next_status)
+        queue_review_notification(doc.name, next_status)
 
         return {"message": "Functional manager review submitted successfully.", "docname": doc.name, "status": next_status}
 
@@ -639,6 +700,7 @@ def submit_goal_evaluation(employee_code, year, rating=None, comment=None):
         # The evaluation is finalised (submitted) only after HR uploads its
         # rating/comment via the HR Submission Excel upload.
         _finalize_or_save(doc, "HR Review")
+        queue_review_notification(doc.name, "HR Review")
 
         return {"message": "Skip-level manager review submitted successfully.", "docname": doc.name, "status": "HR Review"}
 
@@ -650,6 +712,7 @@ def submit_goal_evaluation(employee_code, year, rating=None, comment=None):
 
     next_status = _status_after_manager_review(employee_code)
     _finalize_or_save(doc, next_status)
+    queue_review_notification(doc.name, next_status)
 
     return {"message": "Goal Evaluation submitted successfully.", "docname": doc.name, "status": next_status}
 
