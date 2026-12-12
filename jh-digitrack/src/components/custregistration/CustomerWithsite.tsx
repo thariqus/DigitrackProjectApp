@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useOutletContext, useLocation, useNavigate } from "react-router";
 import { motion, AnimatePresence } from "framer-motion";
+import { useQuery } from "@tanstack/react-query";
+import frappe from "@/utils/frappe-client";
 import {
   LuUserPlus,
   LuHash,
@@ -11,6 +13,8 @@ import {
   LuCircleCheckBig,
   LuRotateCcw,
   LuX,
+  LuStore,
+  LuShieldAlert,
 } from "react-icons/lu";
 
 import {
@@ -22,6 +26,10 @@ import {
   useSalesDistricts,
   useEmirates,
   useSiteCodes,
+  useIdTypes,
+  useUserSalesOrganizations,
+  useDistributionChannel,
+  useDivision,
 } from "../PropertyAutomation/hooks/useCustomerApi";
 
 import { CustomerPayload } from "../PropertyAutomation/api/CustomerApi";
@@ -54,6 +62,12 @@ const FIELDS = [
     ],
   },
   {
+    key: "elnvoice_Data",
+    label: "elnvoice Data",
+    type: "section",
+    icon: LuFileText,
+  },
+  {
     key: "tr_number",
     label: "TR Number",
     icon: LuUser,
@@ -73,6 +87,18 @@ const FIELDS = [
     label: "Trade License Expiry Date",
     icon: LuFileText,
     type: "date",
+  },
+  {
+    key: "id_type",
+    label: "ID Type",
+    type: "select",
+    icon: LuFileText,
+  },
+  {
+    key: "id_number",
+    label: "ID Number",
+    icon: LuHash,
+    placeholder: "e.g. 784-1990-1234567-1",
   },
   {
     key: "address",
@@ -171,10 +197,30 @@ const FIELDS = [
     options: [{ value: "", label: "Select Sales District" }],
   },
   {
-    key: "sales_office",
-    label: "Sales Office",
-    icon: LuHash,
-    placeholder: "e.g. abcd",
+    key: "sales_area",
+    label: "Sales Area",
+    type: "section",
+    icon: LuStore,
+  },
+  {
+    key: "sales_organization",
+    label: "Sales Organization",
+    type: "select",
+    icon: LuUser,
+    required: true,
+  },
+  {
+    key: "distribution_channel",
+    label: "Distribution Channel",
+    type: "select",
+    icon: LuUser,
+    required: true,
+  },
+  {
+    key: "division",
+    label: "Division",
+    type: "select",
+    icon: LuUser,
     required: true,
   },
 ];
@@ -529,7 +575,7 @@ function ResultModal({
     ? "linear-gradient(90deg,#22c55e,#4ade80,#22c55e)"
     : "linear-gradient(90deg,#9A3025,#c44738,#9A3025)";
 
-   const sapRows = [{ label: "Response", value: message }];
+  const sapRows = [{ label: "Response", value: message }];
 
   const sections = groupFields(FIELDS);
   const row = buildCustomerRow(sapRecord);
@@ -569,9 +615,8 @@ function ResultModal({
               <LuX size={18} />
             </button>
 
-
             {/* BODY */}
-                        <div className="space-y-5 overflow-y-auto px-6 pb-5 pt-12">
+            <div className="space-y-5 overflow-y-auto px-6 pb-5 pt-12">
               {/* ENTERED DETAILS (error only) */}
               {!ok &&
                 values &&
@@ -687,10 +732,10 @@ function ResultModal({
                         {r.label}
                       </div>
                       <div className="flex flex-col justify-center gap-1.5 break-words px-4 py-2.5 text-sm font-semibold text-gray-900">
-                      {splitSapMessage(r.value).map((line, idx) => (
-                        <div key={idx}>{line}</div>
-                      ))}
-                    </div>
+                        {splitSapMessage(r.value).map((line, idx) => (
+                          <div key={idx}>{line}</div>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -725,16 +770,22 @@ function ResultModal({
   );
 }
 
-const isFieldRequired = (field, values) => {
+const isFieldRequired = (field, values, trTlExempt = false) => {
   if (field.key === "trade_license_expiry") {
     return Boolean(values.custom_trade_license_no?.trim());
   }
   if (field.key === "tr_number" || field.key === "custom_trade_license_no") {
+    if (trTlExempt) return false;
     return values.customer_type === "B2B" || Boolean(field.required);
   }
   return Boolean(field.required);
 };
-function CustomerWithsite() {
+
+// =========================================================
+// PAGE CONTENT (only rendered for users with the role)
+// =========================================================
+
+function CustomerWithsiteContent() {
   const outletContext = useOutletContext() ?? {};
   const location = useLocation();
   const navigate = useNavigate();
@@ -764,6 +815,17 @@ function CustomerWithsite() {
   // =========================================================
   // SHOW NOTICE (validation and registration messages)
   // =========================================================
+
+
+  // Customer groups where TR Number and Trade License Number are optional
+const EXEMPT_CUSTOMER_GROUPS = ["68"];
+
+// The dropdown stores the group's record ID; this returns its code (e.g. "68")
+const getCustomerGroupCode = (value, groups) => {
+  const group = groups.find((g) => g.name === value);
+  return String(group?.customer_group_name ?? value ?? "").trim();
+};
+
 
   const showNotice = (
     message,
@@ -827,6 +889,8 @@ function CustomerWithsite() {
         tr_number: customer.tr_number || "",
         custom_trade_license_no: customer.trade_licence_number || "",
         trade_license_expiry: customer.trade_license_expiry || "",
+        id_type: customer.id_type || "",
+        id_number: customer.id_number || "",
         address: customer.address || "",
         custom_street: customer.street || "",
         custom_area: customer.area || "",
@@ -839,7 +903,9 @@ function CustomerWithsite() {
         transportation_zone: customer.transportation_zone || "",
         customer_group: customer.customer_group || "",
         sales_district: customer.sales_district || "",
-        sales_office: customer.sales_office || "",
+        sales_organization: customer.sales_organization || "",
+        distribution_channel: customer.distribution_channel || "",
+        division: customer.division || "",
       });
 
       resetCreateCustomer();
@@ -864,6 +930,14 @@ function CustomerWithsite() {
   const { data: salesDistrict = [] } = useSalesDistricts();
   const { data: emirates = [] } = useEmirates();
   const { data: siteCodes = [] } = useSiteCodes();
+  const { data: idTypes = [] } = useIdTypes();
+  const { data: salesOrganizations = [] } = useUserSalesOrganizations();
+  const { data: distributionChannels = [] } = useDistributionChannel();
+  const { data: divisions = [] } = useDivision();
+    // Customer group 68: TR Number and Trade License Number are optional
+  const isTrTlExempt = EXEMPT_CUSTOMER_GROUPS.includes(
+    getCustomerGroupCode(form.customer_group, customerGroups)
+  );
 
   // =========================================================
   // DISPLAY VALUE FOR DETAIL CARDS
@@ -909,6 +983,21 @@ function CustomerWithsite() {
           : emirate.name;
       }
 
+      case "id_type": {
+        const idType = idTypes.find((t) => t.name === value);
+        return idType ? idType.id_type || idType.name : value;
+      }
+
+      case "sales_organization": {
+        const org = salesOrganizations.find((o) => o.name === value);
+        return org ? org.sales_organization || org.name : value;
+      }
+
+      case "distribution_channel": {
+        const channel = distributionChannels.find((c) => c.name === value);
+        return channel ? channel.distribution_channel || channel.name : value;
+      }
+
       case "sales_district": {
         const district = salesDistrict.find(
           (d) => d.sales_district_code === value
@@ -921,6 +1010,11 @@ function CustomerWithsite() {
       case "site_code": {
         const site = siteCodes.find((s) => s.site_code === value);
         return site ? site.site_code : value;
+      }
+
+      case "division": {
+        const div = divisions.find((d) => d.name === value);
+        return div ? div.division || div.name : value;
       }
 
       default:
@@ -958,6 +1052,42 @@ function CustomerWithsite() {
           ...salesDistrict.map((district) => ({
             value: district.sales_district_code,
             label: `${district.sales_district_code} - ${district.sales_district_title}`,
+          })),
+        ];
+
+      case "id_type":
+        return [
+          { value: "", label: "Select ID Type" },
+          ...idTypes.map((t) => ({
+            value: t.name,
+            label: t.id_type || t.name,
+          })),
+        ];
+
+      case "division":
+        return [
+          { value: "", label: "Select Division" },
+          ...divisions.map((d) => ({
+            value: d.name,
+            label: d.division || d.name,
+          })),
+        ];
+
+      case "sales_organization":
+        return [
+          { value: "", label: "Select Sales Organization" },
+          ...salesOrganizations.map((org) => ({
+            value: org.name,
+            label: org.sales_organization || org.name,
+          })),
+        ];
+
+      case "distribution_channel":
+        return [
+          { value: "", label: "Select Distribution Channel" },
+          ...distributionChannels.map((c) => ({
+            value: c.name,
+            label: c.distribution_channel || c.name,
           })),
         ];
 
@@ -1046,25 +1176,32 @@ function CustomerWithsite() {
       return;
     }
 
+    if (form.id_type && !form.id_number?.trim()) {
+      showNotice("ID Number is required when an ID Type is selected.", {
+        title: "Validation Required",
+      });
+      return;
+    }
+
     // B2B: TR Number AND Trade License Number are both mandatory
-if (form.customer_type === "B2B") {
-  const tradeLicense = form.custom_trade_license_no?.trim();
+    if (form.customer_type === "B2B" && !isTrTlExempt) {
+      const tradeLicense = form.custom_trade_license_no?.trim();
 
-  if (!trNumber) {
-    showNotice("TR Number is required for B2B customers.", {
-      title: "Validation Required",
-      focusTr: true,
-    });
-    return;
-  }
+      if (!trNumber) {
+        showNotice("TR Number is required for B2B customers.", {
+          title: "Validation Required",
+          focusTr: true,
+        });
+        return;
+      }
 
-  if (!tradeLicense) {
-    showNotice("Trade License Number is required for B2B customers.", {
-      title: "Validation Required",
-    });
-    return;
-  }
-}
+      if (!tradeLicense) {
+        showNotice("Trade License Number is required for B2B customers.", {
+          title: "Validation Required",
+        });
+        return;
+      }
+    }
 
     // Site Code is mandatory for this form
     if (!form.site_code?.trim()) {
@@ -1074,7 +1211,7 @@ if (form.customer_type === "B2B") {
       return;
     }
 
-        // Trade license expiry is mandatory when a license number is entered
+    // Trade license expiry is mandatory when a license number is entered
     if (
       form.custom_trade_license_no?.trim() &&
       !form.trade_license_expiry
@@ -1149,10 +1286,15 @@ if (form.customer_type === "B2B") {
   const handleRegisterResult = (res) => {
     setResultModal(emptyResult);
 
-    // Backend-level failure (validation, duplicate, server error)
+    // Backend-level failure (validation, duplicate, permission, server error)
     if (res?.status_code && res.status_code !== 200) {
       showNotice(res.message || "Customer registration failed.", {
-        title: res.status_code === 409 ? "Duplicate Customer" : "Registration Failed",
+        title:
+          res.status_code === 409
+            ? "Duplicate Customer"
+            : res.status_code === 403
+              ? "Access Denied"
+              : "Registration Failed",
         resetOnClose: false,
       });
       return;
@@ -1313,9 +1455,9 @@ if (form.customer_type === "B2B") {
                   }
                 >
                   {/* LABEL */}
-                    <label className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide block mb-0.5">
+                  <label className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide block mb-0.5">
                     {field.label}
-                    {isFieldRequired(field, form) && (
+                    {isFieldRequired(field, form, isTrTlExempt) && (
                       <span className="text-rose-600 ml-1">*</span>
                     )}
                   </label>
@@ -1336,7 +1478,7 @@ if (form.customer_type === "B2B") {
                             onChange={(e) =>
                               handleChange(field.key, e.target.value)
                             }
-                            required={isFieldRequired(field, form)}
+                            required={isFieldRequired(field, form, isTrTlExempt)}
                             className="
                               h-4
                               w-4
@@ -1371,7 +1513,7 @@ if (form.customer_type === "B2B") {
                       {/* SELECT */}
                       {field.type === "select" ? (
                         <select
-                          required={isFieldRequired(field, form)}
+                          required={isFieldRequired(field, form, isTrTlExempt)}
                           value={form[field.key] || ""}
                           onChange={(e) =>
                             handleChange(field.key, e.target.value)
@@ -1532,6 +1674,49 @@ if (form.customer_type === "B2B") {
       />
     </div>
   );
+}
+
+// =========================================================
+// ACCESS CHECK
+// Only users with the "Customer Site Code Access" role can open this page.
+// The role is checked on the server; the browser only shows the result.
+// =========================================================
+
+function CustomerWithsite() {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["siteCodeAccess"],
+    queryFn: async () => {
+      const res = await frappe.api.get(
+        "jh_digitrack.api.mastermanagement_api.has_site_code_access"
+      );
+      return res.message;
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 p-6 text-sm text-gray-500">
+        <LuLoaderCircle className="animate-spin" /> Checking access...
+      </div>
+    );
+  }
+
+  if (isError || !data?.has_access) {
+    return (
+      <div className="p-3">
+        <div className="flex flex-col items-center justify-center rounded-xl border border-rose-200 bg-rose-50 p-10 text-center">
+          <LuShieldAlert className="mb-3 text-3xl text-[#9A3025]" />
+          <h2 className="text-base font-semibold text-[#9A3025]">Access Denied</h2>
+          <p className="mt-1 max-w-md text-sm text-gray-500">
+            You need the Customer Site Code Access role to view this page.
+            Please contact your administrator.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <CustomerWithsiteContent />;
 }
 
 export default CustomerWithsite;

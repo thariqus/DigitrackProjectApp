@@ -5,14 +5,13 @@ import {
   IoSearchOutline,
   IoChevronBackOutline,
   IoChevronForwardOutline,
-  IoClose,
 } from "react-icons/io5";
 
 import { useGetCustomerList } from "../PropertyAutomation/hooks/useCustomerApi";
 
 const PAGE_SIZE = 20;
 
-type FilterStatus = "all" | "success" | "failed";
+type FilterStatus = "all" | "success" | "failed" | "extended";
 
 const ROUTES = {
   registerWithoutSite: "/jh-digitrack/customer-registration/register-customer",
@@ -42,6 +41,17 @@ function renderStatusBadge(status: unknown) {
       title={config.label}
     >
       {value || "—"}
+    </span>
+  );
+}
+
+function renderExtendedBadge() {
+  return (
+    <span
+      className="inline-block whitespace-nowrap rounded-full bg-green-50 px-1.5 py-0.5 text-[9px] font-medium text-green-700 ring-1 ring-green-200"
+      title="Extended"
+    >
+      EXT
     </span>
   );
 }
@@ -77,40 +87,25 @@ function CustomerList() {
   }, [search]);
 
   // ---------------------------------------------------------
-  // Customer API
+  // Customer API (filtering happens on the server)
   // ---------------------------------------------------------
 
   const { data, isLoading: loading } = useGetCustomerList(
     page,
     PAGE_SIZE,
-    debouncedSearch
+    debouncedSearch,
+    filterStatus
   );
 
-  let customers = data?.data || [];
-
-  // ---------------------------------------------------------
-  // FILTER BY SAP STATUS
-  // ---------------------------------------------------------
-
-  if (filterStatus !== "all") {
-    customers = customers.filter((customer) => {
-      const status = String(customer.status ?? "").trim().toUpperCase();
-      if (filterStatus === "success") {
-        return status === "S";
-      }
-      if (filterStatus === "failed") {
-        return ["E", "W", "A", "I"].includes(status);
-      }
-      return true;
-    });
-  }
+  const isExtendedView = filterStatus === "extended";
 
   // ---------------------------------------------------------
   // SORT BY SAP STATUS (S first, then E, W, A, I)
   // ---------------------------------------------------------
 
   const statusOrder = { S: 0, E: 1, W: 2, A: 3, I: 4 };
-  customers = [...customers].sort((a, b) => {
+
+  const customers = [...(data?.data || [])].sort((a, b) => {
     const statusA = String(a.status ?? "").trim().toUpperCase();
     const statusB = String(b.status ?? "").trim().toUpperCase();
 
@@ -121,6 +116,7 @@ function CustomerList() {
   });
 
   const totalPages = data?.total_pages || 1;
+  const totalCustomers = data?.total ?? customers.length;
   const isLastPage = page >= totalPages;
 
   // Shared cell classes
@@ -144,7 +140,7 @@ function CustomerList() {
 
       <div className="mb-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-sm font-semibold text-[#9A3025]">
-          Registered Customers
+          {isExtendedView ? "Extended Customers" : "Registered Customers"}
         </h2>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -187,6 +183,7 @@ function CustomerList() {
               <option value="all">All</option>
               <option value="success">✓ Success</option>
               <option value="failed">✕ Failed</option>
+              <option value="extended">⤴ Extended</option>
             </select>
           </div>
 
@@ -282,7 +279,11 @@ function CustomerList() {
 
             <input
               type="text"
-              placeholder="Search customers..."
+              placeholder={
+                isExtendedView
+                  ? "Search by customer code or sales area..."
+                  : "Search customers..."
+              }
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -334,8 +335,8 @@ function CustomerList() {
               <col className="w-[4%]" />   {/* PO Box */}
               <col className="w-[6%]" />   {/* Zone */}
               <col className="w-[6%]" />   {/* Group */}
-              <col className="w-[5%]" />   {/* District */}
-              <col className="w-[5%]" />   {/* Office */}
+              <col className="w-[5%]" />   {/* District / Sales Org */}
+              <col className="w-[5%]" />   {/* Office / Channel / Div */}
               <col className="w-[6%]" />   {/* Status */}
               <col className="w-[3%]" />   {/* Edit */}
             </colgroup>
@@ -347,41 +348,28 @@ function CustomerList() {
             <thead className="bg-rose-50 text-[#9A3025]">
               <tr>
                 <th className={thBase}>Customer Name 1</th>
-
                 <th className={thBase}>Customer Code</th>
-
                 <th className={thBase}>Type</th>
-
                 <th className={thBase}>Customer Name 2</th>
-
                 <th className={`${thBase} text-right`}>TR No.</th>
-
                 <th className={`${thBase} text-right`}>Licence</th>
-
                 <th className={thBase}>Street</th>
-
                 <th className={thBase}>Area</th>
-
                 <th className={thBase}>Emirate</th>
-
                 <th className={thBase}>City</th>
-
                 <th className={thBase}>Email</th>
-
                 <th className={`${thBase} text-right`}>PO Box</th>
-
                 <th className={thBase}>Zone</th>
-
                 <th className={thBase}>Group</th>
-
-                <th className={thBase}>District</th>
-
-                <th className={thBase}>Office</th>
-
+                <th className={thBase}>
+                  {isExtendedView ? "Sales Org" : "District"}
+                </th>
+                <th className={thBase}>
+                  {isExtendedView ? "Channel / Div" : "Office"}
+                </th>
                 <th className="px-1 py-2.5 text-center align-bottom text-[10px] font-semibold leading-tight">
                   Status
                 </th>
-
                 <th className={`${thBase} text-center`}>Edit</th>
               </tr>
             </thead>
@@ -403,7 +391,7 @@ function CustomerList() {
               ) : customers.length > 0 ? (
                 customers.map((customer, index) => (
                   <tr
-                    key={index}
+                    key={customer.name || `${customer.custom_customer_code}-${index}`}
                     className="
                       border-b
                       border-rose-100
@@ -418,7 +406,7 @@ function CustomerList() {
                       className={`${tdBase} font-medium text-gray-900`}
                       title={customer.customer_name}
                     >
-                      {customer.customer_name}
+                      {customer.customer_name || "—"}
                     </td>
 
                     <td
@@ -485,55 +473,83 @@ function CustomerList() {
                       {customer.customer_group}
                     </td>
 
-                    <td className={tdBase} title={customer.sales_district}>
-                      {customer.sales_district}
+                    {/* DISTRICT / SALES ORG */}
+
+                    <td
+                      className={tdBase}
+                      title={
+                        isExtendedView
+                          ? customer.sales_organization
+                          : customer.sales_district
+                      }
+                    >
+                      {isExtendedView
+                        ? customer.sales_organization || "—"
+                        : customer.sales_district}
                     </td>
 
-                    <td className={tdBase} title={customer.sales_office}>
-                      {customer.sales_office}
+                    {/* OFFICE / CHANNEL / DIV */}
+
+                    <td
+                      className={tdBase}
+                      title={
+                        isExtendedView
+                          ? `${customer.distribution_channel || "—"} / ${customer.division || "—"}`
+                          : customer.sales_office
+                      }
+                    >
+                      {isExtendedView
+                        ? `${customer.distribution_channel || "—"} / ${customer.division || "—"}`
+                        : customer.sales_office}
                     </td>
 
                     {/* STATUS */}
 
                     <td className="px-1 py-2">
                       <div className="flex justify-center">
-                        {renderStatusBadge(customer.status)}
+                        {customer.is_extended
+                          ? renderExtendedBadge()
+                          : renderStatusBadge(customer.status)}
                       </div>
                     </td>
 
-                    {/* EDIT */}
+                    {/* EDIT (only for customers registered here) */}
 
                     <td className="px-1 py-2 text-center">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigate(
-                            "/jh-digitrack/customer-registration/register-customer",
-                            {
-                              state: {
-                                editMode: true,
-                                customer,
-                              },
-                            }
-                          )
-                        }
-                        className="
-                          rounded
-                          bg-rose-50
-                          border
-                          border-rose-200
-                          px-1.5
-                          py-1
-                          text-[9px]
-                          font-semibold
-                          text-[#9A3025]
-                          transition
-                          hover:bg-rose-100
-                          hover:border-rose-300
-                        "
-                      >
-                        Edit
-                      </button>
+                      {customer.name ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(
+                              "/jh-digitrack/customer-registration/register-customer",
+                              {
+                                state: {
+                                  editMode: true,
+                                  customer,
+                                },
+                              }
+                            )
+                          }
+                          className="
+                            rounded
+                            bg-rose-50
+                            border
+                            border-rose-200
+                            px-1.5
+                            py-1
+                            text-[9px]
+                            font-semibold
+                            text-[#9A3025]
+                            transition
+                            hover:bg-rose-100
+                            hover:border-rose-300
+                          "
+                        >
+                          Edit
+                        </button>
+                      ) : (
+                        <span className="text-[10px] text-gray-400">—</span>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -543,7 +559,9 @@ function CustomerList() {
                     colSpan={COLUMN_COUNT}
                     className="py-6 text-center text-xs text-gray-500"
                   >
-                    No customers found.
+                    {isExtendedView
+                      ? "No extended customers found."
+                      : "No customers found."}
                   </td>
                 </tr>
               )}
@@ -567,7 +585,7 @@ function CustomerList() {
           "
         >
           <span className="text-[11px] text-gray-500">
-            Showing {customers.length} customers
+            Showing {customers.length} of {totalCustomers} customers
           </span>
 
           <div className="flex items-center gap-1.5">
