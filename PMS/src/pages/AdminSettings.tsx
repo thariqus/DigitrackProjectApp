@@ -12,12 +12,40 @@ type Row = {
   current: boolean;
 };
 
-const getQuarterOptions = (year: string) =>
-  year.trim() === ""
-    ? []
-    : [1, 2, 3, 4].map((q) => `${year} Q${q}`);
 
 const YEAR_OPTIONS = Array.from({ length: 2030 - 2020 + 1 }, (_, i) => String(2020 + i));
+
+// Default quarter dates; HR can still edit them in the table.
+const QUARTER_DATES: Record<string, [string, string]> = {
+  Q1: ["01-01", "03-31"],
+  Q2: ["04-01", "06-30"],
+  Q3: ["07-01", "09-30"],
+  Q4: ["10-01", "12-31"],
+};
+
+// A new year can open only when the year in progress has all four quarters in the table.
+const yearNotComplete = (rows: Row[], year: string): string | undefined => {
+  const current = rows.find((r) => r.current);
+  if (!current || !current.year || current.year === year) return undefined;
+  const opened = new Set(rows.filter((r) => r.year === current.year).map((r) => r.quaterly.split(" ").pop()));
+  const missing = Object.keys(QUARTER_DATES).filter((q) => !opened.has(q));
+  return missing.length
+    ? `${current.year} is not complete: open ${missing.join(", ")} of ${current.year} before opening ${year}.`
+    : undefined;
+};
+
+// The period table follows the Goal Plan section: opening a year and quarter adds that one
+// quarter's row (once, with default dates HR can edit) and makes it the current period.
+const syncPeriods = (rows: Row[], year: string, quarter: string): Row[] => {
+  if (!year || !quarter) return rows;
+  const key = `${year} ${quarter}`;
+  const kept = rows.filter((r) => r.year.trim() !== "" || r.quaterly.trim() !== "");
+  const [from, to] = QUARTER_DATES[quarter];
+  const all = kept.some((r) => r.quaterly === key)
+    ? kept
+    : [...kept, { year, quaterly: key, from: `${year}-${from}`, to: `${year}-${to}`, current: false }];
+  return all.map((r) => ({ ...r, current: r.quaterly === key }));
+};
 
 
 
@@ -26,6 +54,10 @@ function AdminSettings() {
  const [enableGoalEvaluation, setEnableGoalEvaluation] = useState(false);
  const [enableYearlyAppraisal, setEnableYearlyAppraisal] = useState(false);
  const [emailTemplate, setEmailTemplate] = useState("");
+ // Yearly / quarterly goal plans (Self > Yearly Goals)
+ const [goalOpenYear, setGoalOpenYear] = useState("");
+ const [goalPlanningOpen, setGoalPlanningOpen] = useState(false);
+ const [goalOpenQuarter, setGoalOpenQuarter] = useState("");
 
  const [minNoOfGoals,setMinNoOfGoals] = useState<number | "">("");
  const [maxValue,setMaxValue] = useState<number | "">("");
@@ -41,18 +73,6 @@ function AdminSettings() {
 ]);
  const [selectedRows,setSelecetdRows] = useState<number[]>([]);
 
- const AddRow = () => {
-  setRows([
-    ...rows,
-    {
-      year: '',
-      quaterly: '',
-      from: '',
-      to: '',
-      current: false,
-    },
-  ]);
-};
 const [message, setMessage] = useState<{
   text: string;
   type: "success" | "error" | "";
@@ -85,6 +105,9 @@ useEffect(() => {
       setEnableGoalEvaluation(!!data.enable_goal_evaluation);
       setEnableYearlyAppraisal(!!data.enable_yearly_appraisal);
       setEmailTemplate(data.email_template ?? "");
+      setGoalOpenYear(data.goal_open_year ?? "");
+      setGoalPlanningOpen(!!data.goal_plan_window_open);
+      setGoalOpenQuarter(data.goal_open_quarter ?? "");
 
       setRows(
         (data.rows || []).map((r: any) => ({
@@ -227,6 +250,9 @@ const hasInvalidDateYear = rows.some((r) => {
     enable_yearly_appraisal: enableYearlyAppraisal ? 1 : 0,
     email_template: emailTemplate,
     rows,
+    goal_open_year: goalOpenYear,
+    goal_plan_window_open: goalPlanningOpen ? 1 : 0,
+    goal_open_quarter: goalOpenQuarter,
   };
 
   try {
@@ -377,6 +403,19 @@ const deleteSelectedRows = async () => {
 
 
 
+
+  const openPeriod = () => {
+    const blocked = yearNotComplete(rows, goalOpenYear);
+    if (blocked) {
+      setMessage({ text: blocked, type: "error" });
+      return;
+    }
+    setRows(syncPeriods(rows, goalOpenYear, goalOpenQuarter));
+    setMessage({ text: `${goalOpenYear} ${goalOpenQuarter} is the current period. Save to keep it.`, type: "success" });
+  };
+
+  const currentRow = rows.find((r) => r.current);
+  const currentIsQ4 = !!currentRow && /Q4$/.test(currentRow.quaterly.trim());
 
   return (
     <div className="bg-white min-h-screen border rounded-lg px-6 py-2 h-full relative overflow-hidden">
@@ -541,11 +580,86 @@ const deleteSelectedRows = async () => {
         <input
           type="checkbox"
           checked={enableYearlyAppraisal}
+          disabled={!enableYearlyAppraisal && !currentIsQ4}
+          title={!enableYearlyAppraisal && !currentIsQ4 ? "Available when the current period is Q4" : undefined}
           onChange={(e) => setEnableYearlyAppraisal(e.target.checked)}
-          className="border"
+          className="border disabled:cursor-not-allowed"
         />
         <p className="text-xs">Enable Yearly Appraisal</p>
-      </div>        
+        {!enableYearlyAppraisal && !currentIsQ4 && (
+          <p className="text-[11px] text-gray-500">(available when the current period is Q4)</p>
+        )}
+      </div>
+
+      <fieldset className="mt-4 rounded-lg border border-gray-200 px-3 py-3">
+        <legend className="px-1 text-xs font-semibold text-gray-600">Goal Plan (Yearly / Quarterly)</legend>
+        <div className="flex flex-wrap items-end gap-6">
+          <label className="flex flex-col gap-2 text-xs">
+            Open Year
+            <select
+              value={goalOpenYear}
+              onChange={(e) => {
+                // A newly chosen year starts at Q1; Open adds its row.
+                setGoalOpenYear(e.target.value);
+                if (e.target.value) setGoalOpenQuarter("Q1");
+              }}
+              className="w-30 rounded-sm border border-gray-300 px-2 py-1 focus:outline-none"
+            >
+              <option value="">Select</option>
+              {YEAR_OPTIONS.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 pb-1 text-xs">
+            <input
+              type="checkbox"
+              checked={goalPlanningOpen}
+              onChange={(e) => setGoalPlanningOpen(e.target.checked)}
+              className="border"
+            />
+            Yearly Planning Open
+          </label>
+          <label className="flex flex-col gap-2 text-xs">
+            Open Quarter
+            <select
+              value={goalOpenQuarter}
+              onChange={(e) => {
+                setGoalOpenQuarter(e.target.value);
+              }}
+              className="w-30 rounded-sm border border-gray-300 px-2 py-1 focus:outline-none"
+            >
+              <option value="">None</option>
+              {["Q1", "Q2", "Q3", "Q4"].map((q) => (
+                <option key={q} value={q}>{q}</option>
+              ))}
+            </select>
+          </label>
+          <button type="button" onClick={openPeriod} disabled={!goalOpenYear || !goalOpenQuarter}
+            title="Add this year and quarter to the table below as the current period"
+            className="rounded-md bg-primary px-4 py-1.5 text-xs text-white hover:bg-[#7d241f] disabled:cursor-not-allowed disabled:opacity-50">
+            Open
+          </button>
+        </div>
+        <p className="mt-2 text-[11px] text-gray-500">
+          Choose the Open Year and Open Quarter, then click Open: the quarter is added to the table below as
+          the current period (only its dates can be changed). Save to keep it. A new year can be opened only
+          after all four quarters of the current year are open. Employees create yearly plans for the Open Year
+          while planning is open, and fill actuals for the Open Quarter.
+        </p>
+        {currentRow && goalOpenYear && goalOpenQuarter && currentRow.quaterly !== `${goalOpenYear} ${goalOpenQuarter}` && (
+          <p className="mt-2 text-[11px] text-amber-700">
+            The current period below is {currentRow.quaterly}, but the goal plan is open for {goalOpenYear} {goalOpenQuarter}.
+            Click Open to make {goalOpenYear} {goalOpenQuarter} the current period.
+          </p>
+        )}
+        {goalOpenQuarter === "Q4" && !enableYearlyAppraisal && (
+          <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Q4 is the open quarter. Once the Q4 reviews are done, tick <b>Enable Yearly Appraisal</b> and save,
+            so managers can do the Yearly Submission.
+          </p>
+        )}
+      </fieldset>
       </form>
 
         <div className="border rounded-lg w-full mt-5">
@@ -571,45 +685,9 @@ const deleteSelectedRows = async () => {
  
 
     
-      <td className="px-1 py-2">
-        <select
-          className="w-full rounded-sm px-2 py-1 border border-gray-300 focus:outline-none"
-          value={row.year}
-          onChange={(e) => {
-            const value = e.target.value;
-            const updatedRows = [...rows];
-            updatedRows[index] = {
-              ...updatedRows[index],
-              year: value,
-              quaterly: '',
-            };
-            setRows(updatedRows);
-          }}
-        >
-          <option value="">Select</option>
-          {YEAR_OPTIONS.map((y) => (
-            <option key={y} value={y}>
-              {y}
-            </option>
-          ))}
-        </select>
-      </td>
-
-      <td className="px-1 py-2">
-        <select
-          className="w-full rounded-sm px-2 py-1 border border-gray-300 focus:outline-none"
-          value={row.quaterly}
-          disabled={row.year.trim() === ""}
-          onChange={(e) => handleChange(index, 'quaterly', e.target.value)}
-        >
-          <option value="">Select</option>
-          {getQuarterOptions(row.year).map((q) => (
-            <option key={q} value={q}>
-              {q}
-            </option>
-          ))}
-        </select>
-      </td>
+      {/* Year and quarter come from the Goal Plan section; only the dates are edited here. */}
+      <td className="px-1 py-2 text-gray-700">{row.year}</td>
+      <td className="px-1 py-2 text-gray-700">{row.quaterly}</td>
 
       <td className="px-1 py-2">
         <input
@@ -641,6 +719,8 @@ const deleteSelectedRows = async () => {
         <input
           type="checkbox"
           checked={row.current}
+          disabled
+          title="Set by the Goal Plan Open Year and Open Quarter"
           onChange={(e) => {
             const checked = e.target.checked;
 
@@ -668,18 +748,6 @@ const deleteSelectedRows = async () => {
       </tbody>      
 
 
-      <div className="flex gap-3 items-center m-2">
-
-        <button
-        type="button"
-        className="bg-gray-200 text-nowrap text-black p-1 text-xs  rounded-md"
-        onClick={AddRow}
-      >
-        Add Row
-      </button>
-
-
-      </div>
 {showSavePopup && (
   <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40">
     <div className="w-[400px] rounded-lg bg-white p-6 shadow-2xl">

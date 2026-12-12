@@ -1,6 +1,7 @@
 from io import BytesIO
 
 import frappe
+from jh_digitrack.api.pms_cycle_close_email import queue_cycle_closed_emails
 from frappe import _
 from frappe.utils import flt
 from frappe.utils.file_manager import save_file
@@ -466,7 +467,7 @@ def close_appraisal_cycle():
     # Finalise every evaluation HR has rated ("HR Started" -> "HR Submitted").
     # Evaluations still in an earlier stage are left as they are. All-or-nothing:
     # any failure rolls back the whole close.
-    submitted = 0
+    submitted_names = []
     for name in frappe.get_all(
         "Goal Assessment",
         filters={"year": current_row.year, "status": "HR Submitted", "docstatus": 0},
@@ -476,7 +477,8 @@ def close_appraisal_cycle():
         doc.status = "Evaluation Submitted"
         doc.flags.ignore_permissions = True
         doc.submit()
-        submitted += 1
+        submitted_names.append(name)
+    submitted = len(submitted_names)
 
     frappe.db.set_value(
         "PMS Settings Table",
@@ -487,6 +489,8 @@ def close_appraisal_cycle():
         }
     )
     frappe.db.commit()
+    # Tell each employee their final rating (background job, after the commit).
+    queue_cycle_closed_emails(submitted_names)
 
     return {
         "year": current_row.year,

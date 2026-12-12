@@ -71,6 +71,13 @@ const renewalSchema = z.object({
  
 type RenewalFormValues = z.infer<typeof renewalSchema>;
 
+// While editing, cheque_amount holds the raw typed text (e.g. "12500.")
+// so a trailing decimal point isn't swallowed by Number(); it's converted
+// with Number() wherever it's validated, totalled or sent to the backend.
+type ChequeRow = Omit<NonNullable<RentalRenewal["cheque_details"]>[number], "cheque_amount"> & {
+  cheque_amount?: number | string;
+};
+
 // Approver levels the property department can pull a renewal back from,
 // straight to Draft. Excludes the property department's own levels
 // (Draft, Pending Cheque Details, Pending Property PO).
@@ -108,7 +115,7 @@ export default function RenewalSheet({
   const [rentChangePercentState, setRentChangePercentState] = useState("0");
   const [localModified, setLocalModified] = useState<string>("");
   const [isDelegateModalOpen, setIsDelegateModalOpen] = useState(false);
-  const [chequeDetails, setChequeDetails] = useState<NonNullable<RentalRenewal["cheque_details"]>>([]);
+  const [chequeDetails, setChequeDetails] = useState<ChequeRow[]>([]);
   const [chequeAmountErrors, setChequeAmountErrors] = useState<Record<number, string>>({});
   const [miroNumbers, setMiroNumbers] = useState<string[]>([]);
   const [particulars, setParticulars] = useState<{ label: string; amount: string }[]>([]);
@@ -1418,12 +1425,12 @@ const renderDelegationBadge = () => {
                                   const next = [...chequeDetails];
                                   if (fieldName === "cheque_amount") {
                                     const raw = e.target.value;
-                                    if (raw === "" || /^\d*\.?\d*$/.test(raw)) {
-                                      next[index] = { ...next[index], cheque_amount: raw === "" ? 0 : Number(raw) };
+                                    if (raw === "" || /^\d*\.?\d{0,2}$/.test(raw)) {
+                                      next[index] = { ...next[index], cheque_amount: raw === "" ? 0 : raw };
                                       setChequeAmountErrors((prev) => { const updated = { ...prev }; delete updated[index]; return updated; });
                                     } else {
                                       next[index] = { ...next[index] };
-                                      setChequeAmountErrors((prev) => ({ ...prev, [index]: "Amount must be a number" }));
+                                      setChequeAmountErrors((prev) => ({ ...prev, [index]: "Enter a valid amount (up to 2 decimals)" }));
                                     }
                                   } else {
                                     next[index] = { ...next[index], [fieldName]: e.target.value };

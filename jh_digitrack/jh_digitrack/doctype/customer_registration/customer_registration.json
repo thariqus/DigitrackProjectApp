@@ -26,9 +26,13 @@
   "transportation_zone",
   "customer_group",
   "sales_district",
-  "sales_office",
   "status",
-  "custom_customer_code"
+  "custom_customer_code",
+  "id_type",
+  "id_number",
+  "sales_organization",
+  "distribution_channel",
+  "division"
  ],
  "fields": [
   {
@@ -39,7 +43,8 @@
   {
    "fieldname": "customer_name",
    "fieldtype": "Data",
-   "label": "Customer Name 1"
+   "label": "Customer Name 1",
+   "unique": 0
   },
   {
    "fieldname": "business_name",
@@ -114,11 +119,6 @@
    "options": "Sales District Code"
   },
   {
-   "fieldname": "sales_office",
-   "fieldtype": "Data",
-   "label": "Sales Office"
-  },
-  {
    "fieldname": "site_code",
    "fieldtype": "Link",
    "label": "Site code ",
@@ -154,12 +154,41 @@
    "fieldname": "custom_customer_code",
    "fieldtype": "Data",
    "label": "Customer code"
+  },
+  {
+   "fieldname": "id_type",
+   "fieldtype": "Link",
+   "label": "Id Type",
+   "options": "ID TYPE"
+  },
+  {
+   "fieldname": "id_number",
+   "fieldtype": "Data",
+   "label": "Id Number"
+  },
+  {
+   "fieldname": "sales_organization",
+   "fieldtype": "Link",
+   "label": "Sales Organization",
+   "options": "Sales Organization"
+  },
+  {
+   "fieldname": "distribution_channel",
+   "fieldtype": "Link",
+   "label": "Distribution Channel",
+   "options": "Distribution Channel"
+  },
+  {
+   "fieldname": "division",
+   "fieldtype": "Link",
+   "label": "Division",
+   "options": "Division"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-24 11:36:10.535978",
+ "modified": "2026-12-12 10:59:53.883641",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "Customer Registration",
