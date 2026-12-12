@@ -2,8 +2,15 @@ import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router";
 import { motion, AnimatePresence } from "framer-motion";
 import { IoPersonAddOutline } from "react-icons/io5";
+import { LuStore, LuUser } from "react-icons/lu";
 
-import { useActivateCustomer } from "../PropertyAutomation/hooks/useCustomerApi";
+import {
+  useActivateCustomer,
+  useUserSalesOrganizations,
+  useDistributionChannel,
+  useDivision,
+  
+} from "../PropertyAutomation/hooks/useCustomerApi";
 
 // =========================================================
 // SAP RESPONSE HELPERS
@@ -266,6 +273,51 @@ const inputClass = `
   transition
 `;
 
+const selectClass = `
+  w-full
+  pl-9
+  pr-3
+  py-1.5
+  rounded-lg
+  border
+  border-rose-200
+  bg-white
+  text-[11px]
+  text-gray-800
+  shadow-sm
+  transition-all
+  outline-none
+  focus:border-rose-400
+  focus:ring-2
+  focus:ring-rose-100
+  hover:border-rose-300
+`;
+
+// Sales Area dropdowns (same fields as Register Customer)
+const SALES_AREA_FIELDS = [
+  {
+    key: "sales_organization",
+    label: "Sales Organization",
+    placeholder: "Select Sales Organization",
+  },
+  {
+    key: "distribution_channel",
+    label: "Distribution Channel",
+    placeholder: "Select Distribution Channel",
+  },
+  {
+    key: "division",
+    label: "Division",
+    placeholder: "Select Division",
+  },
+];
+
+const emptySalesArea = {
+  sales_organization: "",
+  distribution_channel: "",
+  division: "",
+};
+
 function ActivateCustomer() {
   const outletContext = useOutletContext() ?? {};
   const setHeaderConfig = outletContext.setHeaderConfig ?? (() => {});
@@ -273,8 +325,8 @@ function ActivateCustomer() {
   // ---------------------------------------------------------
   // State
   // ---------------------------------------------------------
-  const [companyCode, setCompanyCode] = useState("");
   const [customerCode, setCustomerCode] = useState("");
+  const [salesArea, setSalesArea] = useState(emptySalesArea);
 
   const [statusModal, setStatusModal] = useState({
     open: false,
@@ -289,6 +341,38 @@ function ActivateCustomer() {
   const { mutateAsync: activateCustomer, isPending } = useActivateCustomer();
 
   // ---------------------------------------------------------
+  // Master data (Sales Area)
+  // ---------------------------------------------------------
+  const { data: salesOrganizations = [] } = useUserSalesOrganizations();
+  const { data: distributionChannels = [] } = useDistributionChannel();
+  const { data: divisions = [] } = useDivision();
+
+  const getOptions = (key) => {
+    switch (key) {
+      case "sales_organization":
+        return salesOrganizations.map((o) => ({
+          value: o.name,
+          label: o.sales_organization || o.name,
+        }));
+
+      case "distribution_channel":
+        return distributionChannels.map((c) => ({
+          value: c.name,
+          label: c.distribution_channel || c.name,
+        }));
+
+      case "division":
+        return divisions.map((d) => ({
+          value: d.name,
+          label: d.division || d.name,
+        }));
+
+      default:
+        return [];
+    }
+  };
+
+  // ---------------------------------------------------------
   // Header
   // ---------------------------------------------------------
   useEffect(() => {
@@ -299,8 +383,8 @@ function ActivateCustomer() {
   // Reset
   // ---------------------------------------------------------
   const handleReset = () => {
-    setCompanyCode("");
     setCustomerCode("");
+    setSalesArea(emptySalesArea);
   };
 
   // ---------------------------------------------------------
@@ -311,8 +395,8 @@ function ActivateCustomer() {
 
     try {
       const result = await activateCustomer({
-        customerCode: customerCode.trim(),
-        companyCode: companyCode.trim(),
+        customer_code: customerCode.trim(),
+        ...salesArea,
       });
 
       console.log("Activate Customer Response:", result);
@@ -382,7 +466,7 @@ function ActivateCustomer() {
             <div>
               <h2 className="text-lg font-semibold">Activate Customer</h2>
               <p className="text-xs text-gray-500">
-                Enter the company code and customer code to activate the
+                Enter the customer code and sales area to activate the
                 customer.
               </p>
             </div>
@@ -392,45 +476,67 @@ function ActivateCustomer() {
         {/* FORM */}
         <form onSubmit={handleActivate}>
           <div className="p-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* COMPANY CODE */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">
-                  Company Code
-                  <span className="text-[#9A3025] ml-1">*</span>
-                </label>
+            {/* CUSTOMER CODE */}
+            <div className="max-w-md">
+              <label className="block text-xs font-semibold text-gray-600 mb-1">
+                Customer Code
+                <span className="text-[#9A3025] ml-1">*</span>
+              </label>
 
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  required
-                  value={companyCode}
-                  onChange={(e) =>
-                    setCompanyCode(e.target.value.replace(/\D/g, ""))
-                  }
-                  placeholder="e.g. 2100"
-                  className={inputClass}
-                />
+              <input
+                type="text"
+                inputMode="numeric"
+                required
+                value={customerCode}
+                onChange={(e) =>
+                  setCustomerCode(e.target.value.replace(/\D/g, ""))
+                }
+                placeholder="e.g. 1038432"
+                className={inputClass}
+              />
+            </div>
+
+            {/* SALES AREA */}
+            <div className="mt-5">
+              <div className="flex items-center gap-2 text-[#9A3025] text-xs font-semibold border-b border-rose-200 pb-2 mb-4">
+                <LuStore size={13} />
+                <span>Sales Area</span>
               </div>
 
-              {/* CUSTOMER CODE */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">
-                  Customer Code
-                  <span className="text-[#9A3025] ml-1">*</span>
-                </label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-4">
+                {SALES_AREA_FIELDS.map((field) => (
+                  <div key={field.key}>
+                    <label className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide block mb-0.5">
+                      {field.label}
+                      <span className="text-rose-600 ml-1">*</span>
+                    </label>
 
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  required
-                  value={customerCode}
-                  onChange={(e) =>
-                    setCustomerCode(e.target.value.replace(/\D/g, ""))
-                  }
-                  placeholder="e.g. 1038432"
-                  className={inputClass}
-                />
+                    <div className="relative group">
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-rose-500 transition-colors">
+                        <LuUser size={13} />
+                      </span>
+
+                      <select
+                        required
+                        value={salesArea[field.key]}
+                        onChange={(e) =>
+                          setSalesArea((prev) => ({
+                            ...prev,
+                            [field.key]: e.target.value,
+                          }))
+                        }
+                        className={selectClass}
+                      >
+                        <option value="">{field.placeholder}</option>
+                        {getOptions(field.key).map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 

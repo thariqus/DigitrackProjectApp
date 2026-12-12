@@ -5,25 +5,59 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "company_code",
-  "customer_code"
+  "customer_code",
+  "sales_organization",
+  "distribution_channel",
+  "division",
+  "status",
+  "sap_message",
+  "sap_response"
  ],
  "fields": [
-  {
-   "fieldname": "company_code",
-   "fieldtype": "Data",
-   "label": "Company code"
-  },
   {
    "fieldname": "customer_code",
    "fieldtype": "Data",
    "label": "Customer code"
+  },
+  {
+   "fieldname": "sales_organization",
+   "fieldtype": "Link",
+   "label": "Sales Organization",
+   "options": "Sales Organization"
+  },
+  {
+   "fieldname": "distribution_channel",
+   "fieldtype": "Link",
+   "label": "Distribution Channel",
+   "options": "Distribution Channel"
+  },
+  {
+   "fieldname": "division",
+   "fieldtype": "Link",
+   "label": "Division",
+   "options": "Division"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Status"
+  },
+  {
+   "fieldname": "sap_message",
+   "fieldtype": "Small Text",
+   "label": "Sap Message"
+  },
+  {
+   "fieldname": "sap_response",
+   "fieldtype": "Code",
+   "label": "Sap Response"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-30 17:07:06.185648",
+ "modified": "2026-12-07 11:57:14.973868",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "Activate Customer",

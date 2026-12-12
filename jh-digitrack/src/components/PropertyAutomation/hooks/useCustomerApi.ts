@@ -11,6 +11,12 @@ import {
   getEmirates,
   getSiteCodes,
   confirmCustomerSap,
+  getIdTypes,
+  getDistributionChannel,
+  getDivision,
+  ActivateCustomerPayload,
+  getSalesOrganization,
+  getUserSalesOrganizations,
 } from "../api/CustomerApi";
 
 export const useConfirmCustomerSap = () =>
@@ -28,10 +34,15 @@ export const useUpdateCustomer = () =>
     mutationFn: (payload: CustomerPayload) => updateCustomer(payload),
   });
 
-export const useGetCustomerList = (page: number = 1, page_size: number = 20, search: string = "") =>
+export const useGetCustomerList = (
+  page: number = 1,
+  page_size: number = 20,
+  search: string = "",
+  statusFilter: string = "all"
+) =>
   useQuery({
-    queryKey: ["customerList", page, page_size, search],
-    queryFn: () => getCustomerList(page, page_size, search),
+    queryKey: ["customerList", page, page_size, search, statusFilter],
+    queryFn: () => getCustomerList(page, page_size, search, statusFilter),
   });
 
 export const useTransportationZones = (search: string = "") =>
@@ -52,10 +63,16 @@ export const useSalesDistricts = (search: string = "") =>
     queryFn: () => getSalesDistricts(search),
   });
 
+export const useDistributionChannel = (search: string = "") =>
+  useQuery({
+    queryKey: ["distributionChannels", search],
+    queryFn: () => getDistributionChannel(search),
+  });
+
+
 export const useActivateCustomer = () =>
   useMutation({
-    mutationFn: ({ customerCode, companyCode, salesOffice }: { customerCode: string; companyCode: string; salesOffice: string }) =>
-      activateCustomer(customerCode, companyCode, salesOffice),
+    mutationFn: (payload: ActivateCustomerPayload) => activateCustomer(payload),
   });
 
 export const useEmirates = (search: string = "") =>
@@ -64,8 +81,36 @@ export const useEmirates = (search: string = "") =>
     queryFn: () => getEmirates(search),
   });
 
+
+export const useIdTypes = (search: string = "") =>
+  useQuery({
+    queryKey: ["idTypes", search],
+    queryFn: () => getIdTypes(search),
+  });
+
+
+export const useSalesOrganization = (search: string = "") =>
+  useQuery({
+    queryKey: ["salesOrganizations", search],
+    queryFn: () => getSalesOrganization(search),
+  });
+
+export const useDivision = (search: string = "") =>
+  useQuery({
+    queryKey: ["divisions", search],
+    queryFn: () => getDivision(search),
+  });
+  
+
 export const useSiteCodes = (search: string = "") =>
   useQuery({
     queryKey: ["siteCodes", search],
     queryFn: () => getSiteCodes(search),
+  });
+
+
+export const useUserSalesOrganizations = (search: string = "") =>
+  useQuery({
+    queryKey: ["userSalesOrganizations", search],
+    queryFn: () => getUserSalesOrganizations(search),
   });
