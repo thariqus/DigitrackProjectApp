@@ -176,6 +176,10 @@ doc_events = {
         "on_update": "jh_digitrack.api.timesheet.sync_project_assignments",
         "on_trash": "jh_digitrack.api.timesheet.remove_project_assignments",
     },
+    # An approved LSP is emailed to its distributor (LSP Distributor)
+    "Local Sales Promotion": {
+        "on_update": "jh_digitrack.api.lsp_distributor.on_lsp_update",
+    },
 }     
 
 # Scheduled Tasks
@@ -330,6 +334,7 @@ fixtures = [
             "Property MD FYI",
             "Property MD Approval Request",
             "Project Item Email",
+            "LSP Approved to Distributor",
         ]]],
     },
     # Jaleel Stratex LSP Approval: the flow itself is synced by setup/lsp_flow.py on migrate

@@ -154,6 +154,22 @@ export interface LspSummary {
   salesBudget: number;
   salesPlanned: number;
   task: LspTask | null;
+  distributor: LspDistributor;
+}
+
+/** The last email of an approved LSP to its distributor (the JH Emails log). */
+export interface DistributorMail {
+  status: "Sent" | "Pending" | "Failed";
+  on: string;
+  to: string;
+}
+
+/** The distributor of the LSP's Region and Brand (`LSP Distributor`); approved LSPs are emailed to it. */
+export interface LspDistributor {
+  /** null: no distributor mapped for the Region and Brand. */
+  name: string | null;
+  hasEmail: boolean;
+  lastMail: DistributorMail | null;
 }
 
 /** The `LSP Target` of the LSP's Region / Brand / Month; it sets Sales Budget and Budget Eligibility. */

@@ -74,7 +74,7 @@ def resolve_group_sender(group_id):
     return frappe.get_cached_doc("Email Account", email_account).default_sender
 
 
-def send_notification_email(source_document, recipients, subject, message, cc=None, sender=None):
+def send_notification_email(source_document, recipients, subject, message, cc=None, sender=None, attachments=None):
     """
     Send an email and log it to JH Emails. Never raises - logs the traceback
     and returns False on failure, so a mail-server hiccup doesn't take down
@@ -88,6 +88,8 @@ def send_notification_email(source_document, recipients, subject, message, cc=No
     - cc (str | list[str], optional): cc recipient(s). Sent, but not persisted
       on the JH Emails log row (the Scheduled Emails child table has no cc field)
     - sender (str, optional): recorded on the log; defaults to the session user
+    - attachments (list[dict], optional): frappe.sendmail attachments, e.g.
+      [{"fname": "file.xlsx", "fcontent": b"..."}]; sent, not stored on the log
 
     Returns True on success, False on failure. Still logs to JH Emails (as an
     immediate "Failed" row, "to" showing "No Email Found to Send") when the
@@ -130,6 +132,7 @@ def send_notification_email(source_document, recipients, subject, message, cc=No
             cc=cc_list,
             subject=subject,
             message=message,
+            attachments=attachments,
         )
     except Exception:
         frappe.log_error(message=frappe.get_traceback(), title=f"Error sending email ({source_document})")
@@ -170,7 +173,7 @@ def render_email_template(template_name, context):
     )
 
 
-def send_template_email(template_name, context, source_document, recipients, cc=None, sender=None):
+def send_template_email(template_name, context, source_document, recipients, cc=None, sender=None, attachments=None):
     """
     Render a JH Email Template and send it through send_notification_email
     (so it's logged to JH Emails like every other notification). Never
@@ -186,4 +189,6 @@ def send_template_email(template_name, context, source_document, recipients, cc=
         return False
 
     subject, message = rendered
-    return send_notification_email(source_document, recipients, subject, message, cc=cc, sender=sender)
+    return send_notification_email(
+        source_document, recipients, subject, message, cc=cc, sender=sender, attachments=attachments
+    )

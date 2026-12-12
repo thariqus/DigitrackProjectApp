@@ -9,8 +9,10 @@ import type {
   IncentiveDetailRow,
   IncentiveSummaryRow,
   Lsp,
+  DistributorMail,
   LspArticle,
   LspCustomer,
+  LspDistributor,
   LspStatus,
   LspSummary,
   LspTask,
@@ -33,6 +35,8 @@ import type {
  */
 
 const API_BASE = "jh_digitrack.api.lsp_portal";
+/** The distributor Excel and email of approved LSPs. */
+const DISTRIBUTOR_API = "jh_digitrack.api.lsp_distributor";
 
 /** `shown`: the error message was already toasted by the shared Frappe client. */
 export class LspApiError extends Error {
@@ -68,9 +72,9 @@ async function get<T>(method: string, params?: Record<string, unknown>): Promise
   }
 }
 
-async function post<T>(method: string, params: Record<string, unknown>): Promise<T> {
+async function post<T>(method: string, params: Record<string, unknown>, base = API_BASE): Promise<T> {
   try {
-    const res = await frappe.api.post(`${API_BASE}.${method}`, params);
+    const res = await frappe.api.post(`${base}.${method}`, params);
     return res.message as T;
   } catch (error) {
     throw toApiError(error);
@@ -122,6 +126,15 @@ function mapTask(t: Row | null | undefined): LspTask | null {
   };
 }
 
+function mapDistributor(d: Row | null | undefined): LspDistributor {
+  const mail = (d?.last_mail as Row | null | undefined) ?? null;
+  return {
+    name: (d?.name as string) || null,
+    hasEmail: Boolean(d?.has_email),
+    lastMail: mail ? { status: mail.status as DistributorMail["status"], on: iso(mail.on), to: str(mail.to) } : null,
+  };
+}
+
 function mapSummary(d: Doc): LspSummary {
   return {
     id: str(d.name),
@@ -143,6 +156,7 @@ function mapSummary(d: Doc): LspSummary {
     salesBudget: Number(d.sales_budget) || 0,
     salesPlanned: Number(d.sales_planned) || 0,
     task: mapTask(d.task as Row | null),
+    distributor: mapDistributor(d.distributor as Row | null),
   };
 }
 
@@ -377,6 +391,19 @@ export const lspApi = {
   cancelLsp: (name: string, comment: string) => post<Message>("cancel_lsp", { name, comment }),
   approveLsp: (name: string, comment: string) => post<Message>("approve_lsp", { name, comment }),
   returnLsp: (name: string, comment: string) => post<Message>("return_lsp", { name, comment }),
+
+  /** Downloads the distributor Excel of an approved LSP (no internal costs, no Summary). */
+  downloadDistributorExcel: (name: string) => {
+    const link = document.createElement("a");
+    link.href = `/api/method/${DISTRIBUTOR_API}.download_distributor_excel?name=${encodeURIComponent(name)}`;
+    link.click();
+  },
+
+  /** Emails an approved LSP to its distributor (again); returns the message and the distributor's new state. */
+  sendToDistributor: async (name: string) => {
+    const res = await post<{ message: string; distributor: Row }>("send_distributor_email", { name }, DISTRIBUTOR_API);
+    return { message: res.message, distributor: mapDistributor(res.distributor) };
+  },
 
   /** Uploads a file to the LSP record (private) and returns its URL for an attachment cell. */
   uploadAttachment: async (name: string, file: File): Promise<string> => {

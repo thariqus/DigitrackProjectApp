@@ -87,6 +87,20 @@ export const lspOpenPath = (lsp: LspSummary, role: LspRole) =>
 /** Support exports approved LSPs only. */
 export const canExport = (lsp: LspSummary, role: LspRole) => role !== "Support" || lsp.status === "Approved";
 
+/** Approved LSPs go to their distributor: Brand Managers, DGMs and LSP Support can download or (re)send the file. */
+export const canSendToDistributor = (lsp: LspSummary) => lsp.status === "Approved";
+
+/** One line on the distributor email of an LSP; `warn` when it has not reached the distributor. */
+export function distributorStatus(lsp: LspSummary): { text: string; warn: boolean } {
+  const d = lsp.distributor;
+  if (!d.name) return { text: "No distributor mapped", warn: true };
+  if (lsp.status !== "Approved") return { text: "", warn: false };
+  if (d.lastMail?.status === "Sent") return { text: `Emailed ${formatDate(d.lastMail.on)}`, warn: false };
+  if (d.lastMail?.status === "Pending") return { text: "Email pending", warn: false };
+  if (d.lastMail?.status === "Failed") return { text: "Email failed", warn: true };
+  return { text: d.hasEmail ? "Not emailed" : "No email address", warn: true };
+}
+
 /** An approved Beginning of Month LSP takes Mid-Month Additions until the cut-off day (LSP Settings). */
 export function canAddMidMonth(lsp: Lsp, role: LspRole) {
   if (role !== "Brand Manager" || isMidMonth(lsp) || lsp.status !== "Approved") return false;
