@@ -44,7 +44,7 @@
    "fieldname": "customer_name",
    "fieldtype": "Data",
    "label": "Customer Name 1",
-   "unique": 1
+   "unique": 0
   },
   {
    "fieldname": "business_name",
