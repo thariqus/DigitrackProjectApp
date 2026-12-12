@@ -326,7 +326,7 @@ fixtures = [
     },
     {
         "doctype": "Role",
-        "filters": [["role_name", "in", ["JRC Permission","JH Property Department","JH Licensing Team","JH GL Team","idle asset","Customer Registration","PMS Manager","LSP Brand Manager","LSP DGM","LSP Support"]]],
+        "filters": [["role_name", "in", ["JRC Permission","JH Property Department","JH Licensing Team","JH GL Team","idle asset","Customer Registration","PMS Manager","LSP Brand Manager","LSP DGM","LSP Support","Customer Site Code Access",]]],
     },
     {
         "doctype": "Print Format",

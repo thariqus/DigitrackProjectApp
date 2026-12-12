@@ -3,6 +3,9 @@ import frappe
 PROJECT_ADMIN_ROLES = {"System Manager", "JH Digitrack Admin"}
 
 
+PROJECT_ADMIN_ROLES = {"System Manager", "JH Digitrack Admin"}
+
+
 def travel_request_query(user):
     if not user:
         user = frappe.session.user
