@@ -4,6 +4,7 @@ import { ApexOptions } from "apexcharts";
 import { IoMdClose } from "react-icons/io";
 import { toast } from "sonner";
 import frappeClient from "@/utils/frappe-client";
+import { StarRow, starText } from "@/components/goalplan/rating";
 
 interface BellCurveRow {
   rating: number;
@@ -145,7 +146,8 @@ function BellCurveModal({ open, onClose, years, defaultYear }: BellCurveModalPro
     markers: { size: 4 },
     dataLabels: { enabled: true, formatter: (val) => `${val}%`, style: { fontSize: "10px" } },
     xaxis: {
-      categories: rows.map((r) => String(r.rating)),
+      categories: rows.map((r) => starText(r.rating)),
+      labels: { style: { fontSize: "14px" } },
       title: { text: "Rating", style: { fontSize: "11px", fontWeight: 500 } },
     },
     yaxis: {
@@ -154,6 +156,7 @@ function BellCurveModal({ open, onClose, years, defaultYear }: BellCurveModalPro
       title: { text: "Employees (%)", style: { fontSize: "11px", fontWeight: 500 } },
     },
     tooltip: {
+      x: { formatter: (_val, { dataPointIndex }) => `${rows[dataPointIndex]?.rating ?? ""} star rating` },
       y: {
         formatter: (val, { seriesIndex, dataPointIndex }) =>
           seriesIndex === actualIndex ? `${val}% (${rows[dataPointIndex]?.count ?? 0} employees)` : `${val}%`,
@@ -273,7 +276,10 @@ function BellCurveModal({ open, onClose, years, defaultYear }: BellCurveModalPro
 
           {rows.length > 0 && (
             <>
-              <Chart options={options} series={series} type="line" height={300} />
+              {/* The global .apexcharts-text rule greys all chart text; keep the axis stars amber. */}
+              <div className="[&_.apexcharts-xaxis-label]:!fill-amber-400">
+                <Chart options={options} series={series} type="line" height={300} />
+              </div>
 
               <table className="w-full text-xs mt-3 border">
                 <thead className="bg-secondary/50">
@@ -288,7 +294,7 @@ function BellCurveModal({ open, onClose, years, defaultYear }: BellCurveModalPro
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.rating} className="border-t">
-                      <td className="px-3 py-2">{r.rating}</td>
+                      <td className="px-3 py-2"><StarRow rating={r.rating} className="size-3.5" /></td>
                       <td className="px-3 py-2 text-right">
                         {r.expected_percentage === null ? "-" : `${r.expected_percentage}%`}
                       </td>

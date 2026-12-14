@@ -1,19 +1,10 @@
 import { useEffect, useState } from "react";
 import { FaStar } from "react-icons/fa";
-import Badge from "@/components/ui/badge/Badge";
 import Pagination from "../../components/Pagination";
 import { useCurrentUser } from "../../hooks/auth";
 import frappeClient from "@/utils/frappe-client";
 
-type RatingBand = { stars: number; label: string; definition: string };
-type HistoryRow = { year: string; status: string; final_rating: number | null; band: RatingBand | null };
-
-// Done = green, still with a manager or HR = amber, not started yet = grey.
-function statusColor(status: string) {
-  if (status === "Evaluation Submitted") return "success";
-  if (/Review|HR|Evaluation Started|Evaluation Pending|Goal Submitted/.test(status)) return "warning";
-  return "light";
-}
+type HistoryRow = { year: string; final_rating: number | null };
 
 export default function SelfEvaluationHistory() {
   const { data: currentUser } = useCurrentUser();
@@ -30,9 +21,7 @@ export default function SelfEvaluationHistory() {
         setRows(
           assessments.map((a: any) => ({
             year: a.year,
-            status: a.status,
             final_rating: a.final_rating,
-            band: a.final_rating_band ?? null,
           }))
         );
       });
@@ -59,32 +48,26 @@ export default function SelfEvaluationHistory() {
               <thead className="sticky top-0 z-10 border-b bg-gray-50 text-xs text-gray-600">
                 <tr>
                   <th className="w-1/4 px-3 py-3 text-left">Year</th>
-                  <th className="px-3 py-3 text-left">Status</th>
                   <th className="px-3 py-3 text-left">Final rating</th>
                 </tr>
               </thead>
               <tbody>
                 {currentRows.length === 0 && (
-                  <tr><td colSpan={3} className="p-6 text-center text-gray-500">No evaluations yet</td></tr>
+                  <tr><td colSpan={2} className="p-6 text-center text-gray-500">No evaluations yet</td></tr>
                 )}
                 {currentRows.map((row) => (
                   <tr key={row.year} className="border-b hover:bg-gray-50">
                     <td className="px-3 py-3 font-medium text-gray-800">{row.year}</td>
-                    <td className="px-3 py-3"><Badge size="sm" color={statusColor(row.status)}>{row.status}</Badge></td>
                     <td className="px-3 py-3">
                       {row.final_rating ? (
-                        <>
-                          <div className="flex items-center gap-2" title={`${row.final_rating} / 5`}>
-                            <span className="flex gap-0.5">
-                              {[1, 2, 3, 4, 5].map((star) => (
-                                <FaStar key={star} className={`size-3.5 ${star <= Math.round(row.final_rating!) ? "text-amber-400" : "text-gray-200"}`} />
-                              ))}
-                            </span>
-                            <span className="text-xs text-gray-600">{row.final_rating} / 5</span>
-                            {row.band && <span className="text-xs font-semibold text-gray-800">{row.band.label}</span>}
-                          </div>
-                          {row.band && <p className="mt-1 text-xs leading-snug text-gray-500">{row.band.definition}</p>}
-                        </>
+                        <div className="flex items-center gap-2" title={`${row.final_rating} / 5`}>
+                          <span className="flex gap-0.5">
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <FaStar key={star} className={`size-3.5 ${star <= Math.round(row.final_rating!) ? "text-amber-400" : "text-gray-200"}`} />
+                            ))}
+                          </span>
+                          <span className="text-xs text-gray-600">{row.final_rating} / 5</span>
+                        </div>
                       ) : (
                         <span className="text-xs text-gray-400">Not released yet</span>
                       )}

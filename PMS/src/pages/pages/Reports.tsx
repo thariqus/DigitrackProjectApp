@@ -13,7 +13,7 @@ import {
 type ReportType = "evaluation" | "goal";
 type Scope = "team" | "org";
 
-// Goal Progress: where each employee's yearly goals, or one quarter's goals, are.
+// Goal Setting: where each employee's yearly goals, or one quarter's goals, are.
 const GOAL_GROUPS: Group[] = [
   {
     columns: [
@@ -25,6 +25,11 @@ const GOAL_GROUPS: Group[] = [
   },
 ];
 
+const REPORT_TYPES: { value: ReportType; label: string }[] = [
+  { value: "evaluation", label: "Feedback Evaluation" },
+  { value: "goal", label: "Annual Goal Setting" },
+];
+
 const DONE_KEY: Record<ReportType, string> = { evaluation: "evaluation_submitted", goal: "completed" };
 const STAGES = ["", "Q1", "Q2", "Q3", "Q4"];
 
@@ -32,7 +37,7 @@ export default function Reports() {
   const [reportType, setReportType] = useState<ReportType>("evaluation");
   const [scope, setScope] = useState<Scope>("team");
   const [year, setYear] = useState("");
-  const [stage, setStage] = useState(""); // Goal Progress: "" is the yearly goal approval
+  const [stage, setStage] = useState(""); // Goal Setting: "" is the yearly goal approval
   const [manager, setManager] = useState("All");
   const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -76,13 +81,7 @@ export default function Reports() {
     <div className="flex w-full flex-col [contain:inline-size] lg:h-[calc(100dvh-5rem)]">
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-white">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-rose-50/70 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <h1 className="text-lg font-semibold text-gray-800">Reports</h1>
-            <SelectBox aria-label="Report" value={reportType} onChange={(e) => setReportType(e.target.value as ReportType)} className="w-48 font-medium">
-              <option value="evaluation">Evaluation Progress</option>
-              <option value="goal">Goal Progress</option>
-            </SelectBox>
-          </div>
+          <h1 className="text-lg font-semibold text-gray-800">Reports</h1>
           <div className="flex items-center gap-4">
             {/* Team: your direct reports. Org: the managers below you. One is always ticked. */}
             {(["team", "org"] as const).map((s) => (
@@ -119,6 +118,15 @@ export default function Reports() {
           </SelectBox>
           )}
           {from && to && <p className="pb-1.5 text-xs text-gray-500">Period: {formatDate(from)} – {formatDate(to)}</p>}
+          <div role="radiogroup" aria-label="Report" className="flex items-center gap-4 pb-1">
+            {REPORT_TYPES.map((r) => (
+              <label key={r.value} className="flex cursor-pointer items-center gap-1.5 text-sm text-gray-700">
+                <input type="radio" name="report-type" value={r.value} checked={reportType === r.value}
+                  onChange={() => setReportType(r.value)} className="size-4 accent-[#972e26]" />
+                {r.label}
+              </label>
+            ))}
+          </div>
           {filtered && (
             <button type="button" className="inline-flex items-center gap-1 pb-1.5 text-xs font-medium text-[#972e26] hover:underline"
               onClick={() => { setYear(baseYear); setStage(""); setManager("All"); }}>

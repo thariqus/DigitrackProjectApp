@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Check, Lock, Trash2 } from "lucide-react";
+import { StarRow } from "@/components/goalplan/rating";
 import frappeClient from "@/utils/frappe-client";
 import { Modal } from "@/components/ui/modal";
 import Notice from "@/components/goalplan/Notice";
@@ -34,7 +35,7 @@ type CyclePatch = Partial<Pick<Settings, "goal_open_year" | "goal_open_quarter" 
 type Confirm = { title: string; message: string; label: string; patch: CyclePatch; done: string };
 
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
-const STEPS = ["Planning", ...QUARTERS, "Year-end appraisal", "Cycle closed"];
+const STEPS = ["Annual goal setting", ...QUARTERS, "Year-end appraisal", "Cycle closed"];
 const APPRAISAL_STEP = STEPS.indexOf("Year-end appraisal");
 const CLOSED_STEP = STEPS.length - 1;
 const FIRST_YEARS = Array.from({ length: 5 }, (_, i) => String(new Date().getFullYear() - 1 + i));
@@ -60,7 +61,7 @@ function nextAction(s: Settings, step: number): Confirm | null {
   const year = s.goal_open_year;
   if (step === CLOSED_STEP) return openYear(String(Number(year) + 1));
   if (step >= 0 && step <= 3) {
-    const open = QUARTERS[step]; // Planning -> Q1, Q1 -> Q2, ...
+    const open = QUARTERS[step]; // Annual goal setting -> Q1, Q1 -> Q2, ...
     const before = step > 0 ? ` and ${QUARTERS[step - 1]} is approved` : "";
     return {
       title: `Open ${open} ${year}`, label: `Open ${open}`, done: `${open} ${year} is open.`,
@@ -375,8 +376,8 @@ function BellCurve({ settings, busy, onSave }: {
         </div>
         <div className="flex flex-wrap items-end gap-3">
           {RATINGS.map((rating) => (
-            <label key={rating} className="flex flex-col text-xs text-gray-500">
-              Rating {rating}
+            <label key={rating} className="flex flex-col gap-1 text-xs text-gray-500">
+              <StarRow rating={rating} className="size-2.5" />
               <span className="flex items-center gap-0.5 text-sm text-gray-800">
                 <input type="number" inputMode="decimal" min={0} max={100} aria-label={`Rating ${rating} expected %`}
                   value={value(rating)} placeholder="0"
