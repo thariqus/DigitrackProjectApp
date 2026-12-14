@@ -1,0 +1,176 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-10-30 10:34:35.348266",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "channel",
+  "hierarchy",
+  "customer_code",
+  "customer_name",
+  "customer_count",
+  "article_code",
+  "article_name",
+  "foc_article_code",
+  "foc_article_name",
+  "uom",
+  "original_ptt",
+  "net_ptt",
+  "cost",
+  "suggested_qty",
+  "foc_qty",
+  "foc_scheme",
+  "total_qty",
+  "foc_units",
+  "sales_exp",
+  "total_spend",
+  "spend_pct",
+  "manual_price"
+ ],
+ "fields": [
+  {
+   "fieldname": "channel",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Channel"
+  },
+  {
+   "fieldname": "hierarchy",
+   "fieldtype": "Data",
+   "label": "Hierarchy"
+  },
+  {
+   "fieldname": "customer_count",
+   "fieldtype": "Int",
+   "label": "Count of Customer"
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Select",
+   "label": "UOM",
+   "options": "EA\nCTN"
+  },
+  {
+   "fieldname": "original_ptt",
+   "fieldtype": "Currency",
+   "label": "Original PTT"
+  },
+  {
+   "fieldname": "cost",
+   "fieldtype": "Currency",
+   "label": "Cost"
+  },
+  {
+   "fieldname": "suggested_qty",
+   "fieldtype": "Float",
+   "label": "Suggested Qty"
+  },
+  {
+   "fieldname": "foc_qty",
+   "fieldtype": "Float",
+   "label": "FOC Qty"
+  },
+  {
+   "fieldname": "foc_scheme",
+   "fieldtype": "Data",
+   "label": "FOC Scheme",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_qty",
+   "fieldtype": "Float",
+   "label": "Total Qty"
+  },
+  {
+   "fieldname": "sales_exp",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Sales Exp",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_spend",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Spend",
+   "read_only": 1
+  },
+  {
+   "fieldname": "spend_pct",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "% Spend",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer Code"
+  },
+  {
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "label": "Customer Name"
+  },
+  {
+   "fieldname": "article_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Article Code"
+  },
+  {
+   "fieldname": "article_name",
+   "fieldtype": "Data",
+   "label": "Article Name"
+  },
+  {
+   "fieldname": "foc_article_code",
+   "fieldtype": "Data",
+   "label": "FOC Article Code"
+  },
+  {
+   "fieldname": "foc_article_name",
+   "fieldtype": "Data",
+   "label": "FOC Article Name"
+  },
+  {
+   "fieldname": "foc_units",
+   "fieldtype": "Float",
+   "label": "Total FOC Qty",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Set when the price is not in the LSP PTT Cost master (or Select All is chosen) and was typed in.",
+   "fieldname": "manual_price",
+   "fieldtype": "Check",
+   "label": "Price Entered Manually",
+   "read_only": 1
+  },
+  {
+   "description": "Original PTT x Total Qty / (Total Qty + Total FOC Qty)",
+   "fieldname": "net_ptt",
+   "fieldtype": "Currency",
+   "label": "Net PTT",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-25 13:25:37.725913",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "LSP FOC",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

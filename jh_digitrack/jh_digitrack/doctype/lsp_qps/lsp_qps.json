@@ -1,0 +1,133 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-10-16 15:44:18.524858",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "channel",
+  "hierarchy",
+  "customer_code",
+  "customer_name",
+  "customer_count",
+  "qps_qty",
+  "uom",
+  "total_qty",
+  "avg_value",
+  "remark",
+  "remark_other",
+  "gift_qty",
+  "gift_value",
+  "projected_value",
+  "total_spend",
+  "spend_pct"
+ ],
+ "fields": [
+  {
+   "fieldname": "channel",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Channel"
+  },
+  {
+   "fieldname": "hierarchy",
+   "fieldtype": "Data",
+   "label": "Hierarchy"
+  },
+  {
+   "fieldname": "customer_count",
+   "fieldtype": "Int",
+   "label": "Count of Customer"
+  },
+  {
+   "fieldname": "projected_value",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Proj. Value",
+   "read_only": 1
+  },
+  {
+   "description": "From LSP Settings > QPS Remarks.",
+   "fieldname": "remark",
+   "fieldtype": "Data",
+   "label": "Remark"
+  },
+  {
+   "fieldname": "gift_qty",
+   "fieldtype": "Float",
+   "label": "Gift Qty per Customer"
+  },
+  {
+   "fieldname": "gift_value",
+   "fieldtype": "Currency",
+   "label": "Gift Value"
+  },
+  {
+   "fieldname": "spend_pct",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "% Spend",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer Code"
+  },
+  {
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "label": "Customer Name"
+  },
+  {
+   "fieldname": "qps_qty",
+   "fieldtype": "Float",
+   "label": "QPS Qty"
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Select",
+   "label": "UOM",
+   "options": "CTN\nEA\nValue"
+  },
+  {
+   "fieldname": "total_qty",
+   "fieldtype": "Float",
+   "label": "Total Qty"
+  },
+  {
+   "fieldname": "avg_value",
+   "fieldtype": "Currency",
+   "label": "Avg. PTT"
+  },
+  {
+   "fieldname": "remark_other",
+   "fieldtype": "Data",
+   "label": "Other Remark"
+  },
+  {
+   "fieldname": "total_spend",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Spend",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-25 14:55:11.070736",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "LSP QPS",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

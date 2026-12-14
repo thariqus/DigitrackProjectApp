@@ -14,6 +14,9 @@ load_dotenv(ENV_PATH)
 SAP_USERNAME = os.getenv("SAP_USERNAME")
 SAP_PASSWORD = os.getenv("SAP_PASSWORD")
 
+SAP_CUSTOMER_URL = os.getenv("SAP_CUSTOMER_CREATE_URL")
+SAP_CUSTOMER_ACTIVATION_URL = os.getenv("SAP_CUSTOMER_ACTIVATION_URL")
+SAP_CUSTOMER_SEARCH_URL = os.getenv("SAP_CUSTOMER_SEARCH_URL")
 
 def _sap_auth():
     """Return SAP credentials, or fail with a clear message instead of sending empty ones."""
@@ -40,6 +43,13 @@ def _get_sap_status(sap_response):
 
     return None
 
+def _get_sap_message(sap_response):
+    body = _get_sap_body(sap_response) or {}
+    return (
+        body.get("message")
+        or (body.get("error_details") or {}).get("error_message")
+        or ""
+    )
 
 def _get_sap_body(sap_response):
     """Returns the SAP body (the dict holding status, code, message) or None."""
@@ -92,7 +102,7 @@ def _get_sap_customer_code(sap_response):
 # =========================================================
 
 
-SAP_CUSTOMER_URL = "https://prdapi.jaleelholdings.com/RESTAdapter/sap/customer/create"
+
 
 
 def create_sap_customer(data):
@@ -105,6 +115,9 @@ def create_sap_customer(data):
         "customerName": data.get("customer_name"),
         "businessName": data.get("business_name"),
         "trNumber": data.get("tr_number"),
+        "customerType": data.get("customer_type"),
+        "IDType": data.get("id_type"),
+        "IDNumber": data.get("id_number"),
         "tradeLicense": data.get("custom_trade_license_no"),
         "tradeLicenseDate": _format_sap_date(data.get("trade_license_expiry")),
 
@@ -121,10 +134,15 @@ def create_sap_customer(data):
             "mobileNo": data.get("mobile_no"),
         },
 
+         "salesArea":{
+            "SalesOrg": data.get("sales_organization"),
+            "Div": data.get("division"),
+            "DisChannel": data.get("distribution_channel"),
+        },
+
         "sales": {
             "customerGroup": data.get("customer_group"),
             "salesDistrict": data.get("sales_district"),
-            "salesOffice": data.get("sales_office"),
             "transportationZone": data.get("transportation_zone")
         }
     }
@@ -197,6 +215,9 @@ def create_sap_customer_confirm(data):
         "customerName": data.get("customer_name"),
         "businessName": data.get("business_name"),
         "trNumber": data.get("tr_number"),
+        "customerType": data.get("customer_type"),
+        "IDType": data.get("id_type"),
+        "IDNumber": data.get("id_number"),
         "tradeLicense": data.get("custom_trade_license_no"),
         "tradeLicenseDate": _format_sap_date(data.get("trade_license_expiry")),
 
@@ -213,10 +234,15 @@ def create_sap_customer_confirm(data):
             "mobileNo": data.get("mobile_no"),
         },
 
+        "salesArea":{
+            "SalesOrg": data.get("sales_organization"),
+            "Div": data.get("division"),
+            "DisChannel": data.get("distribution_channel"),
+        },
+
         "sales": {
             "customerGroup": data.get("customer_group"),
             "salesDistrict": data.get("sales_district"),
-            "salesOffice": data.get("sales_office"),
             "transportationZone": data.get("transportation_zone")
         }
     }
@@ -268,10 +294,14 @@ def create_sap_customer_confirm(data):
 # SAP CUSTOMER ACTIVATION
 # =========================================================
 
-SAP_CUSTOMER_ACTIVATION_URL = "https://prdapi.jaleelholdings.com/RESTAdapter/sap/customer/activation"
 
 
-def send_customer_activation_to_sap(customer_code, company_code):
+def send_customer_activation_to_sap(
+    customer_code,
+    sales_organization=None,
+    distribution_channel=None,
+    division=None,
+):
     """
     Send customer activation data to SAP.
 
@@ -281,7 +311,11 @@ def send_customer_activation_to_sap(customer_code, company_code):
 
     payload = {
         "customercode": customer_code,
-        "Companycode": company_code,
+        "salesArea": {
+            "SalesOrg": sales_organization,
+            "Div": division,
+            "DisChannel": distribution_channel,
+        },
     }
 
     try:
@@ -302,10 +336,9 @@ def send_customer_activation_to_sap(customer_code, company_code):
 
         try:
             sap_data = response.json()
+            print("SAP ACTIVATION RESPONSE:", sap_data)
         except ValueError:
-            sap_data = {
-                "raw_response": response.text
-            }
+            sap_data = {"raw_response": response.text}
 
         return {
             "success": response.ok,
@@ -314,21 +347,15 @@ def send_customer_activation_to_sap(customer_code, company_code):
         }
 
     except Exception as e:
-        # IMPORTANT:
-        # SAP failure should NOT stop the customer from
-        # being saved in the Activate Customer DocType.
-
         frappe.log_error(
-            frappe.get_traceback(),
-            "SAP Customer Activation Error"
+            title="SAP Customer Activation Error",
+            message=frappe.get_traceback(),
         )
 
         return {
             "success": False,
             "status_code": 500,
-            "data": {
-                "error": str(e)
-            },
+            "data": {"error": str(e)},
         }
 
 
@@ -352,7 +379,8 @@ def search_sap_customer(
     Multiple fields can also be provided.
     """
 
-    sap_url = "https://prdapi.jaleelholdings.com/RESTAdapter/sap/customer/customerdetails"
+    
+    print("url:", SAP_CUSTOMER_SEARCH_URL)
 
     # Clean input
     customerName = (customerName or "").strip()
@@ -415,7 +443,7 @@ def search_sap_customer(
     try:
 
         response = requests.post(
-            sap_url,
+            SAP_CUSTOMER_SEARCH_URL,
             json=payload,
             headers={
                 "Content-Type": "application/json",
@@ -534,7 +562,12 @@ def search_sap_customer(
 # =========================================================
 
 @frappe.whitelist(methods=["POST"])
-def activate_customer(customer_code, company_code):
+def activate_customer(
+    customer_code=None,
+    sales_organization=None,
+    distribution_channel=None,
+    division=None,
+):
     try:
 
         # =====================================================
@@ -542,20 +575,40 @@ def activate_customer(customer_code, company_code):
         # =====================================================
 
         customer_code = (customer_code or "").strip()
-        company_code = (company_code or "").strip()
+        sales_organization = (sales_organization or "").strip()
+        distribution_channel = (distribution_channel or "").strip()
+        division = (division or "").strip()
 
         # =====================================================
         # VALIDATION
         # =====================================================
 
-        if not customer_code or not company_code:
-
+        if not customer_code:
             frappe.local.response["http_status_code"] = 400
-
             return {
                 "status_code": 400,
-                "message": "Customer Code and Company Code are required.",
+                "message": "Customer Code is required.",
             }
+
+        missing = [
+            label
+            for label, value in [
+                ("Sales Organization", sales_organization),
+                ("Distribution Channel", distribution_channel),
+                ("Division", division),
+            ]
+            if not value
+        ]
+
+        if missing:
+            frappe.local.response["http_status_code"] = 400
+            return {
+                "status_code": 400,
+                "message": f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} required.",
+            }
+        denied = _sales_org_denied(sales_organization)
+        if denied:
+            return denied
 
         # =====================================================
         # SAVE TO ACTIVATE CUSTOMER DOCTYPE
@@ -564,11 +617,12 @@ def activate_customer(customer_code, company_code):
         doc = frappe.get_doc({
             "doctype": "Activate Customer",
             "customer_code": customer_code,
-            "company_code": company_code,
+            "sales_organization": sales_organization,
+            "distribution_channel": distribution_channel,
+            "division": division,
         })
 
         doc.insert(ignore_permissions=True)
-
         frappe.db.commit()
 
         print("ACTIVATE CUSTOMER SAVED:", doc.name)
@@ -579,8 +633,20 @@ def activate_customer(customer_code, company_code):
 
         sap_response = send_customer_activation_to_sap(
             customer_code,
-            company_code,
+            sales_organization,
+            distribution_channel,
+            division,
         )
+
+        doc.db_set(
+            {
+                "status": (_get_sap_status(sap_response) or "").strip().upper(),
+                "sap_message": _get_sap_message(sap_response),
+                "sap_response": json.dumps(sap_response, indent=2, ensure_ascii=False),
+            },
+            update_modified=True,
+        )
+        frappe.db.commit()
 
         # =====================================================
         # RETURN SUCCESS
@@ -592,15 +658,19 @@ def activate_customer(customer_code, company_code):
             "data": {
                 "name": doc.name,
                 "customer_code": customer_code,
-                "company_code": company_code,
+                "sales_organization": sales_organization,
+                "distribution_channel": distribution_channel,
+                "division": division,
             },
             "sap_response": sap_response,
         }
 
     except Exception:
+        print("ACTIVATE CUSTOMER ERROR:\n", frappe.get_traceback())
+
         frappe.log_error(
-            frappe.get_traceback(),
-            "Activate Customer Error"
+            title="Activate Customer Error",
+            message=frappe.get_traceback(),
         )
 
         frappe.local.response["http_status_code"] = 500
@@ -784,6 +854,10 @@ def get_customer_groups(search=None):
 @frappe.whitelist(methods=["POST"])
 def create_customer(**kwargs):
     try:
+        denied = _sales_org_denied(kwargs.get("sales_organization"))
+        if denied:
+            return denied
+
         cust_group = frappe.db.get_value("Customer Group", kwargs.get("customer_group"), "customer_group_name")
         duplicate = frappe.db.exists(
             "Customer Registration",
@@ -794,6 +868,8 @@ def create_customer(**kwargs):
                 "tr_number": kwargs.get("tr_number"),
                 "trade_licence_number": kwargs.get("custom_trade_license_no"),
                 "trade_license_expiry": kwargs.get("trade_license_expiry"),
+                "id_type": kwargs.get("id_type"),
+                "id_number": kwargs.get("id_number"),
                 "street": kwargs.get("custom_street"),
                 "area": kwargs.get("custom_area"),
                 "emirate_region": kwargs.get("custom_region"),
@@ -802,8 +878,11 @@ def create_customer(**kwargs):
                 "transportation_zone": kwargs.get("transportation_zone"),
                 "customer_group": cust_group,
                 "sales_district": kwargs.get("sales_district"),
-                "sales_office": kwargs.get("sales_office"),
-                "mobile_no": kwargs.get("mobile_no")
+                "mobile_no": kwargs.get("mobile_no"),
+                "sales_organization": kwargs.get("sales_organization"),
+                "distribution_channel": kwargs.get("distribution_channel"),
+                "division": kwargs.get("division")
+
             },
         )
 
@@ -826,6 +905,8 @@ def create_customer(**kwargs):
             "tr_number": kwargs.get("tr_number"),
             "trade_licence_number": kwargs.get("custom_trade_license_no"),
             "trade_license_expiry": kwargs.get("trade_license_expiry"),
+            "id_type": kwargs.get("id_type"),
+            "id_number": kwargs.get("id_number"),
             "address": kwargs.get("address"),
             "street": kwargs.get("custom_street"),
             "area": kwargs.get("custom_area"),
@@ -837,10 +918,12 @@ def create_customer(**kwargs):
             "transportation_zone": kwargs.get("transportation_zone"),
             "customer_group": cust_group,
             "sales_district": kwargs.get("sales_district"),
-            "sales_office": kwargs.get("sales_office"),
             "custom_customer_code": kwargs.get("customer_code"),
             "custom_company_code": kwargs.get("company_code"),
-            "mobile_no": kwargs.get("mobile_no")
+            "mobile_no": kwargs.get("mobile_no"),
+            "sales_organization": kwargs.get("sales_organization"),
+            "distribution_channel": kwargs.get("distribution_channel"),
+            "division": kwargs.get("division"),
         })
 
         doc.insert(ignore_permissions=True)
@@ -1082,7 +1165,7 @@ def create_customer(**kwargs):
 
 
 @frappe.whitelist(methods=["GET"])
-def get_customer_list(page=1, page_size=20, search=None):
+def get_customer_list(page=1, page_size=20, search=None, status_filter="all"):
     try:
         page = int(page)
         page_size = int(page_size)
@@ -1094,9 +1177,40 @@ def get_customer_list(page=1, page_size=20, search=None):
             page_size = 20
 
         offset = (page - 1) * page_size
+        status_filter = (status_filter or "all").strip().lower()
+
+        # ---------------------------------------------------------
+        # Extended customers come from Activate Customer
+        # ---------------------------------------------------------
+
+        if status_filter == "extended":
+            return _get_extended_customer_list(page, page_size, offset, search)
 
         filters = {}
         or_filters = []
+
+        # ---------------------------------------------------------
+        # SAP status filter
+        # ---------------------------------------------------------
+
+        if status_filter == "success":
+            filters["status"] = "S"
+        elif status_filter == "failed":
+            filters["status"] = ["in", ["E", "W", "A", "I"]]
+
+        # ---------------------------------------------------------
+        # Only the user's allowed sales organizations
+        # ---------------------------------------------------------
+
+        if "System Manager" not in frappe.get_roles():
+            allowed = get_allowed_sales_org_names()
+            if not allowed:
+                return _empty_customer_list(page, page_size)
+            filters["sales_organization"] = ["in", allowed]
+
+        # ---------------------------------------------------------
+        # Search
+        # ---------------------------------------------------------
 
         if search:
             search = search.strip()
@@ -1110,6 +1224,8 @@ def get_customer_list(page=1, page_size=20, search=None):
                     ["business_name", "like", like_search],
                     ["trade_licence_number", "like", like_search],
                     ["tr_number", "like", like_search],
+                    ["id_type", "like", like_search],
+                    ["id_number", "like", like_search],
                     ["street", "like", like_search],
                     ["area", "like", like_search],
                     ["emirate_region", "like", like_search],
@@ -1122,6 +1238,9 @@ def get_customer_list(page=1, page_size=20, search=None):
                     ["sales_office", "like", like_search],
                     ["status", "like", like_search],
                     ["custom_customer_code", "like", like_search],
+                    ["sales_organization", "like", like_search],
+                    ["distribution_channel", "like", like_search],
+                    ["division", "like", like_search],
                 ]
 
         # ---------------------------------------------------------
@@ -1152,7 +1271,12 @@ def get_customer_list(page=1, page_size=20, search=None):
                 "customer_details",
                 "status",
                 "trade_license_expiry",
+                "id_type",
+                "id_number",
                 "custom_customer_code",
+                "sales_organization",
+                "distribution_channel",
+                "division",
             ],
             order_by="creation desc",
             limit_start=offset,
@@ -1163,14 +1287,14 @@ def get_customer_list(page=1, page_size=20, search=None):
         # Count
         # ---------------------------------------------------------
 
-        all_data = frappe.get_all(
-            "Customer Registration",
-            filters=filters,
-            or_filters=or_filters,
-            fields=["name"],
+        total = len(
+            frappe.get_all(
+                "Customer Registration",
+                filters=filters,
+                or_filters=or_filters,
+                fields=["name"],
+            )
         )
-
-        total = len(all_data)
 
         # ---------------------------------------------------------
         # Response
@@ -1188,22 +1312,224 @@ def get_customer_list(page=1, page_size=20, search=None):
         }
 
     except Exception:
-        error = frappe.get_traceback()
-
-        frappe.log_error(
-            error,
-            "Get Customer List Error"
-        )
-
+        frappe.log_error(frappe.get_traceback(), "Get Customer List Error")
         frappe.local.response["http_status_code"] = 500
 
         return {
             "status_code": 500,
-            "message": str(error),
+            "message": "Internal Server Error. Please contact Administrator.",
             "count": 0,
             "data": [],
         }
 
+
+def _empty_customer_list(page, page_size):
+    return {
+        "status_code": 200,
+        "message": "success",
+        "page": page,
+        "page_size": page_size,
+        "total": 0,
+        "total_pages": 0,
+        "count": 0,
+        "data": [],
+    }
+
+
+def _as_dict(value):
+    """SAP sometimes returns a single object, sometimes a list. Always return one dict."""
+    if isinstance(value, list):
+        return value[0] if value and isinstance(value[0], dict) else {}
+    return value if isinstance(value, dict) else {}
+
+
+def _as_list(value):
+    if isinstance(value, list):
+        return [v for v in value if isinstance(v, dict)]
+    return [value] if isinstance(value, dict) else []
+
+
+def _first(*values):
+    """First non-empty value, as a string."""
+    for v in values:
+        if v is not None and str(v).strip() != "":
+            return str(v).strip()
+    return ""
+
+
+def _sap_customer_from_saved_response(raw):
+    """
+    Activate Customer saves: { success, status_code, data: <SAP body> }
+    SAP body:               { data: <customer>, status, code, message }
+    Returns the <customer> dict, or {}.
+    """
+    try:
+        wrapper = json.loads(raw) if isinstance(raw, str) else (raw or {})
+    except ValueError:
+        return {}
+
+    sap_body = _as_dict(wrapper.get("data"))
+    return _as_dict(sap_body.get("data"))
+
+
+def _matching_sales_area(customer, sales_org, channel, division):
+    """Pick the custom_distribution_channel row for the activated sales area."""
+    rows = _as_list(customer.get("custom_distribution_channel"))
+
+    for row in rows:
+        if (
+            str(row.get("salesorganization") or "").strip() == str(sales_org or "").strip()
+            and str(row.get("dccode") or "").strip() == str(channel or "").strip()
+            and str(row.get("division") or "").strip() == str(division or "").strip()
+        ):
+            return row
+
+    # Fallback: same sales organization, any channel/division
+    for row in rows:
+        if str(row.get("salesorganization") or "").strip() == str(sales_org or "").strip():
+            return row
+
+    return rows[0] if rows else {}
+
+
+def _get_extended_customer_list(page, page_size, offset, search=None):
+    """Customers successfully extended from the Activate Customer page (SAP status S)."""
+    filters = {"status": "S"}
+
+    if "System Manager" not in frappe.get_roles():
+        allowed = get_allowed_sales_org_names()
+        if not allowed:
+            return _empty_customer_list(page, page_size)
+        filters["sales_organization"] = ["in", allowed]
+
+    or_filters = []
+    if search and search.strip():
+        like = f"%{search.strip()}%"
+        or_filters = [
+            ["customer_code", "like", like],
+            ["sales_organization", "like", like],
+            ["distribution_channel", "like", like],
+            ["division", "like", like],
+            ["sap_message", "like", like],
+        ]
+
+    rows = frappe.get_all(
+        "Activate Customer",
+        filters=filters,
+        or_filters=or_filters,
+        fields=[
+            "name",
+            "customer_code",
+            "sales_organization",
+            "distribution_channel",
+            "division",
+            "sap_response",
+            "creation",
+        ],
+        order_by="creation desc",
+        limit_start=offset,
+        limit_page_length=page_size,
+    )
+
+    total = len(
+        frappe.get_all(
+            "Activate Customer",
+            filters=filters,
+            or_filters=or_filters,
+            fields=["name"],
+        )
+    )
+
+    # Registration details for customers that were also registered in this system
+    codes = [r.customer_code for r in rows if r.customer_code]
+    registered = {}
+
+    if codes:
+        for c in frappe.get_all(
+            "Customer Registration",
+            filters={"custom_customer_code": ["in", codes]},
+            fields=[
+                "name",
+                "customer_name",
+                "customer_type",
+                "business_name",
+                "tr_number",
+                "trade_licence_number",
+                "street",
+                "area",
+                "emirate_region",
+                "city",
+                "email_id",
+                "po_box",
+                "transportation_zone",
+                "customer_group",
+                "sales_district",
+                "sales_office",
+                "custom_customer_code",
+            ],
+        ):
+            registered.setdefault(c.custom_customer_code, c)
+
+    data = []
+    for r in rows:
+        reg = registered.get(r.customer_code) or {}
+
+        # Details returned by SAP when the customer was activated
+        sap = _sap_customer_from_saved_response(r.sap_response)
+        addr = _as_dict(sap.get("addr_list"))
+        contact = _as_dict(sap.get("contact_list"))
+        area_row = _matching_sales_area(
+            sap, r.sales_organization, r.distribution_channel, r.division
+        )
+
+        # SAP data first (it is the latest), registration data as fallback
+        data.append({
+            "name": reg.get("name"),  # only set if registered here (enables Edit)
+            "custom_customer_code": r.customer_code,
+            "customer_name": _first(sap.get("customer_name"), reg.get("customer_name")),
+            "business_name": _first(
+                sap.get("custom_customer_name_a"),
+                sap.get("custom_customer_name_b"),
+                reg.get("business_name"),
+            ),
+            "customer_type": _first(sap.get("customer_type"), reg.get("customer_type")),
+            "tr_number": _first(sap.get("custom_vat_reg_no"), sap.get("tax_id"), reg.get("tr_number")),
+            "trade_licence_number": _first(
+                sap.get("custom_trade_license_no"), reg.get("trade_licence_number")
+            ),
+            "street": _first(addr.get("address_line1"), addr.get("custom_street"), reg.get("street")),
+            "area": _first(addr.get("address_line2"), addr.get("county"), reg.get("area")),
+            "emirate_region": _first(addr.get("emirate"), addr.get("state"), reg.get("emirate_region")),
+            "city": _first(addr.get("city"), reg.get("city")),
+            "email_id": _first(
+                sap.get("email_id"), addr.get("email_id"), contact.get("email_id"), reg.get("email_id")
+            ),
+            "mobile_no": _first(sap.get("mobile_no"), contact.get("mobile_no")),
+            "po_box": _first(addr.get("custom_po_box_no"), reg.get("po_box")),
+            "transportation_zone": _first(
+                addr.get("custom_transportation_zone_code"), reg.get("transportation_zone")
+            ),
+            "customer_group": _first(area_row.get("customergroupcode"), reg.get("customer_group")),
+            "sales_district": _first(area_row.get("salesdistrictcode"), reg.get("sales_district")),
+            "sales_office": _first(area_row.get("sales_office"), reg.get("sales_office")),
+            "sales_organization": r.sales_organization,
+            "distribution_channel": r.distribution_channel,
+            "division": r.division,
+            "status": "S",
+            "is_extended": 1,
+            "extended_on": r.creation,
+        })
+
+    return {
+        "status_code": 200,
+        "message": "success",
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "total_pages": (total + page_size - 1) // page_size,
+        "count": len(data),
+        "data": data,
+    }
 
 def resolve_customer_group_code(value):
     """
@@ -1230,6 +1556,8 @@ CUSTOMER_UPDATE_FIELD_MAP = {
     "tr_number": "tr_number",
     "custom_trade_license_no": "trade_licence_number",
     "trade_license_expiry": "trade_license_expiry",
+    "id_type": "id_type",
+    "id_number": "id_number",
     "address": "address",
     "custom_street": "street",
     "custom_area": "area",
@@ -1241,9 +1569,11 @@ CUSTOMER_UPDATE_FIELD_MAP = {
     "transportation_zone": "transportation_zone",
     "customer_group": "customer_group",
     "sales_district": "sales_district",
-    "sales_office": "sales_office",
     "customer_code": "custom_customer_code",
     "company_code": "custom_company_code",
+    "sales_organization": "sales_organization",
+    "distribution_channel": "distribution_channel",
+    "division": "division",
 }
 
 
@@ -1260,6 +1590,16 @@ def update_customer(**kwargs):
             }
 
         doc = frappe.get_doc("Customer Registration", name)
+
+        denied = _sales_org_denied(doc.sales_organization)
+        if denied:
+            return denied
+
+        # ...and to the new one, if it is being changed
+        if "sales_organization" in kwargs:
+            denied = _sales_org_denied((kwargs.get("sales_organization") or "").strip())
+            if denied:
+                return denied
 
         # Only update fields the frontend actually sent,
         # so fields missing from the form are not wiped out.
@@ -1406,3 +1746,324 @@ def get_site_code(search=None):
             "count": 0,
             "data": [],
         }
+
+
+
+@frappe.whitelist(methods=["GET"])
+def get_id_types(search=None):
+    """
+    Fetch all ID Type master records.
+
+    Optional Parameters
+    -------------------
+    search : str
+        Filter ID types by name or id_type.
+
+    Returns
+    -------
+    {
+        "status_code": 200,
+        "message": "success",
+        "count": <int>,
+        "data": [
+            {
+                "name": "Passport",
+                "id_type": "Passport"
+            },
+            ...
+        ]
+    }
+    """
+
+    try:
+        or_filters = []
+
+        if search:
+            or_filters = [
+                ["ID TYPE", "name", "like", f"%{search}%"],
+                ["ID TYPE", "id_type", "like", f"%{search}%"],
+            ]
+
+        data = frappe.db.get_all(
+            "ID TYPE",
+            or_filters=or_filters,
+            fields=["name", "id_type"],
+            order_by="id_type asc",
+        )
+
+        return {
+            "status_code": 200,
+            "message": "success",
+            "count": len(data),
+            "data": data,
+        }
+
+    except Exception:
+        frappe.log_error(
+            frappe.get_traceback(),
+            "Get ID Types Error"
+        )
+
+        frappe.local.response["http_status_code"] = 500
+
+        return {
+            "status_code": 500,
+            "message": "Internal Server Error. Please contact Administrator.",
+            "count": 0,
+            "data": [],
+        }
+
+
+@frappe.whitelist(methods=["GET"])
+def get_sales_organization(search=None):
+    """
+    Fetch all Sales Organization master records.
+
+    Optional Parameters
+    -------------------
+    search : str
+        Filter Sales Organizations by name or sales_organization.
+
+    Returns
+    -------
+    {
+        "status_code": 200,
+        "message": "success",
+        "count": <int>,
+        "data": [
+            {
+                "name": "1000",
+                "sales_organization": "1000"
+            },
+            ...
+        ]
+    }
+    """
+
+    try:
+        or_filters = []
+
+        if search:
+            or_filters = [
+                ["Sales Organization", "name", "like", f"%{search}%"],
+                ["Sales Organization", "sales_organization", "like", f"%{search}%"],
+            ]
+
+        data = frappe.db.get_all(
+            "Sales Organization",
+            or_filters=or_filters,
+            fields=["name", "sales_organization"],
+            order_by="sales_organization asc",
+        )
+
+        return {
+            "status_code": 200,
+            "message": "success",
+            "count": len(data),
+            "data": data,
+        }
+
+    except Exception:
+        frappe.log_error(
+            frappe.get_traceback(),
+            "Get Sales Organization Error"
+        )
+
+        frappe.local.response["http_status_code"] = 500
+
+        return {
+            "status_code": 500,
+            "message": "Internal Server Error. Please contact Administrator.",
+            "count": 0,
+            "data": [],
+        }
+
+
+
+@frappe.whitelist(methods=["GET"])
+def get_distribution_channel(search=None):
+    """
+    Fetch all Distribution Channel master records.
+
+    Optional Parameters
+    -------------------
+    search : str
+        Filter Distribution Channels by name or distribution_channel.
+
+    Returns
+    -------
+    {
+        "status_code": 200,
+        "message": "success",
+        "count": <int>,
+        "data": [
+            {
+                "name": "10",
+                "distribution_channel": "10"
+            },
+            ...
+        ]
+    }
+    """
+
+    try:
+        or_filters = []
+
+        if search:
+            or_filters = [
+                ["Distribution Channel", "name", "like", f"%{search}%"],
+                ["Distribution Channel", "distribution_channel", "like", f"%{search}%"],
+            ]
+
+        data = frappe.db.get_all(
+            "Distribution Channel",
+            or_filters=or_filters,
+            fields=["name", "distribution_channel"],
+            order_by="distribution_channel asc",
+        )
+
+        return {
+            "status_code": 200,
+            "message": "success",
+            "count": len(data),
+            "data": data,
+        }
+
+    except Exception:
+        frappe.log_error(
+            frappe.get_traceback(),
+            "Get Distribution Channel Error"
+        )
+
+        frappe.local.response["http_status_code"] = 500
+
+        return {
+            "status_code": 500,
+            "message": "Internal Server Error. Please contact Administrator.",
+            "count": 0,
+            "data": [],
+        }
+
+
+
+@frappe.whitelist(methods=["GET"])
+def get_division(search=None):
+    """
+    Fetch all Division master records.
+
+    Optional Parameters
+    -------------------
+    search : str
+        Filter Divisions by name or division.
+
+    Returns
+    -------
+    {
+        "status_code": 200,
+        "message": "success",
+        "count": <int>,
+        "data": [
+            {
+                "name": "00",
+                "division": "00"
+            },
+            ...
+        ]
+    }
+    """
+
+    try:
+        or_filters = []
+
+        if search:
+            or_filters = [
+                ["Division", "name", "like", f"%{search}%"],
+                ["Division", "division", "like", f"%{search}%"],
+            ]
+
+        data = frappe.db.get_all(
+            "Division",
+            or_filters=or_filters,
+            fields=["name", "division"],
+            order_by="division asc",
+        )
+
+        return {
+            "status_code": 200,
+            "message": "success",
+            "count": len(data),
+            "data": data,
+        }
+
+    except Exception:
+        frappe.log_error(
+            frappe.get_traceback(),
+            "Get Division Error"
+        )
+
+        frappe.local.response["http_status_code"] = 500
+
+        return {
+            "status_code": 500,
+            "message": "Internal Server Error. Please contact Administrator.",
+            "count": 0,
+            "data": [],
+        }
+
+
+@frappe.whitelist(methods=["GET"])
+def has_site_code_access():
+    return {
+        "has_access": "Customer Site Code Access" in frappe.get_roles(),
+    }
+
+
+def get_allowed_sales_org_names(user=None):
+    user = user or frappe.session.user
+    if not frappe.db.exists("User Sales Org Mapping", user):
+        return []
+
+    doc = frappe.get_doc("User Sales Org Mapping", user)
+    return [row.sales_organization for row in doc.sales_organizations if row.allowed]
+
+
+def _sales_org_denied(sales_org):
+    if "System Manager" in frappe.get_roles():
+        return None
+
+    if not sales_org or sales_org not in get_allowed_sales_org_names():
+        frappe.local.response["http_status_code"] = 403
+        return {
+            "status_code": 403,
+            "message": "You are not allowed to use this Sales Organization.",
+        }
+    return None
+
+
+@frappe.whitelist()
+def get_user_sales_organizations(search=""):
+    filters = {}
+
+    if "System Manager" not in frappe.get_roles():
+        names = get_allowed_sales_org_names()
+        if not names:
+            return {"data": []}
+        filters["name"] = ["in", names]
+
+    or_filters = None
+    if search:
+        or_filters = [
+            ["name", "like", f"%{search}%"],
+            ["sales_organization", "like", f"%{search}%"],
+        ]
+
+    data = frappe.get_all(
+        "Sales Organization",
+        filters=filters,
+        or_filters=or_filters,
+        fields=["name", "sales_organization"],
+        order_by="name asc",
+    )
+    return {"data": data}
+
+    

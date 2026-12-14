@@ -102,5 +102,18 @@
   "subject": "J-Reflect: your {{ year }} evaluation is complete",
   "template_name": "J-Reflect Evaluation Completed",
   "variables": "employee_name - the employee\nyear - appraisal year\nrating - final HR rating out of 5\nrating_label, rating_definition - the rating band and its meaning\npip - true when a PIP was recommended\nhistory_url - link to My Evaluation History"
+ },
+ {
+  "body": "<div style=\"font-family: Arial, sans-serif; font-size: 14px; color: #333;\">\n<p>Dear {{ distributor_name }} Team,</p>\n<p>Greetings from Jaleel Stratex!</p>\n<p>Please find attached the approved Local Sales Promotion (LSP) details for {{ month }} {{ year }} for your reference and necessary action.{% if mid_month %} This is a Mid-Month Addition: the attachment has only the promotions added to the {{ brand }} LSP.{% endif %}</p>\n<p>The attachment includes the applicable promotion details covering Trade Expenses, Display Activities, and Incentive Schemes.</p>\n<p>Kindly review the details and coordinate with the respective team for execution as per the approved plan.</p>\n<p>For any clarification or queries, please feel free to contact the respective Brand Manager.</p>\n<p>Thank you for your continued support and cooperation.</p>\n<p>Best regards,<br>Jaleel Stratex Team<br>Jaleel Holdings LLC</p>\n</div>\n",
+  "description": "Sent to the distributor (LSP Distributor: To, CC; the Brand Manager in CC) when an LSP is approved, with the distributor Excel attached. Also sent from the LSP Portal with \"Send to distributor\".",
+  "docstatus": 0,
+  "doctype": "JH Email Template",
+  "enabled": 1,
+  "modified": "2026-12-11 12:00:00.000000",
+  "module": "General",
+  "name": "LSP Approved to Distributor",
+  "subject": "Approved Local Sales Promotion (LSP) – {{ month }} {{ year }} – {{ brand }}{% if mid_month %} – Mid-Month Addition{% endif %}",
+  "template_name": "LSP Approved to Distributor",
+  "variables": "distributor_name, month (e.g. December), year, region, brand, lsp (LSP number), mid_month (true for a Mid-Month Addition)"
  }
 ]

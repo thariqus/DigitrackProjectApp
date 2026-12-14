@@ -1,0 +1,128 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "hash",
+ "creation": "2026-12-11 10:24:29.536656",
+ "description": "Distributor of each Region and Brand. An approved LSP is emailed to its distributor as an Excel file.",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "country",
+  "brand",
+  "distributor_name",
+  "disabled",
+  "section_email",
+  "email_to",
+  "column_break_email",
+  "email_cc"
+ ],
+ "fields": [
+  {
+   "fieldname": "country",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Region",
+   "options": "LSP Region",
+   "reqd": 1
+  },
+  {
+   "fieldname": "brand",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Brand",
+   "options": "LSP Brand",
+   "reqd": 1
+  },
+  {
+   "fieldname": "distributor_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Distributor",
+   "reqd": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "label": "Disabled"
+  },
+  {
+   "fieldname": "section_email",
+   "fieldtype": "Section Break",
+   "label": "Email"
+  },
+  {
+   "description": "Distributor email addresses, one per line or separated by commas. The approved LSP is not emailed while this is empty.",
+   "fieldname": "email_to",
+   "fieldtype": "Small Text",
+   "label": "To"
+  },
+  {
+   "fieldname": "column_break_email",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Copied on every email to this distributor, e.g. the LSP Support mailbox. The LSP's Brand Manager is always copied.",
+   "fieldname": "email_cc",
+   "fieldtype": "Small Text",
+   "label": "CC"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-11 11:16:32.473648",
+ "modified_by": "Administrator",
+ "module": "JH Digitrack",
+ "name": "LSP Distributor",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "LSP Support",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "LSP DGM"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "LSP Brand Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "country,brand",
+ "show_title_field_in_link": 1,
+ "sort_field": "country",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "distributor_name",
+ "track_changes": 1
+}

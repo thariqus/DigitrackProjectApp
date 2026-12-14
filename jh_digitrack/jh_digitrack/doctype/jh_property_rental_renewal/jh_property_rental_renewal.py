@@ -98,8 +98,10 @@ class JHPropertyRentalRenewal(Document):
 
 	def validate_dates(self):
 		is_draft = self.is_new() or (self.workflow_state or "Draft") == "Draft"
-		if is_draft and self.renewal_from and getdate(self.renewal_from) < getdate(today()):
-			frappe.throw(_("Renewal From date cannot be in the past."))
+		# Renewal From may be in the past (overdue properties); Renewal To must not be,
+		# otherwise the property stays overdue after completion and drops out of reminders.
+		if is_draft and self.renewal_to and getdate(self.renewal_to) < getdate(today()):
+			frappe.throw(_("Renewal To date cannot be in the past."))
 
 		if self.renewal_from and self.renewal_to:
 			if getdate(self.renewal_to) <= getdate(self.renewal_from):

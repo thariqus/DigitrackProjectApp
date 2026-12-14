@@ -11,6 +11,7 @@ import {
   LuCircleCheckBig,
   LuRotateCcw,
   LuX,
+  LuStore
 } from "react-icons/lu";
 
 import {
@@ -21,6 +22,10 @@ import {
   useCustomerGroups,
   useSalesDistricts,
   useEmirates,
+  useIdTypes,
+  useDistributionChannel,
+  useDivision,
+  useUserSalesOrganizations,
 } from "../PropertyAutomation/hooks/useCustomerApi";
 
 import { CustomerPayload } from "../PropertyAutomation/api/CustomerApi";
@@ -53,6 +58,12 @@ const FIELDS = [
     ],
   },
   {
+    key: "elnvoice_Data",
+    label: "elnvoice Data",
+    type: "section",
+    icon: LuFileText,
+  },
+  {
     key: "tr_number",
     label: "TR Number",
     icon: LuUser,
@@ -67,11 +78,23 @@ const FIELDS = [
     icon: LuFileText,
     placeholder: "e.g. 123456",
   },
-  {
+   {
     key: "trade_license_expiry",
     label: "Trade License Expiry Date",
     icon: LuFileText,
     type: "date",
+  },
+   {
+    key: "id_type",
+    label: "ID Type",
+    type: "select",
+    icon: LuFileText,
+  },
+  {
+    key: "id_number",
+    label: "ID Number",
+    icon: LuHash,
+    placeholder: "e.g. 784-1990-1234567-1",
   },
   {
     key: "address",
@@ -157,10 +180,30 @@ const FIELDS = [
     options: [{ value: "", label: "Select Sales District" }],
   },
   {
-    key: "sales_office",
-    label: "Sales Office",
-    icon: LuHash,
-    placeholder: "e.g. abcd",
+    key: "sales_area",
+    label: "Sales Area",
+    type: "section",
+    icon: LuStore,
+  },
+  {
+    key: "sales_organization",
+    label: "Sales Organization",
+    type: "select",
+    icon: LuUser,
+    required: true,
+  },
+  {
+    key: "distribution_channel",
+    label: "Distribution Channel",
+    type: "select",
+    icon: LuUser,
+    required: true,
+  },
+    {
+    key: "division",
+    label: "Division",
+    type: "select",
+    icon: LuUser,
     required: true,
   },
 ];
@@ -712,11 +755,12 @@ function ResultModal({
   );
 }
 
-const isFieldRequired = (field, values) => {
+const isFieldRequired = (field, values, trTlExempt = false) => {
   if (field.key === "trade_license_expiry") {
     return Boolean(values.custom_trade_license_no?.trim());
   }
   if (field.key === "tr_number" || field.key === "custom_trade_license_no") {
+    if (trTlExempt) return false;
     return values.customer_type === "B2B" || Boolean(field.required);
   }
   return Boolean(field.required);
@@ -749,9 +793,23 @@ function RegisterCustomer() {
   // Whether the current notice is about the TR Number (focus it on close).
   const focusTrOnCloseRef = useRef(false);
 
+  const { data: salesOrganizations = [] } = useUserSalesOrganizations();
+
   // =========================================================
   // SHOW NOTICE (validation and registration messages)
   // =========================================================
+
+
+  // Customer groups where TR Number and Trade License Number are optional
+const EXEMPT_CUSTOMER_GROUPS = ["68"];
+
+// The dropdown stores the group's record ID; this returns its code (e.g. "68")
+const getCustomerGroupCode = (value, groups) => {
+  const group = groups.find((g) => g.name === value);
+  return String(group?.customer_group_name ?? value ?? "").trim();
+};
+
+
 
   const showNotice = (
     message,
@@ -815,6 +873,8 @@ function RegisterCustomer() {
         tr_number: customer.tr_number || "",
         custom_trade_license_no: customer.trade_licence_number || "",
         trade_license_expiry: customer.trade_license_expiry || "",
+        id_type: customer.id_type || "",
+        id_number: customer.id_number || "",
         address: customer.address || "",
         custom_street: customer.street || "",
         custom_area: customer.area || "",
@@ -824,10 +884,12 @@ function RegisterCustomer() {
         mobile_no: customer.mobile_no || "",
         po_box: customer.po_box || "",
         transportation_zone: customer.transportation_zone || "",
-        customer_group:
-          customer.customer_group || customer.custom_customer_group || "",
+        customer_group:customer.customer_group || customer.custom_customer_group || "",
         sales_district: customer.sales_district || "",
-        sales_office: customer.sales_office || "",
+        sales_organization: customer.sales_organization || "",
+        distribution_channel: customer.distribution_channel || "",
+        division: customer.division || "",
+
       });
 
       resetCreateCustomer();
@@ -851,6 +913,13 @@ function RegisterCustomer() {
   const { data: customerGroups = [] } = useCustomerGroups();
   const { data: salesDistrict = [] } = useSalesDistricts();
   const { data: emirates = [] } = useEmirates();
+  const { data: idTypes = [] } = useIdTypes();
+  const { data: distributionChannels = [] } = useDistributionChannel();
+  const { data: divisions = [] } = useDivision();
+    // Customer group 68: TR Number and Trade License Number are optional
+  const isTrTlExempt = EXEMPT_CUSTOMER_GROUPS.includes(
+    getCustomerGroupCode(form.customer_group, customerGroups)
+  );
 
   // =========================================================
   // EDIT MODE: MAP STORED CUSTOMER GROUP → DROPDOWN VALUE
@@ -925,6 +994,21 @@ function RegisterCustomer() {
           : emirate.name;
       }
 
+      case "id_type": {
+        const idType = idTypes.find((t) => t.name === value);
+        return idType ? idType.id_type || idType.name : value;
+      }
+
+      case "sales_organization": {
+        const org = salesOrganizations.find((o) => o.name === value);
+        return org ? org.sales_organization || org.name : value;
+      }
+
+      case "distribution_channel": {
+        const channel = distributionChannels.find((c) => c.name === value);
+        return channel ? channel.distribution_channel || channel.name : value;
+      }
+
       case "sales_district": {
         const district = salesDistrict.find(
           (d) => d.sales_district_code === value
@@ -932,6 +1016,11 @@ function RegisterCustomer() {
         return district
           ? `${district.sales_district_code} - ${district.sales_district_title}`
           : value;
+      }
+
+      case "division": {
+        const div = divisions.find((d) => d.name === value);
+        return div ? div.division || div.name : value;
       }
 
       default:
@@ -979,6 +1068,44 @@ function RegisterCustomer() {
             label: `${district.sales_district_code} - ${district.sales_district_title}`,
           })),
         ];
+
+
+      case "id_type":
+        return [
+          { value: "", label: "Select ID Type" },
+          ...idTypes.map((t) => ({
+            value: t.name,
+            label: t.id_type || t.name,
+          })),
+        ];
+
+        case "division":
+        return [
+          { value: "", label: "Select Division" },
+          ...divisions.map((d) => ({
+            value: d.name,
+            label: d.division || d.name,
+          })),
+        ];
+
+        case "sales_organization":
+        return [
+          { value: "", label: "Select Sales Organization" },
+          ...salesOrganizations.map((org) => ({
+            value: org.name,
+            label: org.sales_organization || org.name,
+          })),
+        ];
+
+        case "distribution_channel":
+        return [
+          { value: "", label: "Select Distribution Channel" },
+          ...distributionChannels.map((c) => ({
+            value: c.name,
+            label: c.distribution_channel || c.name,
+          })),
+        ];
+
 
       case "custom_region":
         return [
@@ -1052,8 +1179,15 @@ function RegisterCustomer() {
       return;
     }
 
+        if (form.id_type && !form.id_number?.trim()) {
+      showNotice("ID Number is required when an ID Type is selected.", {
+        title: "Validation Required",
+      });
+      return;
+    }
+
     // B2B: TR Number AND Trade License Number are both mandatory
-if (form.customer_type === "B2B") {
+if (form.customer_type === "B2B" && !isTrTlExempt) {
   const tradeLicense = form.custom_trade_license_no?.trim();
 
   if (!trNumber) {
@@ -1310,7 +1444,7 @@ if (form.customer_type === "B2B") {
                   {/* LABEL */}
                     <label className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide block mb-0.5">
                     {field.label}
-                    {isFieldRequired(field, form) && (
+                    {isFieldRequired(field, form, isTrTlExempt) && (
                       <span className="text-rose-600 ml-1">*</span>
                     )}
                   </label>
@@ -1366,7 +1500,7 @@ if (form.customer_type === "B2B") {
                       {/* SELECT */}
                       {field.type === "select" ? (
                         <select
-                          required={isFieldRequired(field, form)}
+                          required={isFieldRequired(field, form, isTrTlExempt)}
                           value={form[field.key] || ""}
                           onChange={(e) =>
                             handleChange(field.key, e.target.value)
@@ -1419,7 +1553,7 @@ if (form.customer_type === "B2B") {
                                 ? 40
                                 : undefined
                           }
-                          required={isFieldRequired(field, form)}
+                          required={isFieldRequired(field, form, isTrTlExempt)}
                           placeholder={field.placeholder}
                           value={form[field.key] || ""}
                           onChange={(e) => {

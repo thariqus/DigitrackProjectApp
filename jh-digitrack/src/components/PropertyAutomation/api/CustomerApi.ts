@@ -21,7 +21,12 @@ export interface CustomerPayload {
   sales_district?: string;
   sales_office?: string;
   customer_code?: string;
+  id_type?: string;
+  id_number?: string;
   company_code?: string;
+  sales_organization?: string;
+  distribution_channel?: string;
+  division?: string;
 }
 
 
@@ -106,19 +111,17 @@ export const updateCustomer = async (payload: CustomerPayload) => {
 export const getCustomerList = async (
   page: number = 1,
   page_size: number = 20,
-  search: string = ""
+  search: string = "",
+  status_filter: string = "all"
 ) => {
   const res = await frappe.api.get(
     `${MASTER_MANAGEMENT_API}.get_customer_list`,
-    {
-      page,
-      page_size,
-      search,
-    }
+    { page, page_size, search, status_filter }
   );
 
   return res.message;
 };
+
 
 /**
  * Get Transportation Zones
@@ -187,6 +190,87 @@ export const getEmirates = async (
   return res.message?.data ?? [];
 };
 
+export interface IdType {
+  name: string;
+  id_type: string;
+}
+
+export interface SalesOrganization {
+  name: string;
+  sales_organization: string;
+}
+
+
+export const getIdTypes = async (
+  search: string = ""
+): Promise<IdType[]> => {
+  const res = await frappe.api.get(
+    `${MASTER_MANAGEMENT_API}.get_id_types`,
+    { search }
+  );
+
+  return res.message?.data ?? [];
+};
+
+
+export interface Division {
+  name: string;
+  division: string;
+}
+
+export const getDivision = async (
+  search: string = ""
+): Promise<Division[]> => {
+  const res = await frappe.api.get(
+    `${MASTER_MANAGEMENT_API}.get_division`,
+    { search }
+  );
+
+  return res.message?.data ?? [];
+};
+
+
+
+export const getSalesOrganization = async (
+  search: string = ""
+): Promise<SalesOrganization[]> => {
+  const res = await frappe.api.get(
+    `${MASTER_MANAGEMENT_API}.get_sales_organization`,
+    { search }
+  );
+
+  return res.message?.data ?? [];
+};
+
+export const getUserSalesOrganizations = async (
+  search: string = ""
+): Promise<SalesOrganization[]> => {
+  const res = await frappe.api.get(
+    `${MASTER_MANAGEMENT_API}.get_user_sales_organizations`,
+    { search }
+  );
+
+  return res.message?.data ?? [];
+};
+
+
+export interface DistributionChannel {
+  name: string;
+  distribution_channel: string;
+}
+
+export const getDistributionChannel = async (
+  search: string = ""
+): Promise<DistributionChannel[]> => {
+  const res = await frappe.api.get(
+    `${MASTER_MANAGEMENT_API}.get_distribution_channel`,
+    { search }
+  );
+
+  return res.message?.data ?? [];
+};
+
+
 
 export const getSiteCodes = async (
   search: string = ""
@@ -204,18 +288,19 @@ export const getSiteCodes = async (
 /**
  * Activate Customer
  */
+export interface ActivateCustomerPayload {
+  customer_code: string;
+  sales_organization?: string;
+  distribution_channel?: string;
+  division?: string;
+}
+
 export const activateCustomer = async (
-  customerCode: string,
-  companyCode: string,
-  salesOffice: string
+  payload: ActivateCustomerPayload
 ): Promise<ActivateCustomerResponse> => {
   const res = await frappe.api.post(
     `${MASTER_MANAGEMENT_API}.activate_customer`,
-    {
-      customer_code: customerCode,
-      company_code: companyCode,
-      sales_office: salesOffice
-    }
+    payload
   );
 
   return res.message;

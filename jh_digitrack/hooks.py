@@ -180,6 +180,10 @@ doc_events = {
         "on_update": "jh_digitrack.api.timesheet.sync_project_assignments",
         "on_trash": "jh_digitrack.api.timesheet.remove_project_assignments",
     },
+    # An approved LSP is emailed to its distributor (LSP Distributor)
+    "Local Sales Promotion": {
+        "on_update": "jh_digitrack.api.lsp_distributor.on_lsp_update",
+    },
     # Email the assignees of a new Project Item
     "JH Project Item": {
         "after_insert": "jh_digitrack.api.project_items.notify_item_assignees",
@@ -326,7 +330,7 @@ fixtures = [
     },
     {
         "doctype": "Role",
-        "filters": [["role_name", "in", ["JRC Permission","JH Property Department","JH Licensing Team","JH GL Team","idle asset","Customer Registration","PMS Manager"]]],
+        "filters": [["role_name", "in", ["JRC Permission","JH Property Department","JH Licensing Team","JH GL Team","idle asset","Customer Registration","PMS Manager","LSP Brand Manager","LSP DGM","LSP Support","Customer Site Code Access",]]],
     },
     {
         "doctype": "Print Format",
@@ -341,9 +345,15 @@ fixtures = [
             "Property MD FYI",
             "Property MD Approval Request",
             "Project Item Email",
+            "LSP Approved to Distributor",
             "Project Item Assigned",
             "Project Item Due Today",
         ]]],
+    },
+    # Jaleel Stratex LSP Approval: the flow itself is synced by setup/lsp_flow.py on migrate
+    {
+        "doctype": "Flow Category",
+        "filters": [["name", "in", ["Sales"]]],
     },
 ]
 
@@ -351,4 +361,9 @@ website_route_rules = [
     {"from_route": "/jh-digitrack/<path:app_path>", "to_route": "jh-digitrack"},
     {"from_route": "/PMS/<path:app_path>", "to_route": "PMS"},
 
+]
+
+website_redirects = [
+    # LSP Portal used to be linked as a standalone page; it now lives inside the SPA
+    {"source": r"/lsp-portal(/.*)?", "target": "/jh-digitrack/lsp-portal"},
 ]
