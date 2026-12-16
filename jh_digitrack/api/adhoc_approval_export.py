@@ -3,6 +3,7 @@
 
 import io
 
+import frappe
 from frappe.utils import format_datetime
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -14,7 +15,7 @@ HEADER_FONT = Font(bold=True, color="FFFFFF")
 SUMMARY_COLUMNS = [
 	("DigiTrack ID", 20), ("Subject", 36), ("Description", 50), ("Amount", 14), ("Currency", 10),
 	("Requested By (Emp ID)", 18), ("Requested By", 26), ("Requested On", 20), ("Status", 12),
-	("Round", 8), ("Approval Chain", 60),
+	("Round", 8), ("Approval Chain", 60), ("Attachments", 40),
 ]
 HISTORY_COLUMNS = [
 	("DigiTrack ID", 20), ("Subject", 36), ("Requested By (Emp ID)", 18), ("Requested By", 26),
@@ -44,7 +45,7 @@ def _summary_row(doc) -> list:
 	return [
 		doc.name, doc.subject, doc.description, doc.amount if doc.has_amount else None,
 		doc.currency if doc.has_amount else None, doc.requester, doc.requester_name,
-		_dt(doc.requested_on), doc.status, doc.round, chain,
+		_dt(doc.requested_on), doc.status, doc.round, chain, _attachment_names(doc.name),
 	]
 
 
@@ -57,6 +58,14 @@ def _history_rows(doc) -> list[list]:
 		]
 		for log in doc.logs
 	]
+
+
+def _attachment_names(name: str) -> str:
+	files = frappe.get_all(
+		"File", filters={"attached_to_doctype": "JH Adhoc Request", "attached_to_name": name},
+		order_by="creation asc", pluck="file_name",
+	)
+	return "\n".join(files)
 
 
 def _write(sheet, columns, rows):

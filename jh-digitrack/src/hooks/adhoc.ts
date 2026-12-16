@@ -2,8 +2,11 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import frappe from "@/utils/frappe-client";
 import { downloadFile } from "@/utils/download-file";
+import { serverMessage } from "@/utils/server-message";
 import type {
+  AdhocAttachment,
   AdhocListRow,
+  AdhocTemplate,
   AdhocRequest,
   EmployeeOption,
   OrderedApprover,
@@ -12,15 +15,17 @@ import type {
 } from "@/types/adhoc";
 
 const API = "jh_digitrack.api.adhoc_approval";
+const FILES_API = "jh_digitrack.api.adhoc_attachment";
+const TEMPLATE_API = "jh_digitrack.api.adhoc_template";
 const ROOT = "adhoc";
 
-async function get<T>(method: string, params?: Record<string, unknown>) {
-  const res = await frappe.api.get<{ message: T }>(`${API}.${method}`, params);
+async function get<T>(method: string, params?: Record<string, unknown>, api = API) {
+  const res = await frappe.api.get<{ message: T }>(`${api}.${method}`, params);
   return res.message;
 }
 
-async function post<T>(method: string, params: Record<string, unknown>) {
-  const res = await frappe.api.post<{ message: T }>(`${API}.${method}`, params);
+async function post<T>(method: string, params: Record<string, unknown>, api = API) {
+  const res = await frappe.api.post<{ message: T }>(`${api}.${method}`, params);
   return res.message;
 }
 
@@ -121,4 +126,100 @@ export const useCancelRequest = () =>
 export const downloadApprovals = (params: { scope?: string; name?: string; status?: string }) => {
   const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]);
   return downloadFile(`/api/method/${API}.download?${query}`, "Approvals.xlsx", "Could not download the approvals.");
+};
+
+// ---------------------------------------------------------------------------
+// Attachments
+// ---------------------------------------------------------------------------
+
+/** Kept in step with ADHOC_REQUEST_* in helpers/file_validation.py; the server checks again. */
+export const ATTACHMENT_EXTENSIONS = ["pdf", "doc", "docx", "xls", "xlsx", "csv", "ppt", "pptx", "png", "jpg", "jpeg"];
+export const ATTACHMENT_MAX_MB = 5;
+
+/** Why a file cannot be attached, or null when it looks fine. */
+export function attachmentProblem(file: File): string | null {
+  const ext = file.name.includes(".") ? file.name.split(".").pop()!.toLowerCase() : "";
+  if (!ATTACHMENT_EXTENSIONS.includes(ext)) return `${file.name}: only PDF, Word, Excel, CSV, PowerPoint, PNG or JPEG files.`;
+  if (file.size > ATTACHMENT_MAX_MB * 1024 * 1024) return `${file.name} is larger than ${ATTACHMENT_MAX_MB}MB.`;
+  if (file.size === 0) return `${file.name} is empty.`;
+  return null;
+}
+
+/** Uploads one file to a request; the server runs the type, content and size checks. */
+export async function uploadAttachment(name: string, file: File) {
+  const body = new FormData();
+  body.append("name", name);
+  body.append("file", file, file.name);
+  const csrf = (window as unknown as { csrf_token?: string }).csrf_token;
+  const res = await fetch(`/api/method/${FILES_API}.upload_attachment`, {
+    method: "POST",
+    body,
+    credentials: "include",
+    headers: csrf && csrf !== "{{ csrf_token }}" ? { "X-Frappe-CSRF-Token": csrf } : undefined,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(serverMessage(data) || `Could not attach ${file.name}.`);
+  return data.message as AdhocAttachment[];
+}
+
+/** Uploads each file in turn; returns the names that failed with their reasons. */
+export async function uploadAttachments(name: string, files: File[]) {
+  const failed: string[] = [];
+  for (const file of files) {
+    try {
+      await uploadAttachment(name, file);
+    } catch (error) {
+      failed.push((error as Error).message);
+    }
+  }
+  return failed;
+}
+
+export const useUploadAttachments = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, files }: { name: string; files: File[] }) => uploadAttachments(name, files),
+    onSettled: (_data, _error, { name }) => queryClient.invalidateQueries({ queryKey: [ROOT, "request", name] }),
+  });
+};
+
+export const useRemoveAttachment = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, file }: { name: string; file: string }) => post("remove_attachment", { name, file }, FILES_API),
+    onSuccess: (_data, { name }) => queryClient.invalidateQueries({ queryKey: [ROOT, "request", name] }),
+  });
+};
+
+export const downloadAttachment = (name: string, file: AdhocAttachment) =>
+  downloadFile(
+    `/api/method/${FILES_API}.download_attachment?${new URLSearchParams({ name, file: file.name })}`,
+    file.file_name,
+    `Could not download ${file.file_name}.`,
+  );
+
+// ---------------------------------------------------------------------------
+// Templates
+// ---------------------------------------------------------------------------
+
+const TEMPLATES_KEY = [ROOT, "templates"];
+
+export const useTemplates = (enabled = true) =>
+  useQuery({ queryKey: TEMPLATES_KEY, queryFn: () => get<AdhocTemplate[]>("list_templates", undefined, TEMPLATE_API), enabled });
+
+export const useSaveTemplate = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ templateName, input }: { templateName: string; input: RequestInput }) =>
+      post<AdhocTemplate>("save_template", { template_name: templateName, ...toPayload(input) }, TEMPLATE_API),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TEMPLATES_KEY }),
+  });
+};
+
+export const useDeleteTemplate = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => post<AdhocTemplate[]>("delete_template", { name }, TEMPLATE_API),
+    onSuccess: (data) => queryClient.setQueryData(TEMPLATES_KEY, data),
+  });
 };

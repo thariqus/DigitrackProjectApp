@@ -107,6 +107,11 @@ class AdhocFlow:
 		self._open_level(1)
 		self._save()
 
+	def record_attachment(self, action: str, file_name: str):
+		"""Log an attachment change in the history; the File itself is saved by the caller."""
+		self._log(action, self.doc.current_level or 0, file_name)
+		self._save()
+
 	def cancel(self, remarks: str | None):
 		self._require_requester()
 		if self.doc.status not in ("Pending", "Rejected"):
@@ -136,6 +141,12 @@ class AdhocFlow:
 
 	def can_act(self) -> bool:
 		return self.doc.status == "Pending" and bool(self._my_turn_row())
+
+	def can_attach(self) -> bool:
+		"""The requester while the request is open or rejected; the approver whose turn it is."""
+		if self.doc.status == "Rejected":
+			return self.is_requester()
+		return self.doc.status == "Pending" and (self.is_requester() or bool(self._my_turn_row()))
 
 	def _my_turn_row(self):
 		return next((r for r in self.doc.approvers if r.status == "Pending" and self._acts_for(r)), None)

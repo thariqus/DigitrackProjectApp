@@ -50,6 +50,8 @@ export interface AdhocRequest extends Omit<AdhocListRow, "total_levels"> {
   sort_by_hierarchy: 0 | 1;
   approvers: AdhocApprover[];
   logs: AdhocLog[];
+  attachments: AdhocAttachment[];
+  can_attach: boolean;
   is_requester: boolean;
   can_act: boolean;
   can_add_approvers: boolean;
@@ -84,3 +86,26 @@ export interface RequestInput {
 }
 
 export type ParticipationScope = "pending" | "all";
+
+export interface AdhocAttachment {
+  name: string;
+  file_name: string;
+  file_size: number;
+  uploaded_by: string;
+  creation: string;
+  can_remove: boolean;
+}
+
+export interface AdhocTemplate {
+  name: string;
+  template_name: string;
+  subject: string;
+  description: string;
+  has_amount: 0 | 1;
+  amount: number;
+  currency: string | null;
+  sort_by_hierarchy: 0 | 1;
+  approvers: { employee: string; full_name: string }[];
+  /** Approvers who left; dropped from the template when it is used. */
+  inactive_approvers: string[];
+}

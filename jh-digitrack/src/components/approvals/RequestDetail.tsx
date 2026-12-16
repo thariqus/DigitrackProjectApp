@@ -13,6 +13,7 @@ import { errorMessage } from "@/utils/server-message";
 
 import { ApprovalChain, ApprovalHistory } from "./ApprovalChain";
 import { ApproverPicker } from "./ApproverPicker";
+import { AttachmentList } from "./Attachments";
 import { formatAmount, formatDateTime, StatusBadge } from "./shared";
 
 interface RequestDetailProps {
@@ -63,6 +64,8 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
         <p className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md border bg-slate-50/60 p-3 text-sm">
           {request.description}
         </p>
+
+        <AttachmentList name={request.name} attachments={request.attachments} canAttach={request.can_attach} />
 
         {request.can_act && <ActBox request={request} />}
 

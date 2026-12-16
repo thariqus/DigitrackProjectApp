@@ -13,6 +13,7 @@ from frappe import _
 from frappe.utils import cint, flt
 
 from jh_digitrack.api.adhoc_approval_export import build_workbook
+from jh_digitrack.api.adhoc_attachment import list_attachments
 from jh_digitrack.api.helpers.adhoc_flow import REQUEST, USER_MASTER, AdhocFlow, employee_of
 from jh_digitrack.api.helpers.adhoc_notify import notify_after_change
 from jh_digitrack.api.helpers.org_hierarchy import OrgHierarchy
@@ -250,6 +251,8 @@ def _detail(flow: AdhocFlow) -> dict:
 		"sort_by_hierarchy": doc.sort_by_hierarchy,
 		"approvers": approvers,
 		"logs": [r.as_dict() for r in doc.logs],
+		"attachments": list_attachments(flow),
+		"can_attach": flow.can_attach(),
 		"is_requester": flow.is_requester(),
 		"can_act": flow.can_act(),
 		"can_add_approvers": is_open and (flow.is_requester() or flow.can_act()),
