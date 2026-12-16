@@ -9,7 +9,7 @@ import PerspectiveTable from "@/components/goalplan/PerspectiveTable";
 import QuarterGoalTable, { achievement, quarterYtd } from "@/components/goalplan/QuarterGoalTable";
 import { weighted } from "@/components/goalplan/ytd";
 import { hasDuplicateNames, sumWeight } from "@/components/goalplan/weightage";
-import { useGoalYear, useKeepGoalYear } from "@/hooks/goalYear";
+import { useGoalYear } from "@/hooks/goalYear";
 import { BTN_OUTLINE, BTN_PRIMARY } from "@/components/goalplan/fields";
 import SendDialog from "@/components/goalplan/SendDialog";
 import HistoryPanel, { HistoryButton } from "@/components/goalplan/HistoryPanel";
@@ -25,7 +25,6 @@ export default function MyQuarterGoals() {
   // The year picked on Yearly Goals.
   const year = useGoalYear();
   const { data, isLoading, refetch: refetchQuarter } = useMyQuarter(quarter, year);
-  useKeepGoalYear(data?.year);
   // The sidebar shows each quarter's status from the yearly plan, so refresh that too.
   const refetch = () => Promise.all([refetchQuarter(), queryClient.invalidateQueries({ queryKey: ["my-goal-plan"] })]);
   const [items, setItems] = useState<QuarterItem[]>([]);

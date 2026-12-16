@@ -170,9 +170,12 @@ def goal_years(employees):
 
 
 def pick_year(years, employees, year=None):
-	"""The asked-for year when it exists, else the year worked on last, else the open year."""
+	"""The asked-for year when it exists, else the open year, so a year opened after the
+	appraisal closed is the one the goal screens show; else the year worked on last."""
 	if year and str(year) in years:
 		return str(year)
+	if open_year():
+		return str(open_year())
 	plans = frappe.get_all(
 		"JH Goal Plan",
 		filters={"employee": ["in", employees or [""]], "docstatus": ["<", 2]},

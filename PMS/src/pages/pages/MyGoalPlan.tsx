@@ -14,14 +14,13 @@ import HistoryPanel, { HistoryButton } from "@/components/goalplan/HistoryPanel"
 import PinnedComment from "@/components/goalplan/PinnedComment";
 import YearSelect from "@/components/goalplan/YearSelect";
 import { hasDuplicateNames, sumWeight } from "@/components/goalplan/weightage";
-import { useGoalYear, useKeepGoalYear } from "@/hooks/goalYear";
+import { useGoalYear } from "@/hooks/goalYear";
 import { BTN_OUTLINE, BTN_PRIMARY } from "@/components/goalplan/fields";
 import { saveMyPlan, sendPlanForApproval, useMyGoalPlan, type MyPlanResponse, type PlanGoal } from "@/hooks/goalplan";
 
 export default function MyGoalPlan() {
   const year = useGoalYear();
   const { data, isLoading, isError, refetch } = useMyGoalPlan(year);
-  useKeepGoalYear(data?.year);
   const [goals, setGoals] = useState<PlanGoal[]>([]);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);

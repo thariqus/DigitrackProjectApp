@@ -5,7 +5,7 @@ import StatusBadge from "@/components/goalplan/StatusBadge";
 import StatusDot from "@/components/goalplan/StatusDot";
 import { BTN_ICON } from "@/components/goalplan/fields";
 import YearSelect from "@/components/goalplan/YearSelect";
-import { useGoalYear, useKeepGoalYear } from "@/hooks/goalYear";
+import { useGoalYear } from "@/hooks/goalYear";
 import { useTeamGoals } from "@/hooks/goalplan";
 
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
@@ -16,8 +16,6 @@ export default function TeamGoals() {
   const [search, setSearch] = useState("");
   const [needsReviewOnly, setNeedsReviewOnly] = useState(false);
   const { data, isLoading } = useTeamGoals(year);
-  // A year already picked stays, even when the team has no plans for it.
-  useKeepGoalYear(year ? undefined : data?.year);
   const navigate = useNavigate();
 
   if (isLoading || !data) return null;
@@ -52,7 +50,7 @@ export default function TeamGoals() {
             </label>
             <label className="flex cursor-pointer select-none items-center gap-2 text-sm text-gray-600">
               <input type="checkbox" className="accent-[#972e26]" checked={needsReviewOnly} onChange={(e) => setNeedsReviewOnly(e.target.checked)} />
-              Needs review only
+              Open items
             </label>
           </div>
 
