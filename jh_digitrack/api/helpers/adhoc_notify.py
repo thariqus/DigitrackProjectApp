@@ -1,29 +1,72 @@
-"""Emails for the ad-hoc approval flow: the approver whose turn it is, and the requester at the end."""
+"""Emails for the ad-hoc approval flow.
 
-import frappe
+- Approver: when the request reaches them ("Approval needed").
+- Requester: after each approval on the way ("approved by X, now with Y"), and at the end
+  (approved or rejected).
+Each change is judged from a snapshot taken before it, so an action sends only what it caused.
+"""
+
+from dataclasses import dataclass
+
 from frappe.utils import escape_html, fmt_money, get_url
 
 from jh_digitrack.api.helpers.email import send_notification_email
 
 
-def notify_after_change(doc, previous_level: int | None, previous_status: str | None):
-	"""Send the emails a change calls for, judged from the state before and after it."""
-	if doc.status == "Pending" and (doc.current_level != previous_level or previous_status != "Pending"):
-		_notify_turn(doc)
-	elif doc.status in ("Approved", "Rejected") and previous_status != doc.status:
-		_notify_requester(doc)
+@dataclass(frozen=True)
+class Snapshot:
+	status: str | None
+	pending: frozenset
+	approved: int
 
 
-def _notify_turn(doc):
-	recipients = [r.approver_user for r in doc.approvers if r.status == "Pending"]
+def snapshot(doc) -> Snapshot:
+	return Snapshot(
+		status=doc.status,
+		pending=frozenset(r.approver_user for r in doc.approvers if r.status == "Pending"),
+		approved=sum(r.status == "Approved" for r in doc.approvers),
+	)
+
+
+def notify_after_change(doc, before: Snapshot | None):
+	"""Send the emails a change calls for.
+
+	Compares who is pending, not the level number: removing the approver whose turn it
+	is moves the next person onto the same level, and they still need the email.
+	"""
+	before = before or Snapshot(None, frozenset(), 0)
+	after = snapshot(doc)
+	if doc.status in ("Approved", "Rejected") and before.status != doc.status:
+		_notify_requester_closed(doc)
+		return
+	if doc.status != "Pending":
+		return
+	if after.approved > before.approved and before.status == "Pending":
+		_notify_requester_progress(doc)
+	if after.pending != before.pending or before.status != "Pending":
+		_notify_turn(doc, after.pending - before.pending if before.status == "Pending" else after.pending)
+
+
+def _notify_turn(doc, recipients):
 	if not recipients:
 		return
 	subject = f"Approval needed: {doc.subject} ({doc.name})"
 	intro = f"{escape_html(doc.requester_name)} has asked for your approval (level {doc.current_level})."
-	send_notification_email(doc.name, recipients, subject, _body(doc, intro))
+	send_notification_email(doc.name, list(recipients), subject, _body(doc, intro))
 
 
-def _notify_requester(doc):
+def _notify_requester_progress(doc):
+	last = _last_log(doc, "Approved")
+	nxt = next((r for r in doc.approvers if r.status == "Pending"), None)
+	who = escape_html(last.actor_name) if last else "An approver"
+	remarks = f"<p><b>Remarks:</b> {escape_html(last.remarks)}</p>" if last and last.remarks else ""
+	now_with = f" It is now with <b>{escape_html(nxt.approver_name)}</b> (level {nxt.level} of {len(doc.approvers)})." if nxt else ""
+	subject = f"Level {last.level if last else ''} approved: {doc.subject} ({doc.name})"
+	intro = f"{who} approved your request.{now_with}{remarks}"
+	send_notification_email(doc.name, doc.requester_user, subject, _body(doc, intro))
+
+
+def _notify_requester_closed(doc):
 	last = doc.logs[-1] if doc.logs else None
 	who = f" by {escape_html(last.actor_name)}" if last else ""
 	reason = f"<p><b>Remarks:</b> {escape_html(last.remarks)}</p>" if last and last.remarks else ""
@@ -32,10 +75,14 @@ def _notify_requester(doc):
 	send_notification_email(doc.name, doc.requester_user, subject, _body(doc, intro))
 
 
+def _last_log(doc, action: str):
+	return next((log for log in reversed(doc.logs) if log.action == action), None)
+
+
 def _body(doc, intro: str) -> str:
 	amount = ""
 	if doc.has_amount:
-		amount = f"<tr><td><b>Amount</b></td><td>{fmt_money(doc.amount, currency=doc.currency)}</td></tr>"
+		amount = f"<tr><td><b>Amount</b></td><td>{doc.currency or ''} {fmt_money(doc.amount, precision=2)}</td></tr>"
 	link = get_url(f"/jh-digitrack/approvals?request={doc.name}")
 	return f"""
 		<p>{intro}</p>

@@ -79,15 +79,30 @@ class AdhocFlow:
 		self._save()
 
 	def remove_approver(self, row_name: str):
+		"""Remove an approver who has not acted yet, even if it is their turn.
+
+		Someone who approved or rejected stays: their decision is part of the record.
+		At least one approver must be left to act, so removing people can never
+		approve a request on its own.
+		"""
 		self._require_requester()
+		if self.doc.status != "Pending":
+			frappe.throw(_("Approvers can be removed only while the request is pending."))
 		row = next((r for r in self.doc.approvers if r.name == row_name), None)
-		if not row or row.status != "Waiting":
-			frappe.throw(_("Only an approver who has not been reached yet can be removed."))
-		if len(self.doc.approvers) == 1:
-			frappe.throw(_("A request needs at least one approver."))
+		if not row:
+			frappe.throw(_("This approver is not on the request."))
+		if row.status not in OPEN_ROW:
+			frappe.throw(_("{0} has already {1} this request, so they cannot be removed.").format(
+				row.approver_name, row.status.lower()))
+		if sum(r.status in OPEN_ROW for r in self.doc.approvers) == 1:
+			frappe.throw(_("{0} is the last approver still to act. Add another approver before removing them.").format(
+				row.approver_name))
+		was_their_turn = row.status == "Pending"
 		self.doc.remove(row)
 		self._log("Approver Removed", row.level, row.approver_name)
 		self._renumber()
+		if was_their_turn:
+			self._open_level(self._next_waiting(0).level)
 		self._save()
 
 	def resubmit(self, changes: dict, approvers: list[str] | None):
@@ -98,6 +113,7 @@ class AdhocFlow:
 		self.doc.round = (self.doc.round or 1) + 1
 		self.doc.status = "Pending"
 		if approvers is not None:
+			self._require_acted_kept(approvers)
 			self.doc.set("approvers", [])
 			self._append_approvers(approvers)
 		else:
@@ -193,6 +209,13 @@ class AdhocFlow:
 			existing.add(emp)
 			next_level += 1
 		return added
+
+	def _require_acted_kept(self, approvers: list[str]):
+		"""Who approved or rejected in the last round stays on the request when it is resubmitted."""
+		dropped = [r.approver_name for r in self.doc.approvers
+			if r.status in ("Approved", "Rejected") and r.approver not in approvers]
+		if dropped:
+			frappe.throw(_("{0} already acted on this request and cannot be removed.").format(", ".join(dropped)))
 
 	def _resort_open_rows(self):
 		"""Reorder not-yet-reached approvers by hierarchy, keeping the levels they occupy."""

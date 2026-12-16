@@ -14,6 +14,9 @@ interface ApprovalChainProps {
 
 /** The levels of the current round, top to bottom, with who acted, when and their remarks. */
 export function ApprovalChain({ approvers, onRemove, removing }: ApprovalChainProps) {
+  // Same rule as the server: only someone who has not acted, and never the last one left to act.
+  const stillToAct = approvers.filter((a) => a.status === "Waiting" || a.status === "Pending").length;
+  const removable = (row: AdhocApprover) => (row.status === "Waiting" || row.status === "Pending") && stillToAct > 1;
   return (
     <ol className="relative space-y-3">
       {approvers.map((row, index) => (
@@ -26,7 +29,7 @@ export function ApprovalChain({ approvers, onRemove, removing }: ApprovalChainPr
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium">{row.approver_name}</span>
               <StatusBadge status={row.status} />
-              {onRemove && row.status === "Waiting" && (
+              {onRemove && removable(row) && (
                 <Button variant="ghost" size="icon" className="ml-auto h-6 w-6" aria-label={`Remove ${row.approver_name}`}
                   disabled={removing} onClick={() => onRemove(row)}>
                   <Trash2 className="h-3.5 w-3.5" />

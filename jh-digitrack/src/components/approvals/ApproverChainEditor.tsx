@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, GitBranch, Loader2, Network, Trash2 } from "lucide-react";
+import { GitBranch, GripVertical, Loader2, Lock, Network, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { fetchReportingLine, useHierarchyOrder } from "@/hooks/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
@@ -20,14 +21,19 @@ interface ApproverChainEditorProps {
   onChange: (next: PickedApprover[]) => void;
   sortByHierarchy: boolean;
   onSortByHierarchyChange: (next: boolean) => void;
+  /** Approvers who already acted (on a resubmit); they cannot be removed. */
+  locked?: string[];
 }
 
 /**
  * The approval levels of a new or resubmitted request. The user orders them by hand, or turns
  * on "Sort by hierarchy" to let the reporting chain decide (most junior first, most senior last).
  */
-export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortByHierarchyChange }: ApproverChainEditorProps) {
+export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortByHierarchyChange, locked = [] }: ApproverChainEditorProps) {
   const [loadingLine, setLoadingLine] = useState(false);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  /** Where the dragged row would land: before row i, or rows.length for the end. */
+  const [dropAt, setDropAt] = useState<number | null>(null);
   const codes = value.map((a) => a.employee);
   const { data: ordered, isFetching } = useHierarchyOrder(codes, sortByHierarchy);
 
@@ -36,10 +42,49 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
     ? ordered.map((o) => ({ employee: o.employee, full_name: o.full_name, rank: o.rank, reportsTo: o.reports_to }))
     : value.map((a) => ({ ...a, rank: undefined, reportsTo: [] as string[] }));
 
-  const move = (index: number, step: number) => {
+  const canReorder = !sortByHierarchy && value.length > 1;
+
+  /** Move the row at `from` so it lands before position `to` (to = length puts it last). */
+  const reorder = (from: number, to: number) => {
+    if (to === from || to === from + 1) return;
     const next = [...value];
-    [next[index], next[index + step]] = [next[index + step], next[index]];
+    const [item] = next.splice(from, 1);
+    next.splice(to > from ? to - 1 : to, 0, item);
     onChange(next);
+  };
+
+  const endDrag = () => {
+    setDragFrom(null);
+    setDropAt(null);
+  };
+
+  const dragProps = (index: number) => canReorder ? {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      setDragFrom(index);
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", value[index].employee); // Firefox needs data to start a drag
+    },
+    onDragOver: (e: React.DragEvent<HTMLLIElement>) => {
+      if (dragFrom === null) return;
+      e.preventDefault();
+      const box = e.currentTarget.getBoundingClientRect();
+      setDropAt(e.clientY < box.top + box.height / 2 ? index : index + 1);
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      if (dragFrom !== null && dropAt !== null) reorder(dragFrom, dropAt);
+      endDrag();
+    },
+    onDragEnd: endDrag,
+  } : {};
+
+  /** Keyboard alternative to dragging: arrow keys on the grip handle. */
+  const onHandleKey = (e: React.KeyboardEvent, index: number) => {
+    if (e.key === "ArrowUp" && index > 0) reorder(index, index - 1);
+    else if (e.key === "ArrowDown" && index < value.length - 1) reorder(index, index + 2);
+    else return;
+    e.preventDefault();
   };
 
   const addReportingLine = async () => {
@@ -81,7 +126,20 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
         ) : (
           <ol className="divide-y">
             {rows.map((row, index) => (
-              <li key={row.employee} className="flex items-center gap-3 px-3 py-2">
+              <li key={row.employee} {...dragProps(index)}
+                className={cn(
+                  "flex items-center gap-3 px-3 py-2",
+                  canReorder && "cursor-grab active:cursor-grabbing",
+                  dragFrom === index && "opacity-40",
+                  dropAt === index && dragFrom !== null && "shadow-[inset_0_2px_0_#972e26]",
+                  dropAt === rows.length && index === rows.length - 1 && dragFrom !== null && "shadow-[inset_0_-2px_0_#972e26]",
+                )}>
+                {canReorder && (
+                  <button type="button" className="-ml-1 shrink-0 cursor-grab rounded text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-[#972e26]/40"
+                    aria-label={`Reorder ${row.full_name}: drag, or use the arrow keys`} onKeyDown={(e) => onHandleKey(e, index)}>
+                    <GripVertical className="h-4 w-4" />
+                  </button>
+                )}
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#972e26]/10 text-xs font-semibold text-[#972e26]">
                   {index + 1}
                 </span>
@@ -93,27 +151,22 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
                     {row.reportsTo.length > 0 && ` · reports to ${row.reportsTo[0]}`}
                   </div>
                 </div>
-                {!sortByHierarchy && (
-                  <>
-                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Move up"
-                      disabled={index === 0} onClick={() => move(index, -1)}>
-                      <ArrowUp className="h-4 w-4" />
-                    </Button>
-                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Move down"
-                      disabled={index === rows.length - 1} onClick={() => move(index, 1)}>
-                      <ArrowDown className="h-4 w-4" />
-                    </Button>
-                  </>
+                {locked.includes(row.employee) ? (
+                  <span className="flex h-7 w-7 items-center justify-center text-muted-foreground" title="Already acted on this request; cannot be removed">
+                    <Lock className="h-4 w-4" />
+                  </span>
+                ) : (
+                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={`Remove ${row.full_name}`}
+                    onClick={() => onChange(value.filter((a) => a.employee !== row.employee))}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                 )}
-                <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Remove"
-                  onClick={() => onChange(value.filter((a) => a.employee !== row.employee))}>
-                  <Trash2 className="h-4 w-4" />
-                </Button>
               </li>
             ))}
           </ol>
         )}
       </div>
+      {canReorder && <p className="shrink-0 text-xs text-muted-foreground">Drag a row to change the order.</p>}
       {sortByHierarchy && rows.some((r) => r.rank === null) && (
         <p className="shrink-0 text-xs text-amber-700">
           Approvers marked "Not in hierarchy" have no reporting line in HRMS; they are placed last.

@@ -88,6 +88,10 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   const resubmit = useResubmitRequest();
   const saving = create.isPending || resubmit.isPending || uploading;
   const set = (patch: Partial<FormValues>) => setValues((v) => ({ ...v, ...patch }));
+  // On a resubmit, whoever approved or rejected in the last round stays on the request.
+  const actedApprovers = (request?.approvers ?? [])
+    .filter((a) => a.status === "Approved" || a.status === "Rejected")
+    .map((a) => a.approver);
 
   // Fill the form each time it opens: blank for new, the request's values for resubmit.
   useEffect(() => {
@@ -174,7 +178,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
           </div>
           <div className="flex min-h-52 flex-1 flex-col gap-1.5">
             <Label>Approvers</Label>
-            <ApproverChainEditor value={values.approvers} onChange={(approvers) => set({ approvers })}
+            <ApproverChainEditor value={values.approvers} onChange={(approvers) => set({ approvers })} locked={actedApprovers}
               sortByHierarchy={values.sortByHierarchy} onSortByHierarchyChange={(sortByHierarchy) => set({ sortByHierarchy })} />
           </div>
         </div>

@@ -16,7 +16,7 @@ from jh_digitrack.api.adhoc_approval_export import build_workbook
 from jh_digitrack.api.adhoc_approval_pdf import build_pdf
 from jh_digitrack.api.adhoc_attachment import list_attachments
 from jh_digitrack.api.helpers.adhoc_flow import REQUEST, USER_MASTER, AdhocFlow, employee_of
-from jh_digitrack.api.helpers.adhoc_notify import notify_after_change
+from jh_digitrack.api.helpers.adhoc_notify import notify_after_change, snapshot
 from jh_digitrack.api.helpers.org_hierarchy import OrgHierarchy
 
 LIST_FIELDS = [
@@ -101,7 +101,7 @@ def create_request(subject: str, description: str, approvers, has_amount=0, amou
 	flow = AdhocFlow(doc)
 	flow.start(_ordered(_parse_list(approvers), doc.sort_by_hierarchy))
 	doc.insert(ignore_permissions=True)
-	notify_after_change(doc, None, None)
+	notify_after_change(doc, None)
 	return _detail(flow)
 
 
@@ -229,9 +229,9 @@ def download_pdf(name: str):
 def _change(name: str, run):
 	"""Load, check view access, run one flow action, notify, and return the fresh detail."""
 	flow = _flow_for_view(name, for_update=True)
-	before_level, before_status = flow.doc.current_level, flow.doc.status
+	before = snapshot(flow.doc)
 	run(flow)
-	notify_after_change(flow.doc, before_level, before_status)
+	notify_after_change(flow.doc, before)
 	return _detail(flow)
 
 
