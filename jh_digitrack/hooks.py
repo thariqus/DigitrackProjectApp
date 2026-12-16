@@ -131,6 +131,7 @@ permission_query_conditions = {
     "JH Project Item": "jh_digitrack.permissions.project_item_query",
     "JH Goal Plan": "jh_digitrack.permissions.goal_plan_query",
     "JH Goal Quarterly Review": "jh_digitrack.permissions.goal_quarterly_review_query",
+    "JH Adhoc Request": "jh_digitrack.permissions.adhoc_request_query",
 }
 
 has_permission = {
@@ -138,6 +139,7 @@ has_permission = {
     "JH Project Item": "jh_digitrack.permissions.project_item_has_permission",
     "JH Goal Plan": "jh_digitrack.permissions.goal_has_permission",
     "JH Goal Quarterly Review": "jh_digitrack.permissions.goal_has_permission",
+    "JH Adhoc Request": "jh_digitrack.permissions.adhoc_request_has_permission",
 }
 
 # DocType Class

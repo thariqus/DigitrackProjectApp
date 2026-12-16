@@ -93,6 +93,11 @@ export function MainNav() {
             <span>Dashboard</span>
           </Link>
 
+          <Link to="approvals" className={className(["approvals"])}>
+            <ClipboardCheck className="h-5 w-5" />
+            <span>Approvals</span>
+          </Link>
+
           <button
             onClick={() => {
               window.location.href =

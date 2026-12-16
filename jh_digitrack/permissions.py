@@ -182,3 +182,33 @@ def _goal_query(doctype, user):
         return "1=0"
     me = frappe.db.escape(me)
     return f"(`tab{doctype}`.employee = {me} OR `tab{doctype}`.reporting_manager = {me})"
+
+
+# ---------------------------------------------------------------------------
+# JH Adhoc Request: the requester, the approvers and admins see a request.
+# ---------------------------------------------------------------------------
+
+ADHOC_ADMIN_ROLES = {"System Manager", "JH Digitrack Admin"}
+
+
+def _is_adhoc_admin(user: str) -> bool:
+    return user == "Administrator" or bool(ADHOC_ADMIN_ROLES & set(frappe.get_roles(user)))
+
+
+def adhoc_request_query(user=None):
+    user = user or frappe.session.user
+    if _is_adhoc_admin(user):
+        return ""
+    user = frappe.db.escape(user)
+    return f"""(`tabJH Adhoc Request`.requester_user = {user} OR `tabJH Adhoc Request`.name in (
+        select parent from `tabJH Adhoc Request Approver`
+        where parenttype = 'JH Adhoc Request' and approver_user = {user}))"""
+
+
+def adhoc_request_has_permission(doc, ptype=None, user=None):
+    user = user or frappe.session.user
+    if _is_adhoc_admin(user):
+        return True
+    if (ptype or "read") not in ("read", "print", "export"):
+        return False  # every change goes through jh_digitrack.api.adhoc_approval
+    return doc.requester_user == user or any(r.approver_user == user for r in doc.approvers)
