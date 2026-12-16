@@ -13,6 +13,7 @@ from frappe import _
 from frappe.utils import cint, flt
 
 from jh_digitrack.api.adhoc_approval_export import build_workbook
+from jh_digitrack.api.adhoc_approval_pdf import build_pdf
 from jh_digitrack.api.adhoc_attachment import list_attachments
 from jh_digitrack.api.helpers.adhoc_flow import REQUEST, USER_MASTER, AdhocFlow, employee_of
 from jh_digitrack.api.helpers.adhoc_notify import notify_after_change
@@ -208,6 +209,16 @@ def download(scope: str = "mine", name: str | None = None, status: str | None = 
 	frappe.response.filename = f"Approvals_{label}.xlsx"
 	frappe.response.filecontent = build_workbook(docs)
 	frappe.response.type = "binary"
+
+
+@frappe.whitelist(methods=["GET"])
+def download_pdf(name: str):
+	"""One request as a PDF, for the requester, its approvers, their delegates and admins."""
+	flow = _flow_for_view(name)
+	files = [f.file_name for f in list_attachments(flow)]
+	frappe.response.filename = f"{name}.pdf"
+	frappe.response.filecontent = build_pdf(flow.doc, files)
+	frappe.response.type = "pdf"
 
 
 # ---------------------------------------------------------------------------

@@ -128,6 +128,10 @@ export const downloadApprovals = (params: { scope?: string; name?: string; statu
   return downloadFile(`/api/method/${API}.download?${query}`, "Approvals.xlsx", "Could not download the approvals.");
 };
 
+/** One request as a PDF: title, description, amount, approvers with dates, history. */
+export const downloadRequestPdf = (name: string) =>
+  downloadFile(`/api/method/${API}.download_pdf?${new URLSearchParams({ name })}`, `${name}.pdf`, "Could not create the PDF.");
+
 // ---------------------------------------------------------------------------
 // Attachments
 // ---------------------------------------------------------------------------

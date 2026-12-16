@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { Ban, Check, ChevronDown, Download, Loader2, RotateCcw, X } from "lucide-react";
+import { Ban, Check, ChevronDown, Download, FileSpreadsheet, FileText, Loader2, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 
 import ConfirmationDialog from "@/components/ConfirmationDialog";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { downloadApprovals, useActOnRequest, useAddApprovers, useAdhocRequest, useCancelRequest, useRemoveApprover } from "@/hooks/adhoc";
+import { downloadApprovals, downloadRequestPdf, useActOnRequest, useAddApprovers, useAdhocRequest, useCancelRequest, useRemoveApprover } from "@/hooks/adhoc";
 import type { AdhocRequest } from "@/types/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
@@ -37,7 +38,8 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
   }
 
   const fail = (fallback: string) => (e: unknown) => toast.error(errorMessage(e, fallback));
-  const download = () => downloadApprovals({ name }).catch(fail("Could not download the request."));
+  const downloadPdf = () => downloadRequestPdf(name).catch(fail("Could not create the PDF."));
+  const downloadExcel = () => downloadApprovals({ name }).catch(fail("Could not download the request."));
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -53,7 +55,15 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
             {request.requester_name} ({request.requester}) · {formatDateTime(request.requested_on)}
           </p>
         </div>
-        <Button variant="ghost" size="icon" aria-label="Download request" onClick={download}><Download className="h-4 w-4" /></Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="Download request"><Download className="h-4 w-4" /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={downloadPdf}><FileText className="h-4 w-4" /> Download PDF</DropdownMenuItem>
+            <DropdownMenuItem onSelect={downloadExcel}><FileSpreadsheet className="h-4 w-4" /> Download Excel</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}><X className="h-4 w-4" /></Button>
       </div>
 
