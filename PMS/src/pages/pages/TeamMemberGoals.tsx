@@ -10,7 +10,6 @@ import PerspectiveTable from "@/components/goalplan/PerspectiveTable";
 import GoalTable from "@/components/goalplan/GoalTable";
 import QuarterGoalTable, { isRated, quarterYtd, type TextRatings } from "@/components/goalplan/QuarterGoalTable";
 import { weighted } from "@/components/goalplan/ytd";
-import { RatingBadge, ratingForScore } from "@/components/goalplan/rating";
 import PinnedComment from "@/components/goalplan/PinnedComment";
 import HistoryPanel from "@/components/goalplan/HistoryPanel";
 import DecisionDialog, { type Decision } from "@/components/goalplan/DecisionDialog";
@@ -203,7 +202,6 @@ export default function TeamMemberGoals() {
               <p className="shrink-0 text-xs text-gray-500">
                 Quarter score: <span className="font-semibold text-gray-800">{(quarter.quarter_score ?? 0).toFixed(2)}</span> / 100
                 {" · "}YTD score: <span className="font-semibold text-gray-800">{ytdScore.toFixed(2)}</span>
-                {quarter.status !== "Not Started" && <>{" · "}<RatingBadge prefix="Provisional:" rating={ratingForScore(ytdScore)} /></>}
               </p>
               <QuarterGoalTable quarter={quarterTab} items={quarter.items ?? []} perspectives={quarter.perspectives ?? []}
                 editable={false} approved={quarter.status === "Approved"} onChange={() => undefined} ratings={ratings}

@@ -50,8 +50,8 @@ export default function QuarterResultTable({ quarter, perspectives }: Props) {
               </tr>,
               ...rows.map(({ item, index }) => (
                   <tr key={index} className={`align-top cursor-pointer border-b ${active === index ? "bg-rose-50/40" : "hover:bg-gray-50/60"}`} onClick={() => setActive(index)}>
-                    <GoalNameCell label="Goal" value={item.goal} editable={false} expanded={active === index}
-                      onToggle={() => setActive(active === index ? null : index)} onChange={() => {}}>
+                    <GoalNameCell value={item.goal} editable={false} expanded={active === index}
+                      onToggle={() => setActive(active === index ? null : index)}>
                       {item.added_in && <AddedTag quarter={item.added_in} />}
                     </GoalNameCell>
                     <td className="px-1 py-2 text-center">{uomLabel(item.uom)}</td>

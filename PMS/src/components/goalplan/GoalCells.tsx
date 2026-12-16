@@ -1,13 +1,13 @@
 import type { ReactNode, SyntheticEvent } from "react";
 import { PanelRightClose, PanelRightOpen, X } from "lucide-react";
-import { BOX_TEXTAREA_CLASS, BTN_ICON, FieldLabel, INPUT_CLASS, QUIET_TEXTAREA_CLASS } from "./fields";
+import { BOX_TEXTAREA_CLASS, BTN_ICON, FieldLabel, INPUT_CLASS } from "./fields";
 
 // Goal cells shared by the yearly and quarterly tables.
 
-// The icon shows whether the goal's details are open in the side panel.
-export function GoalNameCell({ label, value, editable, expanded, onToggle, onChange, children }: {
-  label: string; value?: string; editable: boolean; expanded: boolean; onToggle: () => void;
-  onChange: (value: string) => void; children?: ReactNode;
+// The icon shows whether the goal's details are open in the side panel. The row shows the goal
+// in up to three lines; the full goal, and the place to type it, are in the side panel.
+export function GoalNameCell({ value, editable, expanded, onToggle, children }: {
+  value?: string; editable: boolean; expanded: boolean; onToggle: () => void; children?: ReactNode;
 }) {
   const Icon = expanded ? PanelRightClose : PanelRightOpen;
   return (
@@ -21,15 +21,10 @@ export function GoalNameCell({ label, value, editable, expanded, onToggle, onCha
           <Icon className="size-4" />
         </button>
         <div className="min-w-0 flex-1">
-          {/* A closed goal shows just its text; the edit box appears only when the goal is open. */}
-          {editable && expanded ? (
-            <textarea aria-label={label} rows={2} placeholder="Goal" className={`${QUIET_TEXTAREA_CLASS} h-14`} value={value ?? ""}
-              onChange={(e) => onChange(e.target.value)} />
-          ) : (
-            <p className={`whitespace-pre-wrap break-words py-1.5 font-medium ${value ? "text-gray-800" : "text-gray-400"}`}>
-              {value || (editable ? "Click to add the goal" : "")}
-            </p>
-          )}
+          <p title={value || undefined}
+            className={`my-1.5 line-clamp-3 whitespace-pre-wrap break-words font-medium ${value ? "text-gray-800" : "text-gray-400"}`}>
+            {value || (editable ? "Click to add the goal" : "")}
+          </p>
           {children}
         </div>
       </div>
@@ -52,31 +47,39 @@ export function openRowOnClick(active: number | null, index: number, setActive: 
   };
 }
 
-// Slides in from the right, beside the goals table: the open goal's Description and Measure,
-// one under the other, scrolling when they are long. `children` adds more blocks.
-export function GoalDetailPanel({ id, open, goal, onClose, description, measure, editable, onDescription, onMeasure,
+// Slides in from the right, beside the goals table: the open goal's full Goal, Description and
+// Measure, one under the other, scrolling when they are long. `children` adds more blocks.
+export function GoalDetailPanel({ id, open, goal, onClose, description, measure, editable, onGoal, onDescription, onMeasure,
   children }: {
   id: string; open: boolean; goal?: string; onClose: () => void; description?: string; measure?: string; editable: boolean;
-  onDescription: (value: string) => void; onMeasure: (value: string) => void; children?: ReactNode;
+  onGoal?: (value: string) => void; onDescription: (value: string) => void; onMeasure: (value: string) => void; children?: ReactNode;
 }) {
+  const goalEditable = editable && !!onGoal;
   return (
     <aside aria-label="Goal details" aria-hidden={!open}
-      className={`shrink-0 overflow-hidden transition-[width,padding] duration-300 ease-out ${open ? "w-[21rem] pl-3" : "w-0"}`}>
+      className={`shrink-0 overflow-hidden transition-[width,padding] duration-300 ease-out ${open ? "w-[30rem] pl-3" : "w-0"}`}>
       {open && (
-        <div className="flex h-full w-80 flex-col overflow-hidden rounded-lg border bg-white">
-          <div className="flex shrink-0 items-start justify-between gap-2 border-b bg-rose-50/70 px-4 py-3">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-gray-500">Goal details</p>
-              <p className={`mt-0.5 line-clamp-2 break-words text-sm font-semibold ${goal ? "text-gray-800" : "text-gray-400"}`}>{goal || "New goal"}</p>
-            </div>
+        <div className="flex h-full w-[29rem] flex-col overflow-hidden rounded-lg border bg-white">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-rose-50/70 px-4 py-3">
+            <p className="text-sm font-semibold text-gray-800">Goal details</p>
             <button type="button" aria-label="Close goal details" className={`${BTN_ICON} shrink-0`} onClick={onClose}>
               <X className="size-4" />
             </button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
             <div>
+              <FieldLabel htmlFor={`${id}-goal`} required={goalEditable}>Goal</FieldLabel>
+              {goalEditable ? (
+                // A new goal starts here, so its empty Goal box takes the cursor.
+                <textarea key={id} id={`${id}-goal`} autoFocus={!goal} placeholder="Goal" className={`${BOX_TEXTAREA_CLASS} mt-1 h-28`}
+                  value={goal ?? ""} onChange={(e) => onGoal!(e.target.value)} />
+              ) : (
+                <p id={`${id}-goal`} className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-sm font-medium text-gray-800">{goal || "-"}</p>
+              )}
+            </div>
+            <div>
               <FieldLabel htmlFor={`${id}-description`}>Description</FieldLabel>
-              <LongText id={`${id}-description`} value={description} editable={editable} onChange={onDescription} height="h-40" />
+              <LongText id={`${id}-description`} value={description} editable={editable} onChange={onDescription} height="h-48" />
             </div>
             <div>
               <FieldLabel htmlFor={`${id}-measure`}>Measure</FieldLabel>

@@ -24,10 +24,6 @@ export const NUMBER_CLASS = `${LINE} h-8 text-right ${NO_SPINNER}`;
 // In the goals tables the underline shows only while the field is being edited.
 const QUIET_NUMBER_CLASS = `rounded-none border-0 border-b border-transparent bg-transparent px-1 h-8 text-right text-sm text-gray-800 placeholder:text-gray-300 focus:border-[#972e26] focus:outline-none disabled:text-gray-500 ${NO_SPINNER}`;
 
-// A goal name in the tables: plain text, with the underline shown only while it is being edited.
-export const QUIET_TEXTAREA_CLASS =
-  "w-full resize-none overflow-y-auto rounded-none border-0 border-b border-transparent bg-transparent px-1 py-1.5 text-sm font-medium text-gray-800 placeholder:text-gray-400 focus:border-[#972e26] focus:outline-none";
-
 // Numbers in the goal tables. Up to 999,999 with separators (1,250.5); bigger values short
 // (750.5 M, 99.99 B), cut, not rounded, so an actual never looks higher than it is.
 const FULL = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });

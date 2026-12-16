@@ -90,9 +90,8 @@ export default function GoalTable({ goals, perspectives, editable, onChange, sho
               ...rows.map(({ goal, index }) => (
                 <tr key={index} className={`align-top cursor-pointer border-b ${active === index ? "bg-rose-50/40" : "hover:bg-gray-50/60"}`}
                   onClick={openRowOnClick(active, index, setActive)} onFocus={openRowOnClick(active, index, setActive)}>
-                  <GoalNameCell label="Goal" value={goal.goal} editable={editable} expanded={active === index}
-                    onToggle={() => setActive(active === index ? null : index)}
-                    onChange={(v) => update(index, { goal: v })}>
+                  <GoalNameCell value={goal.goal} editable={editable} expanded={active === index}
+                    onToggle={() => setActive(active === index ? null : index)}>
                     {goal.added_in && <AddedTag quarter={goal.added_in} />}
                   </GoalNameCell>
                   <td className="px-1 py-2 text-center">
@@ -145,7 +144,7 @@ export default function GoalTable({ goals, perspectives, editable, onChange, sho
       </div>
       <GoalDetailPanel id={`goal-${active}`} open={!!open} goal={open?.goal} onClose={() => setActive(null)}
         description={open?.description} measure={open?.measure} editable={editable}
-        onDescription={(v) => update(active!, { description: v })} onMeasure={(v) => update(active!, { measure: v })} />
+        onGoal={(v) => update(active!, { goal: v })} onDescription={(v) => update(active!, { description: v })} onMeasure={(v) => update(active!, { measure: v })} />
     </div>
   );
 }
