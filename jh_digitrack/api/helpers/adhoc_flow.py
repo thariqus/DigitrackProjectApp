@@ -1,0 +1,304 @@
+"""Ad-hoc approval flow: the requester picks the approvers; each level approves in turn.
+
+Rules
+- Approvers act one level at a time. Level 1 is Pending first; the rest wait.
+- Approve moves the request to the next level; the last approval closes it as Approved
+  and submits it, so it can no longer change.
+- Reject closes the round as Rejected. The requester can then resubmit (a new round that
+  starts again at level 1) or cancel.
+- The requester, or the approver whose turn it is, can add approvers at any time while the
+  request is Pending. The requester can remove an approver who has not acted yet.
+- With "sort by hierarchy", approvers who have not acted yet are ordered by the reporting
+  hierarchy: most junior first, most senior last.
+- Someone who holds an active JH Delegation from the approver can act for them.
+"""
+
+import frappe
+from frappe import _
+from frappe.utils import now_datetime
+
+from jh_digitrack.api.helpers.delegation import resolve_effective_user
+from jh_digitrack.api.helpers.org_hierarchy import OrgHierarchy
+
+REQUEST = "JH Adhoc Request"
+USER_MASTER = "JH User Master"
+ADMIN_ROLES = {"System Manager", "JH Digitrack Admin"}
+OPEN_ROW = ("Waiting", "Pending")
+
+
+class AdhocFlow:
+	def __init__(self, doc, user: str | None = None):
+		self.doc = doc
+		self.user = user or frappe.session.user
+
+	# ------------------------------------------------------------------
+	# Actions
+	# ------------------------------------------------------------------
+
+	def start(self, approvers: list[str]):
+		"""Fill a new request's approvers and open level 1. The caller inserts the doc."""
+		self.doc.status = "Pending"
+		self.doc.round = 1
+		self.doc.requested_on = now_datetime()
+		self._append_approvers(approvers)
+		self._log("Requested", level=0)
+		self._open_level(1)
+
+	def approve(self, remarks: str | None):
+		row = self._require_turn()
+		self._close_row(row, "Approved", remarks)
+		self._log("Approved", row.level, remarks, on_behalf_of=row)
+		next_row = self._next_waiting(row.level)
+		if next_row:
+			self._open_level(next_row.level)
+		else:
+			self.doc.status = "Approved"
+			self.doc.current_level = 0
+		self._save()
+		if self.doc.status == "Approved":
+			self.doc.submit()
+
+	def reject(self, remarks: str | None):
+		if not (remarks or "").strip():
+			frappe.throw(_("Give a reason for the rejection."))
+		row = self._require_turn()
+		self._close_row(row, "Rejected", remarks)
+		self._log("Rejected", row.level, remarks, on_behalf_of=row)
+		self.doc.status = "Rejected"
+		self.doc.current_level = 0
+		self._save()
+
+	def add_approvers(self, approvers: list[str]):
+		if self.doc.status != "Pending":
+			frappe.throw(_("Approvers can be added only while the request is pending."))
+		if not (self.is_requester() or self._my_turn_row()):
+			frappe.throw(_("Only the requester or the approver whose turn it is can add approvers."), frappe.PermissionError)
+		for row in self._append_approvers(approvers):
+			self._log("Approver Added", row.level, row.approver_name)
+		self._resort_open_rows()
+		self._save()
+
+	def remove_approver(self, row_name: str):
+		"""Remove an approver who has not acted yet, even if it is their turn.
+
+		Someone who approved or rejected stays: their decision is part of the record.
+		At least one approver must be left to act, so removing people can never
+		approve a request on its own.
+		"""
+		self._require_requester()
+		if self.doc.status != "Pending":
+			frappe.throw(_("Approvers can be removed only while the request is pending."))
+		row = next((r for r in self.doc.approvers if r.name == row_name), None)
+		if not row:
+			frappe.throw(_("This approver is not on the request."))
+		if row.status not in OPEN_ROW:
+			frappe.throw(_("{0} has already {1} this request, so they cannot be removed.").format(
+				row.approver_name, row.status.lower()))
+		if sum(r.status in OPEN_ROW for r in self.doc.approvers) == 1:
+			frappe.throw(_("{0} is the last approver still to act. Add another approver before removing them.").format(
+				row.approver_name))
+		was_their_turn = row.status == "Pending"
+		self.doc.remove(row)
+		self._log("Approver Removed", row.level, row.approver_name)
+		self._renumber()
+		if was_their_turn:
+			self._open_level(self._next_waiting(0).level)
+		self._save()
+
+	def resubmit(self, changes: dict, approvers: list[str] | None):
+		self._require_requester()
+		if self.doc.status != "Rejected":
+			frappe.throw(_("Only a rejected request can be resubmitted."))
+		self.doc.update(changes)
+		self.doc.round = (self.doc.round or 1) + 1
+		self.doc.status = "Pending"
+		if approvers is not None:
+			self._require_acted_kept(approvers)
+			self.doc.set("approvers", [])
+			self._append_approvers(approvers)
+		else:
+			self._reset_rows()
+		self._log("Resubmitted", 0)
+		self._resort_open_rows()
+		self._open_level(1)
+		self._save()
+
+	def record_attachment(self, action: str, file_name: str):
+		"""Log an attachment change in the history; the File itself is saved by the caller."""
+		self._log(action, self.doc.current_level or 0, file_name)
+		self._save()
+
+	def cancel(self, remarks: str | None):
+		self._require_requester()
+		if self.doc.status not in ("Pending", "Rejected"):
+			frappe.throw(_("This request can no longer be cancelled."))
+		for row in self.doc.approvers:
+			if row.status == "Pending":
+				row.status = "Waiting"
+		self.doc.status = "Cancelled"
+		self.doc.current_level = 0
+		self._log("Cancelled", 0, remarks)
+		self._save()
+
+	# ------------------------------------------------------------------
+	# Access
+	# ------------------------------------------------------------------
+
+	def is_requester(self) -> bool:
+		return self.doc.requester_user == self.user
+
+	def is_admin(self) -> bool:
+		return self.user == "Administrator" or bool(ADMIN_ROLES & set(frappe.get_roles(self.user)))
+
+	def can_view(self) -> bool:
+		if self.is_requester() or self.is_admin():
+			return True
+		return any(self._acts_for(r) for r in self.doc.approvers)
+
+	def can_act(self) -> bool:
+		return self.doc.status == "Pending" and bool(self._my_turn_row())
+
+	def can_attach(self) -> bool:
+		"""The requester while the request is open or rejected; the approver whose turn it is."""
+		if self.doc.status == "Rejected":
+			return self.is_requester()
+		return self.doc.status == "Pending" and (self.is_requester() or bool(self._my_turn_row()))
+
+	def _my_turn_row(self):
+		return next((r for r in self.doc.approvers if r.status == "Pending" and self._acts_for(r)), None)
+
+	def _acts_for(self, row) -> bool:
+		if row.approver_user == self.user:
+			return True
+		return resolve_effective_user(self.user, row.approver_user, self.doc)
+
+	def _require_turn(self):
+		if self.doc.status != "Pending":
+			frappe.throw(_("This request is {0}; it can no longer be actioned.").format(self.doc.status))
+		row = self._my_turn_row()
+		if not row:
+			frappe.throw(_("It is not your turn to act on this request."), frappe.PermissionError)
+		return row
+
+	def _require_requester(self):
+		if not self.is_requester():
+			frappe.throw(_("Only the requester can do this."), frappe.PermissionError)
+
+	# ------------------------------------------------------------------
+	# Rows
+	# ------------------------------------------------------------------
+
+	def _append_approvers(self, approvers: list[str]) -> list:
+		existing = {r.approver for r in self.doc.approvers if r.status in OPEN_ROW}
+		next_level = max((r.level for r in self.doc.approvers), default=0) + 1
+		added = []
+		for emp in approvers:
+			if emp in existing:
+				frappe.throw(_("{0} is already an approver on this request.").format(emp))
+			info = approver_info(emp)
+			if info.user == self.doc.requester_user:
+				frappe.throw(_("You cannot approve your own request."))
+			added.append(self.doc.append("approvers", {
+				"level": next_level,
+				"approver": info.name,
+				"approver_name": info.full_name,
+				"approver_user": info.user,
+				"status": "Waiting",
+				"added_by": self.user,
+			}))
+			existing.add(emp)
+			next_level += 1
+		return added
+
+	def _require_acted_kept(self, approvers: list[str]):
+		"""Who approved or rejected in the last round stays on the request when it is resubmitted."""
+		dropped = [r.approver_name for r in self.doc.approvers
+			if r.status in ("Approved", "Rejected") and r.approver not in approvers]
+		if dropped:
+			frappe.throw(_("{0} already acted on this request and cannot be removed.").format(", ".join(dropped)))
+
+	def _resort_open_rows(self):
+		"""Reorder not-yet-reached approvers by hierarchy, keeping the levels they occupy."""
+		if not self.doc.sort_by_hierarchy:
+			return
+		waiting = [r for r in self.doc.approvers if r.status == "Waiting"]
+		order = OrgHierarchy().sort_junior_first([r.approver for r in waiting])
+		levels = sorted(r.level for r in waiting)
+		by_emp = {r.approver: r for r in waiting}
+		for level, emp in zip(levels, order):
+			by_emp[emp].level = level
+		self._renumber()
+
+	def _renumber(self):
+		"""Keep levels 1..n with no gaps, and the table in level order."""
+		rows = sorted(self.doc.approvers, key=lambda r: r.level)
+		for i, row in enumerate(rows, start=1):
+			row.level = i
+			row.idx = i
+		self.doc.approvers = rows
+		pending = next((r for r in rows if r.status == "Pending"), None)
+		self.doc.current_level = pending.level if pending else self.doc.current_level
+
+	def _reset_rows(self):
+		for row in self.doc.approvers:
+			row.update({"status": "Waiting", "action_on": None, "action_by": None, "remarks": None})
+
+	def _open_level(self, level: int):
+		for row in self.doc.approvers:
+			if row.level == level:
+				row.status = "Pending"
+		self.doc.current_level = level
+
+	def _next_waiting(self, after_level: int):
+		return next((r for r in sorted(self.doc.approvers, key=lambda r: r.level)
+			if r.level > after_level and r.status == "Waiting"), None)
+
+	def _close_row(self, row, status: str, remarks: str | None):
+		row.update({"status": status, "action_on": now_datetime(), "action_by": self.user, "remarks": remarks})
+
+	def _log(self, action: str, level: int, remarks: str | None = None, on_behalf_of=None):
+		actor = employee_of(self.user)
+		behalf = ""
+		if on_behalf_of and on_behalf_of.approver_user != self.user:
+			behalf = f"{on_behalf_of.approver_name} ({on_behalf_of.approver})"
+		self.doc.append("logs", {
+			"action": action,
+			"round": self.doc.round or 1,
+			"level": level,
+			"actor": self.user,
+			"actor_name": actor.full_name if actor else self.user,
+			"actor_employee": actor.name if actor else "",
+			"on_behalf_of": behalf,
+			"action_on": now_datetime(),
+			"remarks": remarks,
+		})
+
+	def _save(self):
+		self.doc.flags.ignore_permissions = True
+		self.doc.save()
+
+
+# ----------------------------------------------------------------------
+# Lookups
+# ----------------------------------------------------------------------
+
+
+def employee_of(user: str):
+	"""JH User Master record of a user (its name is the employee code)."""
+	for filters in ({"user": user}, {"email": user}):
+		emp = frappe.db.get_value(USER_MASTER, filters, ["name", "full_name", "user"], as_dict=True)
+		if emp:
+			return emp
+	return None
+
+
+def approver_info(employee: str):
+	emp = frappe.db.get_value(
+		USER_MASTER, {"name": employee, "active": 1}, ["name", "full_name", "user", "email"], as_dict=True
+	)
+	if not emp:
+		frappe.throw(_("Employee {0} is not an active employee.").format(employee))
+	emp.user = emp.user or (emp.email if emp.email and frappe.db.exists("User", emp.email) else None)
+	if not emp.user:
+		frappe.throw(_("{0} has no DigiTrack login, so they cannot approve.").format(emp.full_name or employee))
+	return emp

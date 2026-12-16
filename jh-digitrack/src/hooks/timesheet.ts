@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import frappe from "@/utils/frappe-client";
 import type { LeaveChange, TeamTimesheet, Timesheet, TimesheetChange } from "@/types/timesheet";
-import { serverMessage } from "@/utils/server-message";
+import { downloadFile } from "@/utils/download-file";
 
 const API = "jh_digitrack.api.timesheet";
 
@@ -57,24 +57,12 @@ export const useTeamTimesheet = (month: string, projectId: string | null, enable
   });
 
 /** Downloads the admin Excel; errors come back as JSON with Frappe's server messages. */
-export async function downloadTimesheet(month: string, projectId?: string) {
+export function downloadTimesheet(month: string, projectId?: string) {
   const params = new URLSearchParams({ month });
   if (projectId) params.set("project_id", projectId);
-  const res = await fetch(`/api/method/${API}.download_timesheet?${params}`, { credentials: "include" });
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(serverMessage(body) || "Could not download the timesheet.");
-  }
-
-  const disposition = res.headers.get("Content-Disposition") || "";
-  const filename = /filename="?([^";]+)"?/.exec(disposition)?.[1] || `Timesheet_${month}.xlsx`;
-  const url = URL.createObjectURL(await res.blob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+  return downloadFile(
+    `/api/method/${API}.download_timesheet?${params}`,
+    `Timesheet_${month}.xlsx`,
+    "Could not download the timesheet.",
+  );
 }

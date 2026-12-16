@@ -88,6 +88,10 @@ const Timesheet = lazy(
   () => import("./components/timesheet")
 );
 
+const Approvals = lazy(
+  () => import("./components/approvals")
+);
+
 
 // =====================================================
 // APP WRAPPER
@@ -259,6 +263,7 @@ function AppWrapper() {
                 <Route path="jrc-permission" element={<JRCPermission />} />
                 <Route path="email" element={<EmailDashboard />} />
                 <Route path="timesheet" element={<Timesheet />} />
+                <Route path="approvals" element={<Approvals />} />
                 <Route path="customer-registration" element={<SampleShell />}>
                 <Route
                   index

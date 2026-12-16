@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+	body { font-family: "Helvetica", "Arial", sans-serif; font-size: 11px; color: #1f2937; margin: 0; }
+	.head { width: 100%; border-bottom: 2px solid #972e26; padding-bottom: 8px; margin-bottom: 14px; }
+	.head td { vertical-align: middle; }
+	.logo { height: 38px; }
+	.title { font-size: 18px; font-weight: bold; color: #972e26; text-align: right; }
+	.muted { color: #6b7280; }
+	.id { font-family: "Courier New", monospace; font-size: 12px; font-weight: bold; }
+	.status { display: inline-block; padding: 2px 8px; border-radius: 9px; font-size: 10px; font-weight: bold; border: 1px solid; }
+	.st-Pending { color: #92400e; background: #fffbeb; border-color: #fcd34d; }
+	.st-Waiting { color: #64748b; background: #f8fafc; border-color: #cbd5e1; }
+	.st-Approved { color: #065f46; background: #ecfdf5; border-color: #6ee7b7; }
+	.st-Rejected { color: #972e26; background: #fef2f2; border-color: #fca5a5; }
+	.st-Cancelled { color: #475569; background: #f1f5f9; border-color: #94a3b8; }
+	h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: #972e26; margin: 16px 0 6px; }
+	.facts { width: 100%; border-collapse: collapse; }
+	.facts td { padding: 4px 6px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+	.facts td.k { width: 24%; color: #6b7280; }
+	.subject { font-size: 14px; font-weight: bold; }
+	.amount { font-size: 15px; font-weight: bold; }
+	.desc { white-space: pre-wrap; border: 1px solid #e5e7eb; background: #f9fafb; padding: 8px; border-radius: 4px; }
+	table.grid { width: 100%; border-collapse: collapse; page-break-inside: auto; }
+	table.grid th { background: #972e26; color: #fff; text-align: left; padding: 5px 6px; font-size: 10px; }
+	table.grid td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+	table.grid tr { page-break-inside: avoid; }
+	.small { font-size: 9px; }
+	.foot { margin-top: 18px; font-size: 9px; color: #9ca3af; text-align: center; }
+</style>
+</head>
+<body>
+	<table class="head">
+		<tr>
+			<td>{% if logo %}<img class="logo" src="{{ logo }}">{% endif %}</td>
+			<td class="title">
+				Approval Request<br>
+				<span class="id">{{ doc.name }}</span>
+				<span class="status st-{{ doc.status }}">{{ doc.status }}</span>
+			</td>
+		</tr>
+	</table>
+
+	<table class="facts">
+		<tr><td class="k">DigiTrack ID</td><td class="id">{{ doc.name }}</td></tr>
+		<tr><td class="k">Title</td><td class="subject">{{ (doc.subject) | e }}</td></tr>
+		{% if doc.has_amount %}
+		<tr><td class="k">Amount</td><td class="amount">{{ amount }}</td></tr>
+		{% endif %}
+		<tr><td class="k">Requested By</td><td>{{ (doc.requester_name) | e }} <span class="muted">(Emp ID {{ doc.requester }})</span></td></tr>
+		<tr><td class="k">Requested On</td><td>{{ fmt(doc.requested_on) }}</td></tr>
+		{% if doc.round > 1 %}
+		<tr><td class="k">Round</td><td>{{ doc.round }} <span class="muted">(resubmitted after a rejection)</span></td></tr>
+		{% endif %}
+	</table>
+
+	<h2>Description</h2>
+	<div class="desc">{{ (doc.description) | e }}</div>
+
+	<h2>Approvers</h2>
+	<table class="grid">
+		<thead>
+			<tr>
+				<th style="width:7%">Level</th>
+				<th style="width:26%">Approver</th>
+				<th style="width:12%">Status</th>
+				<th style="width:20%">Date</th>
+				<th>Remarks</th>
+			</tr>
+		</thead>
+		<tbody>
+		{% for row in approvers %}
+			<tr>
+				<td>{{ row.level }}</td>
+				<td>
+					{{ (row.approver_name) | e }}<br><span class="muted small">Emp ID {{ row.approver }}</span>
+					{% if row.acted_for %}<br><span class="muted small">Actioned by {{ (row.acted_for) | e }}</span>{% endif %}
+				</td>
+				<td><span class="status st-{{ row.status }}">{{ row.status }}</span></td>
+				<td>{{ fmt(row.action_on) or "—" }}</td>
+				<td>{{ (row.remarks or "") | e }}</td>
+			</tr>
+		{% endfor %}
+		</tbody>
+	</table>
+
+	{% if attachments %}
+	<h2>Attachments</h2>
+	<table class="facts">
+		{% for f in attachments %}
+		<tr><td class="k">{{ loop.index }}</td><td>{{ (f) | e }}</td></tr>
+		{% endfor %}
+	</table>
+	{% endif %}
+
+	{% if logs %}
+	<h2>Approval History</h2>
+	<table class="grid">
+		<thead>
+			<tr>
+				<th style="width:20%">Date</th>
+				<th style="width:16%">Action</th>
+				<th style="width:8%">Round</th>
+				<th style="width:8%">Level</th>
+				<th style="width:24%">By</th>
+				<th>Remarks</th>
+			</tr>
+		</thead>
+		<tbody>
+		{% for log in logs %}
+			<tr>
+				<td>{{ fmt(log.action_on) }}</td>
+				<td>{{ log.action }}</td>
+				<td>{{ log.round }}</td>
+				<td>{{ log.level or "" }}</td>
+				<td>
+					{{ (log.actor_name) | e }}{% if log.actor_employee %} <span class="muted small">({{ log.actor_employee }})</span>{% endif %}
+					{% if log.on_behalf_of %}<br><span class="muted small">for {{ (log.on_behalf_of) | e }}</span>{% endif %}
+				</td>
+				<td>{{ (log.remarks or "") | e }}</td>
+			</tr>
+		{% endfor %}
+		</tbody>
+	</table>
+	{% endif %}
+
+	<div class="foot">Generated from DigiTrack on {{ generated_on }} by {{ (generated_by) | e }}</div>
+</body>
+</html>

@@ -1,0 +1,184 @@
+import { useState } from "react";
+import { Ban, Check, ChevronDown, Download, FileSpreadsheet, FileText, Loader2, RotateCcw, X } from "lucide-react";
+import { toast } from "sonner";
+
+import ConfirmationDialog from "@/components/ConfirmationDialog";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import { downloadApprovals, downloadRequestPdf, useActOnRequest, useAddApprovers, useAdhocRequest, useCancelRequest, useRemoveApprover } from "@/hooks/adhoc";
+import type { AdhocRequest } from "@/types/adhoc";
+import { errorMessage } from "@/utils/server-message";
+
+import { ApprovalChain, ApprovalHistory } from "./ApprovalChain";
+import { ApproverPicker } from "./ApproverPicker";
+import { AttachmentList } from "./Attachments";
+import { formatAmount, formatDateTime, StatusBadge } from "./shared";
+
+interface RequestDetailProps {
+  name: string;
+  onClose: () => void;
+  onResubmit: (request: AdhocRequest) => void;
+}
+
+/** One request: what was asked, the approval chain, the actions open to me, and the history. */
+export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps) {
+  const { data: request, isLoading, isError, error } = useAdhocRequest(name);
+  const [showHistory, setShowHistory] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const addApprovers = useAddApprovers();
+  const removeApprover = useRemoveApprover();
+  const cancel = useCancelRequest();
+
+  if (isLoading) return <Skeleton className="h-full min-h-60 w-full" />;
+  if (isError || !request) {
+    return <p className="p-4 text-sm text-[#972e26]">{errorMessage(error, "Could not open this request.")}</p>;
+  }
+
+  const fail = (fallback: string) => (e: unknown) => toast.error(errorMessage(e, fallback));
+  const downloadPdf = () => downloadRequestPdf(name).catch(fail("Could not create the PDF."));
+  const downloadExcel = () => downloadApprovals({ name }).catch(fail("Could not download the request."));
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-start gap-2 border-b p-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className="font-mono">{request.name}</span>
+            <StatusBadge status={request.status} />
+            {request.round > 1 && <span>Round {request.round}</span>}
+          </div>
+          <h2 className="mt-1 truncate text-lg font-semibold">{request.subject}</h2>
+          <p className="text-xs text-muted-foreground">
+            {request.requester_name} ({request.requester}) · {formatDateTime(request.requested_on)}
+          </p>
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="Download request"><Download className="h-4 w-4" /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={downloadPdf}><FileText className="h-4 w-4" /> Download PDF</DropdownMenuItem>
+            <DropdownMenuItem onSelect={downloadExcel}><FileSpreadsheet className="h-4 w-4" /> Download Excel</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}><X className="h-4 w-4" /></Button>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        {!!request.has_amount && (
+          <div className="text-2xl font-semibold tabular-nums">{formatAmount(request.amount, request.currency)}</div>
+        )}
+        <p className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md border bg-slate-50/60 p-3 text-sm">
+          {request.description}
+        </p>
+
+        <AttachmentList name={request.name} attachments={request.attachments} canAttach={request.can_attach} />
+
+        {request.can_act && <ActBox request={request} />}
+
+        <section className="space-y-2">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-semibold">Approval chain</h3>
+            {!!request.sort_by_hierarchy && <span className="text-xs text-muted-foreground">sorted by hierarchy</span>}
+            {request.can_add_approvers && (
+              <div className="ml-auto">
+                <ApproverPicker
+                  label="Add level"
+                  exclude={request.approvers.map((a) => a.approver)}
+                  disabled={addApprovers.isPending}
+                  onPick={(e) => addApprovers.mutate(
+                    { name, approvers: [e.name] },
+                    { onSuccess: () => toast.success(`${e.full_name} added.`), onError: fail("Could not add the approver.") },
+                  )}
+                />
+              </div>
+            )}
+          </div>
+          <ApprovalChain
+            approvers={request.approvers}
+            removing={removeApprover.isPending}
+            onRemove={request.can_remove_approvers
+              ? (row) => removeApprover.mutate({ name, rowName: row.name }, { onError: fail("Could not remove the approver.") })
+              : undefined}
+          />
+        </section>
+
+        <section>
+          <button type="button" className="flex items-center gap-1 text-sm font-semibold" onClick={() => setShowHistory((v) => !v)}>
+            <ChevronDown className={cn("h-4 w-4 transition-transform", !showHistory && "-rotate-90")} />
+            History ({request.logs.length})
+          </button>
+          {showHistory && <div className="mt-2"><ApprovalHistory logs={request.logs} /></div>}
+        </section>
+      </div>
+
+      {(request.can_resubmit || request.can_cancel) && (
+        <div className="flex shrink-0 justify-end gap-2 border-t p-3">
+          {request.can_cancel && (
+            <Button variant="outline" size="sm" onClick={() => setConfirmCancel(true)} disabled={cancel.isPending}>
+              <Ban className="h-4 w-4" /> Cancel request
+            </Button>
+          )}
+          {request.can_resubmit && (
+            <Button size="sm" className="bg-[#972e26] text-white hover:bg-[#972e26]/90" onClick={() => onResubmit(request)}>
+              <RotateCcw className="h-4 w-4" /> Edit and resubmit
+            </Button>
+          )}
+        </div>
+      )}
+
+      <ConfirmationDialog
+        open={confirmCancel}
+        onOpenChange={setConfirmCancel}
+        title={`Cancel ${request.name}?`}
+        message="Approvers will no longer be able to act on it. This cannot be undone."
+        onConfirm={() => cancel.mutate({ name, remarks: "" }, { onError: fail("Could not cancel the request.") })}
+      />
+    </div>
+  );
+}
+
+/** Approve or reject at my level. A reason is required to reject. */
+function ActBox({ request }: { request: AdhocRequest }) {
+  const [remarks, setRemarks] = useState("");
+  const act = useActOnRequest();
+  const mine = request.approvers.find((a) => a.status === "Pending");
+
+  const run = (action: "approve" | "reject") => {
+    if (action === "reject" && !remarks.trim()) {
+      toast.error("Give a reason for the rejection.");
+      return;
+    }
+    act.mutate(
+      { name: request.name, action, remarks: remarks.trim() },
+      {
+        onSuccess: () => {
+          setRemarks("");
+          toast.success(action === "approve" ? "Approved." : "Rejected.");
+        },
+        onError: (e) => toast.error(errorMessage(e, "Could not save your decision.")),
+      },
+    );
+  };
+
+  return (
+    <section className="space-y-2 rounded-md border border-amber-200 bg-amber-50/50 p-3">
+      <h3 className="text-sm font-semibold">
+        Your decision · Level {mine?.level}
+      </h3>
+      <Textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Remarks (required to reject)"
+        className="h-20 resize-none overflow-y-auto bg-white" />
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" size="sm" onClick={() => run("reject")} disabled={act.isPending}>
+          <X className="h-4 w-4" /> Reject
+        </Button>
+        <Button size="sm" className="bg-[#972e26] text-white hover:bg-[#972e26]/90" onClick={() => run("approve")} disabled={act.isPending}>
+          {act.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Approve
+        </Button>
+      </div>
+    </section>
+  );
+}

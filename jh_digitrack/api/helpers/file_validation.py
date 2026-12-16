@@ -18,6 +18,10 @@ from frappe.utils import cint
 # Project Item attachments are capped below the site-wide upload limit.
 PROJECT_ITEM_MAX_FILE_SIZE_MB = 1
 
+# Ad-hoc approval request attachments: supporting documents only.
+ADHOC_REQUEST_MAX_FILE_SIZE_MB = 5
+ADHOC_REQUEST_EXTENSIONS = {"pdf", "doc", "docx", "xls", "xlsx", "csv", "ppt", "pptx", "png", "jpg", "jpeg"}
+
 # Whitelist of allowed file extensions (safe types)
 ALLOWED_EXTENSIONS = {
     # Images
@@ -249,6 +253,9 @@ def validate_uploaded_file(file_doc):
                 frappe.ValidationError,
             )
 
+    if file_doc.attached_to_doctype == "JH Adhoc Request":
+        _validate_adhoc_attachment(file_doc, filename)
+
     # Check if extension is allowed
     is_allowed, ext = is_extension_allowed(filename)
     if not is_allowed:
@@ -350,3 +357,17 @@ def validate_attachment_field(file_url, filename=None):
                 _("File not allowed: .{0} is not in the allowed file types.").format(ext),
                 frappe.ValidationError
             )
+
+
+def _validate_adhoc_attachment(file_doc, filename):
+    if get_file_extension(filename) not in ADHOC_REQUEST_EXTENSIONS:
+        frappe.throw(
+            _("Attachments must be PDF, Word, Excel, CSV, PowerPoint, PNG or JPEG files."),
+            frappe.ValidationError,
+        )
+    # File.before_insert has already saved the content and set file_size.
+    if cint(file_doc.file_size) > ADHOC_REQUEST_MAX_FILE_SIZE_MB * 1024 * 1024:
+        frappe.throw(
+            _("Attachments cannot be larger than {0}MB.").format(ADHOC_REQUEST_MAX_FILE_SIZE_MB),
+            frappe.ValidationError,
+        )

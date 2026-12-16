@@ -1,0 +1,82 @@
+import { useEffect, useState } from "react";
+import { Loader2, UserPlus } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useApproverSearch } from "@/hooks/adhoc";
+import type { EmployeeOption } from "@/types/adhoc";
+
+interface ApproverPickerProps {
+  /** Employee codes already in the chain; they are hidden from the results. */
+  exclude: string[];
+  onPick: (employee: EmployeeOption) => void;
+  label?: string;
+  disabled?: boolean;
+}
+
+/** Searches active employees on the server (name, employee code or email) and adds one. */
+export function ApproverPicker({ exclude, onPick, label = "Add approver", disabled }: ApproverPickerProps) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const { data: options = [], isFetching } = useApproverSearch(debounced);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const visible = options.filter((o) => !exclude.includes(o.name));
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setSearch("");
+      }}
+      modal
+    >
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" size="sm" disabled={disabled}>
+          <UserPlus className="h-4 w-4" />
+          {label}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 p-0" align="start">
+        <Command shouldFilter={false}>
+          <CommandInput placeholder="Search name, Emp ID or email..." value={search} onValueChange={setSearch} />
+          <CommandList>
+            <CommandEmpty>{isFetching ? "Searching..." : "No employee found."}</CommandEmpty>
+            <CommandGroup className="max-h-72 overflow-auto">
+              {visible.map((option) => (
+                <CommandItem
+                  key={option.name}
+                  value={option.name}
+                  onSelect={() => {
+                    onPick(option);
+                    setOpen(false);
+                    setSearch("");
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-medium">{option.full_name}</div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {[option.name, option.designation_name, option.department_name].filter(Boolean).join(" · ")}
+                    </div>
+                  </div>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+            {isFetching && (
+              <div className="flex justify-center py-1">
+                <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+              </div>
+            )}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
