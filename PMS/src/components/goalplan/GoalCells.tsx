@@ -1,6 +1,6 @@
 import type { ReactNode, SyntheticEvent } from "react";
 import { PanelRightClose, PanelRightOpen, X } from "lucide-react";
-import { BOX_TEXTAREA_CLASS, BTN_ICON, FieldLabel, INPUT_CLASS } from "./fields";
+import { BOX_TEXTAREA_CLASS, BTN_ICON, FieldLabel } from "./fields";
 
 // Goal cells shared by the yearly and quarterly tables.
 
@@ -48,7 +48,7 @@ export function openRowOnClick(active: number | null, index: number, setActive: 
 }
 
 // Slides in from the right, beside the goals table: the open goal's full Goal, Description and
-// Measure, one under the other, scrolling when they are long. `children` adds more blocks.
+// Measurement Criteria, one under the other, scrolling when they are long. `children` adds more blocks.
 export function GoalDetailPanel({ id, open, goal, onClose, description, measure, editable, onGoal, onDescription, onMeasure,
   children }: {
   id: string; open: boolean; goal?: string; onClose: () => void; description?: string; measure?: string; editable: boolean;
@@ -79,15 +79,11 @@ export function GoalDetailPanel({ id, open, goal, onClose, description, measure,
             </div>
             <div>
               <FieldLabel htmlFor={`${id}-description`}>Description</FieldLabel>
-              <LongText id={`${id}-description`} value={description} editable={editable} onChange={onDescription} height="h-48" />
+              <LongText id={`${id}-description`} value={description} editable={editable} onChange={onDescription} height="h-28" />
             </div>
             <div>
-              <FieldLabel htmlFor={`${id}-measure`}>Measure</FieldLabel>
-              {editable ? (
-                <input id={`${id}-measure`} className={`${INPUT_CLASS} mt-1`} value={measure ?? ""} onChange={(e) => onMeasure(e.target.value)} />
-              ) : (
-                <p className="mt-1 whitespace-normal break-words text-sm text-gray-700">{measure || "-"}</p>
-              )}
+              <FieldLabel htmlFor={`${id}-measure`}>Measurement Criteria</FieldLabel>
+              <LongText id={`${id}-measure`} value={measure} editable={editable} onChange={onMeasure} height="h-36" />
             </div>
             {children}
           </div>
