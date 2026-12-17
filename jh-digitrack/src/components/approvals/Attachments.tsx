@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { FileText, Loader2, Paperclip, X } from "lucide-react";
+import { FileCheck2, FileText, Loader2, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import {
   ATTACHMENT_MAX_MB,
   attachmentProblem,
   downloadAttachment,
+  downloadSignedCopy,
   useRemoveAttachment,
   useUploadAttachments,
 } from "@/hooks/adhoc";
@@ -111,7 +112,16 @@ export function AttachmentList({ name, attachments, canAttach }: AttachmentListP
                 <div className="truncate text-muted-foreground">
                   {formatSize(file.file_size)} · {file.uploaded_by} · {formatDateTime(file.creation)}
                 </div>
+                {file.signed_by.length > 0 && (
+                  <div className="truncate text-emerald-700">Signed by {file.signed_by.join(", ")}</div>
+                )}
               </button>
+              {file.is_pdf && file.signed_by.length > 0 && (
+                <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-xs"
+                  onClick={() => downloadSignedCopy(name, file).catch((e) => toast.error(errorMessage(e, "Could not create the signed copy.")))}>
+                  <FileCheck2 className="h-3.5 w-3.5" /> Signed copy
+                </Button>
+              )}
               {file.can_remove && (
                 <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={`Remove ${file.file_name}`} disabled={remove.isPending}
                   onClick={() => remove.mutate({ name, file: file.name }, { onError: (e) => toast.error(errorMessage(e, "Could not remove the file.")) })}>

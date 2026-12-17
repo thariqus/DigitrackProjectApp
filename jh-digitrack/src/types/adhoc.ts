@@ -33,6 +33,10 @@ export interface AdhocApprover {
   remarks: string | null;
   /** Hops to the top of the reporting chain (0 = top); null when not in the hierarchy. */
   rank: number | null;
+  /** PNG data URL of the signature given when approving, if the request asked for one. */
+  signature: string | null;
+  signed_on: string | null;
+  signature_hash: string | null;
 }
 
 export interface AdhocLog {
@@ -50,6 +54,7 @@ export interface AdhocLog {
 export interface AdhocRequest extends Omit<AdhocListRow, "total_levels"> {
   description: string;
   sort_by_hierarchy: 0 | 1;
+  signature_required: 0 | 1;
   approvers: AdhocApprover[];
   logs: AdhocLog[];
   attachments: AdhocAttachment[];
@@ -85,6 +90,7 @@ export interface RequestInput {
   currency: string;
   approvers: string[];
   sort_by_hierarchy: boolean;
+  signature_required: boolean;
 }
 
 export type ParticipationScope = "pending" | "all";
@@ -96,6 +102,22 @@ export interface AdhocAttachment {
   uploaded_by: string;
   creation: string;
   can_remove: boolean;
+  is_pdf: boolean;
+  /** PDF page count (0 for other files). */
+  pages: number;
+  /** Approvers who signed this file, in level order. */
+  signed_by: string[];
+}
+
+/** Where a signature goes on a PDF page, as fractions of the page shown (top-left origin). */
+export interface SignaturePlacement {
+  id: string;
+  file: string;
+  page: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export interface AdhocTemplate {
@@ -107,6 +129,7 @@ export interface AdhocTemplate {
   amount: number;
   currency: string | null;
   sort_by_hierarchy: 0 | 1;
+  signature_required: 0 | 1;
   approvers: { employee: string; full_name: string }[];
   /** Approvers who left; dropped from the template when it is used. */
   inactive_approvers: string[];

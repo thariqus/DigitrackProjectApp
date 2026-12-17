@@ -34,10 +34,12 @@ interface FormValues {
   currency: string;
   approvers: PickedApprover[];
   sortByHierarchy: boolean;
+  signatureRequired: boolean;
 }
 
 const BLANK: FormValues = {
   subject: "", description: "", hasAmount: false, amount: "", currency: DEFAULT_CURRENCY, approvers: [], sortByHierarchy: false,
+  signatureRequired: false,
 };
 
 const fromRequest = (r: AdhocRequest): FormValues => ({
@@ -48,6 +50,7 @@ const fromRequest = (r: AdhocRequest): FormValues => ({
   currency: r.currency || DEFAULT_CURRENCY,
   approvers: r.approvers.map((a) => ({ employee: a.approver, full_name: a.approver_name })),
   sortByHierarchy: !!r.sort_by_hierarchy,
+  signatureRequired: !!r.signature_required,
 });
 
 const fromTemplate = (t: AdhocTemplate): FormValues => ({
@@ -58,6 +61,7 @@ const fromTemplate = (t: AdhocTemplate): FormValues => ({
   currency: t.currency || DEFAULT_CURRENCY,
   approvers: t.approvers,
   sortByHierarchy: !!t.sort_by_hierarchy,
+  signatureRequired: !!t.signature_required,
 });
 
 const toInput = (v: FormValues): RequestInput => ({
@@ -68,6 +72,7 @@ const toInput = (v: FormValues): RequestInput => ({
   currency: v.currency.trim().toUpperCase() || DEFAULT_CURRENCY,
   approvers: v.approvers.map((a) => a.employee),
   sort_by_hierarchy: v.sortByHierarchy,
+  signature_required: v.signatureRequired,
 });
 
 function problemOf(v: FormValues) {
@@ -176,6 +181,11 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
               )}
             </div>
             <AttachmentChooser files={files} onChange={setFiles} />
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <Switch checked={values.signatureRequired} onCheckedChange={(signatureRequired) => set({ signatureRequired })} />
+              Approvers must sign
+              <span className="text-xs font-normal text-muted-foreground">They review the attachments and place their signature on each PDF.</span>
+            </label>
           </div>
 
           <section className="flex min-h-80 flex-col gap-2 lg:min-h-0 lg:border-l lg:pl-6">

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Ban, Check, Download, FileSpreadsheet, FileText, Loader2, RotateCcw, X } from "lucide-react";
+import { Ban, Check, Download, FileSpreadsheet, FileText, Loader2, PenLine, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 
 import ConfirmationDialog from "@/components/ConfirmationDialog";
@@ -14,7 +14,8 @@ import { errorMessage } from "@/utils/server-message";
 import { ApprovalChain, ApprovalHistory } from "./ApprovalChain";
 import { ApproverPicker } from "./ApproverPicker";
 import { AttachmentList } from "./Attachments";
-import { formatAmount, formatDateTime, progressLabel, StatusBadge } from "./shared";
+import { SignDialog } from "./SignDialog";
+import { formatAmount, formatDateTime, StatusBadge } from "./shared";
 
 interface RequestDetailProps {
   name: string;
@@ -49,6 +50,9 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
             {request.round > 1 && <span>Round {request.round}</span>}
           </div>
           <h2 className="mt-1 truncate text-lg font-semibold">{request.subject}</h2>
+          <p className="text-xs text-muted-foreground">
+            {request.requester_name} ({request.requester}) · {formatDateTime(request.requested_on)}
+          </p>
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -62,19 +66,21 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
         <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}><X className="h-4 w-4" /></Button>
       </div>
 
-      <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_minmax(320px,40%)] lg:overflow-hidden">
-        <div className="space-y-5 p-4 lg:min-h-0 lg:overflow-y-auto">
-          <RequestFacts request={request} />
-          <section className="space-y-1.5">
-            <h3 className="text-sm font-semibold">Description</h3>
-            <p className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-md border bg-slate-50/60 p-3 text-sm">
-              {request.description}
-            </p>
-          </section>
+      <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_minmax(380px,40%)] lg:overflow-hidden">
+        <div className="space-y-4 p-4 lg:min-h-0 lg:overflow-y-auto">
+          {!!request.has_amount && (
+            <div className="text-2xl font-semibold tabular-nums">{formatAmount(request.amount, request.currency)}</div>
+          )}
+          <p className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-md border bg-slate-50/60 p-3 text-sm">
+            {request.description}
+          </p>
 
           <AttachmentList name={request.name} attachments={request.attachments} canAttach={request.can_attach} />
 
           {request.can_act && <ActBox request={request} />}
+          {!!request.signature_required && !request.can_act && request.status === "Pending" && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><PenLine className="h-3.5 w-3.5" /> Approvers sign this request when they approve.</p>
+          )}
         </div>
 
         <aside className="space-y-5 border-t p-4 lg:min-h-0 lg:overflow-y-auto lg:border-t-0 lg:border-l">
@@ -138,11 +144,13 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
   );
 }
 
-/** Approve or reject at my level. A reason is required to reject. */
+/** Approve or reject at my level. A reason is required to reject; signing requests open Review and sign. */
 function ActBox({ request }: { request: AdhocRequest }) {
   const [remarks, setRemarks] = useState("");
+  const [signing, setSigning] = useState(false);
   const act = useActOnRequest();
   const mine = request.approvers.find((a) => a.status === "Pending");
+  const needsSignature = !!request.signature_required;
 
   const run = (action: "approve" | "reject") => {
     if (action === "reject" && !remarks.trim()) {
@@ -165,6 +173,7 @@ function ActBox({ request }: { request: AdhocRequest }) {
     <section className="space-y-2 rounded-md border border-amber-200 bg-amber-50/50 p-3">
       <h3 className="text-sm font-semibold">
         Your decision · Level {mine?.level}
+        {needsSignature && <span className="ml-2 text-xs font-normal text-muted-foreground">signature required</span>}
       </h3>
       <Textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Remarks (required to reject)"
         className="h-20 resize-none overflow-y-auto bg-white" />
@@ -172,34 +181,19 @@ function ActBox({ request }: { request: AdhocRequest }) {
         <Button variant="outline" size="sm" onClick={() => run("reject")} disabled={act.isPending}>
           <X className="h-4 w-4" /> Reject
         </Button>
-        <Button size="sm" className="bg-[#972e26] text-white hover:bg-[#972e26]/90" onClick={() => run("approve")} disabled={act.isPending}>
-          {act.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Approve
-        </Button>
+        {needsSignature ? (
+          <Button size="sm" className="bg-[#972e26] text-white hover:bg-[#972e26]/90" onClick={() => setSigning(true)}>
+            <PenLine className="h-4 w-4" /> Review and sign
+          </Button>
+        ) : (
+          <Button size="sm" className="bg-[#972e26] text-white hover:bg-[#972e26]/90" onClick={() => run("approve")} disabled={act.isPending}>
+            {act.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Approve
+          </Button>
+        )}
       </div>
+      {needsSignature && (
+        <SignDialog request={request} open={signing} onOpenChange={setSigning} initialRemarks={remarks} onDone={() => setRemarks("")} />
+      )}
     </section>
-  );
-}
-
-/** The request at a glance, two label/value pairs per row like the Project Items detail. */
-function RequestFacts({ request }: { request: AdhocRequest }) {
-  const facts: [string, React.ReactNode][] = [
-    ["Requested by", `${request.requester_name} (${request.requester})`],
-    ["Requested on", formatDateTime(request.requested_on)],
-    ...(request.has_amount
-      ? [["Amount", <span className="font-semibold tabular-nums">{formatAmount(request.amount, request.currency)}</span>] as [string, React.ReactNode]]
-      : []),
-    ["Progress", progressLabel(request.status, request.current_level, request.approvers.length)],
-    ["Approval order", request.sort_by_hierarchy ? "By hierarchy" : "As listed"],
-    ...(request.round > 1 ? [["Round", String(request.round)] as [string, React.ReactNode]] : []),
-  ];
-  return (
-    <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm xl:grid-cols-[120px_minmax(0,1fr)_120px_minmax(0,1fr)]">
-      {facts.map(([label, value]) => (
-        <div key={label} className="contents">
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 break-words">{value}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }

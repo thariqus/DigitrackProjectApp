@@ -62,6 +62,9 @@ export function ApprovalChain({ request, onRemove, removing }: ApprovalChainProp
                 {row.action_on && <><dt className="text-muted-foreground">{ACTION_WORD[row.status] ?? "Actioned"}</dt><dd>{formatDateTime(row.action_on)}</dd></>}
               </dl>
             )}
+            {row.signature && (
+              <img src={row.signature} alt={`Signature of ${row.approver_name}`} className="mt-1 h-9 max-w-[180px] object-contain" />
+            )}
             {row.remarks && <p className="mt-1 whitespace-pre-wrap rounded bg-slate-50 px-2 py-1 text-xs">{row.remarks}</p>}
           </div>
         </li>
