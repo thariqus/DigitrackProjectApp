@@ -13,12 +13,19 @@ export interface SignaturePadHandle {
 const INK = "#1e2a78";
 const PAD_HEIGHT = 160;
 
+interface SignaturePadProps {
+  onChange?: (hasInk: boolean) => void;
+  /** Ink colour; changing it recolours what is already drawn (not an uploaded image). */
+  color?: string;
+}
+
 /** Draw a signature with mouse, pen or finger, or load an image of one. */
-export const SignaturePad = forwardRef<SignaturePadHandle, { onChange?: (hasInk: boolean) => void }>(
-  function SignaturePad({ onChange }, ref) {
+export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
+  function SignaturePad({ onChange, color = INK }, ref) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const upload = useRef<HTMLInputElement>(null);
     const drawing = useRef(false);
+    const uploaded = useRef(false);
     const [hasInk, setHasInk] = useState(false);
 
     const markInk = (value: boolean) => {
@@ -37,8 +44,25 @@ export const SignaturePad = forwardRef<SignaturePadHandle, { onChange?: (hasInk:
       ctx.lineWidth = 2.2;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      ctx.strokeStyle = INK;
+      ctx.strokeStyle = color;
+      // Only the first colour matters here; the effect below follows changes.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    useEffect(() => {
+      const el = canvas.current!;
+      const ctx = el.getContext("2d")!;
+      ctx.strokeStyle = color;
+      if (!hasInk || uploaded.current) return;
+      // Paint the new colour over the existing strokes only.
+      ctx.save();
+      ctx.globalCompositeOperation = "source-in";
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, el.width, el.height);
+      ctx.restore();
+      onChange?.(true);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [color]);
 
     const point = (e: React.PointerEvent) => {
       const box = canvas.current!.getBoundingClientRect();
@@ -73,6 +97,7 @@ export const SignaturePad = forwardRef<SignaturePadHandle, { onChange?: (hasInk:
     const clear = () => {
       const el = canvas.current!;
       el.getContext("2d")!.clearRect(0, 0, el.width, el.height);
+      uploaded.current = false;
       markInk(false);
     };
 
@@ -88,6 +113,7 @@ export const SignaturePad = forwardRef<SignaturePadHandle, { onChange?: (hasInk:
         const scale = Math.min(w / img.width, h / img.height) * 0.9;
         const dw = img.width * scale, dh = img.height * scale;
         el.getContext("2d")!.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        uploaded.current = true;
         markInk(true);
         URL.revokeObjectURL(img.src);
       };

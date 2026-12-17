@@ -11,7 +11,7 @@ import type { AdhocAttachment, AdhocRequest, SignaturePlacement } from "@/types/
 import { errorMessage } from "@/utils/server-message";
 
 import { PdfPage, usePdfDocument } from "./PdfPage";
-import { SignaturePad, type SignaturePadHandle } from "./SignaturePad";
+import { SignatureMaker } from "./SignatureMaker";
 import { SignatureStamp } from "./SignatureStamp";
 
 interface SignDialogProps {
@@ -36,7 +36,6 @@ export function SignDialog({ request, open, onOpenChange, initialRemarks, onDone
   const { data: savedSignature, isLoading: loadingSignature } = useMySignature();
   const saveSignature = useSaveMySignature();
   const act = useActOnRequest();
-  const pad = useRef<SignaturePadHandle>(null);
 
   const [fileName, setFileName] = useState<string | null>(null);
   const [page, setPage] = useState(0);
@@ -73,7 +72,7 @@ export function SignDialog({ request, open, onOpenChange, initialRemarks, onDone
     let signature = image;
     if (usingPad) {
       const drawn = padImage;
-      if (!drawn) return toast.error("Draw your signature first.");
+      if (!drawn) return toast.error("Draw or type your signature first.");
       try {
         signature = await saveSignature.mutateAsync(drawn);
       } catch (e) {
@@ -104,20 +103,20 @@ export function SignDialog({ request, open, onOpenChange, initialRemarks, onDone
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
-          <aside className="flex min-h-0 shrink-0 flex-col gap-3 overflow-y-auto lg:w-72">
+          <aside className="flex min-h-0 shrink-0 flex-col gap-3 overflow-y-auto lg:w-80">
             <FileList pdfs={pdfs} others={others} current={fileName} placements={placements} request={request} onChoose={choose} />
             <section className="space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold">Your signature</h3>
                 {savedSignature && (
                   <button type="button" className="text-xs text-[#972e26] hover:underline" onClick={() => setRedraw((v) => !v)}>
-                    {redraw ? "Use saved" : "Draw new"}
+                    {redraw ? "Use saved" : "New signature"}
                   </button>
                 )}
               </div>
               {usingPad ? (
                 <>
-                  <SignaturePad ref={pad} onChange={(ink) => setPadImage(ink ? pad.current?.toDataURL() ?? null : null)} />
+                  <SignatureMaker onChange={setPadImage} />
                   <p className="text-xs text-muted-foreground">It is saved as your signature for next time.</p>
                 </>
               ) : (

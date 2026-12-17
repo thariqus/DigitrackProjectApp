@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 
@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useMySignature, useSaveMySignature } from "@/hooks/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
-import { SignaturePad, type SignaturePadHandle } from "./SignaturePad";
+import { SignatureMaker } from "./SignatureMaker";
 
 interface MySignatureDialogProps {
   open: boolean;
@@ -15,16 +15,14 @@ interface MySignatureDialogProps {
   onSaved?: (signature: string) => void;
 }
 
-/** Draw or upload my signature once; approvals that need signing use it. */
+/** Draw, type or upload my signature once; approvals that need signing use it. */
 export function MySignatureDialog({ open, onOpenChange, onSaved }: MySignatureDialogProps) {
   const { data: saved } = useMySignature();
   const save = useSaveMySignature();
-  const pad = useRef<SignaturePadHandle>(null);
-  const [hasInk, setHasInk] = useState(false);
+  const [image, setImage] = useState<string | null>(null);
 
   const submit = () => {
-    const image = pad.current?.toDataURL();
-    if (!image) return toast.error("Draw or upload your signature first.");
+    if (!image) return toast.error("Draw, type or upload your signature first.");
     save.mutate(image, {
       onSuccess: (signature) => {
         toast.success("Signature saved.");
@@ -50,9 +48,9 @@ export function MySignatureDialog({ open, onOpenChange, onSaved }: MySignatureDi
             <img src={saved} alt="Your current signature" className="h-12 max-w-[60%] object-contain" />
           </div>
         )}
-        {open && <SignaturePad ref={pad} onChange={setHasInk} />}
+        {open && <SignatureMaker onChange={setImage} />}
         <DialogFooter>
-          <Button className="bg-[#972e26] text-white hover:bg-[#972e26]/90" onClick={submit} disabled={!hasInk || save.isPending}>
+          <Button className="bg-[#972e26] text-white hover:bg-[#972e26]/90" onClick={submit} disabled={!image || save.isPending}>
             {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             {saved ? "Replace signature" : "Save signature"}
           </Button>

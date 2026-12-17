@@ -383,6 +383,56 @@
   resolved "https://registry.yarnpkg.com/@floating-ui/utils/-/utils-0.2.9.tgz#50dea3616bc8191fb8e112283b49eaff03e78429"
   integrity sha512-MDWhGtE+eHw5JW7lq4qhc5yRLS11ERl1c7Z6Xd0a58DozHES6EnNNwUWbMiG4J9Cgj053Bhk8zvlhFYKVhULwg==
 
+"@fontsource/alex-brush@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/alex-brush/-/alex-brush-5.3.1.tgz#4a3bd4c1186f90a71d1e3608f58f6984cfb81260"
+  integrity sha512-B1TEtmEO8taAiL4OqQcjMYuM4+H1Fqb0Rz46ShVvCLzcF1FYnFLzRldIUzsD1vj2qNnZtToXgP8PN3SlrybEaw==
+
+"@fontsource/allura@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/allura/-/allura-5.3.1.tgz#c8e40cacaac0cc21e44b1878c90f203cdf8f78fa"
+  integrity sha512-SVZIBHubt2m1D9IAQDG5ShGKGnlFZBJ2izTHMcxLVLhyRIA9g522PghTw0v4+g4NzQviGzOvX4uz/RxRvRzNbA==
+
+"@fontsource/caveat@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/caveat/-/caveat-5.3.1.tgz#6f9d51150fe63fdb3c7806cee5cf2fd9d12c99f6"
+  integrity sha512-iLWolDy4/kxYfQBOOfiTDNqTCKuGon5sU29GDXPyYJbR3FZABOpjQf+FTnEFhv7yCIY6klQZ1ex6oBi3umnSsQ==
+
+"@fontsource/dancing-script@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/dancing-script/-/dancing-script-5.3.1.tgz#38181f9b2d837ddcfc251c4f86a9175d150d818f"
+  integrity sha512-BwWzi5Q+zNZkjrGdO0Ttwjnp5VgM6O3tSyeiyZzZFhTmXI2l2CLC3cpqYwBnstcCYezylbgK6dJPbwur6NkW2Q==
+
+"@fontsource/great-vibes@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/great-vibes/-/great-vibes-5.3.1.tgz#4afafb04cc68f9628cbc630800aa5db4cc3a1133"
+  integrity sha512-5EebbH7ArbGPjQUjbrJso1LmLyVC/ONpDKc3+C3GT3mfgfWfMu94KbuoyEcnbRCx2ti/LkksmSCHnri3ZhE27A==
+
+"@fontsource/homemade-apple@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/homemade-apple/-/homemade-apple-5.3.1.tgz#541741481cd4bcade4f637735961d4fd80075b33"
+  integrity sha512-NHXtdk0ZpBxMSf+SGlrj9lyVvW25LlWV2IcDKpBLMieG0WSejdzsLBlpjasM4jcRwvp8MPJXEgWUFaylNDYPdg==
+
+"@fontsource/pacifico@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/pacifico/-/pacifico-5.3.1.tgz#d50a19353dee89b5551e5152a351ce709d1c9554"
+  integrity sha512-t6Eh849ji8bdklgZONk3s2ycykL5cBwzFInPBtAgoEOBZDwzRxj44xw93nP8FfORqc5k3GNIJe/8N1rMNVKPuQ==
+
+"@fontsource/parisienne@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/parisienne/-/parisienne-5.3.1.tgz#6004e203a7d49c37cb1360301b66b863abe8d6d1"
+  integrity sha512-lm7z2NgPRtfe0N9MqkNQ76kGYuDq00EX3nwshHtevJ0e0IQGh1sxWDzx95RVMPrfp9Wn6Mob1xf71DQidcSj0w==
+
+"@fontsource/sacramento@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/sacramento/-/sacramento-5.3.1.tgz#e69f3026eb86ca667d971d81d7d62400492cfea1"
+  integrity sha512-qlwbeO2Dd+AaC+o8MDK8Fr1vi+x8Vdlqv1MDr9MsJHO1buSYb2Oo5aRfi+Vvdw4Z2P9zldiBwCah0dZyGjcA4A==
+
+"@fontsource/satisfy@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/satisfy/-/satisfy-5.3.1.tgz#68c6af336a50ac5be382b7e0495f9add5d115657"
+  integrity sha512-cLohgqlxUpQFOnMAFgV8y700M82qcnDxCIqJfY/LgzlTKuqksV+jgs1pYarUv77SfL8sDMVTAVbvHIa1oIs8sg==
+
 "@hookform/resolvers@^4.1.2":
   version "4.1.3"
   resolved "https://registry.yarnpkg.com/@hookform/resolvers/-/resolvers-4.1.3.tgz#97a20cc0e88d3b66c50e1e9fd6e089a94c689e07"
