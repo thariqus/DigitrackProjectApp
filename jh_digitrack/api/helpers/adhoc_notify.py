@@ -83,7 +83,7 @@ def _body(doc, intro: str) -> str:
 	amount = ""
 	if doc.has_amount:
 		amount = f"<tr><td><b>Amount</b></td><td>{doc.currency or ''} {fmt_money(doc.amount, precision=2)}</td></tr>"
-	link = get_url(f"/jh-digitrack/approvals?request={doc.name}")
+	link = get_url(f"/jh-digitrack/dynamic-workflow?request={doc.name}")
 	return f"""
 		<p>{intro}</p>
 		<table cellpadding="4">

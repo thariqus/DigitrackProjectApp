@@ -26,6 +26,8 @@ export interface AdhocApprover {
   approver: string;
   approver_name: string;
   status: ApproverStatus;
+  /** When the request reached this approver. */
+  received_on: string | null;
   action_on: string | null;
   action_by: string | null;
   remarks: string | null;
