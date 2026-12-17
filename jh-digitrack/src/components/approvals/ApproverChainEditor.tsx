@@ -134,7 +134,7 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
             <>
               <button type="button" className="text-[#972e26] hover:underline" onClick={() => setSign(codes, true)}>Select all</button>
               <button type="button" className="text-muted-foreground hover:underline" onClick={() => setSign(codes, false)}>Clear</button>
-              <span className="text-muted-foreground">Approvers marked Sign cannot approve without signing.</span>
+              <span className="text-muted-foreground">Approvers marked with the pen cannot approve without signing.</span>
             </>
           ) : (
             <span className="text-muted-foreground">Attach a file first to ask approvers to sign it.</span>
@@ -174,12 +174,13 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
                     {row.reportsTo.length > 0 && ` · reports to ${row.reportsTo[0]}`}
                   </div>
                 </div>
-                <Button type="button" variant="outline" size="sm" aria-pressed={signs.has(row.employee)}
+                <Button type="button" variant="outline" size="icon" aria-pressed={signs.has(row.employee)}
+                  aria-label={`${row.full_name} must sign`}
                   disabled={!canAskToSign && !signs.has(row.employee)}
                   title={signs.has(row.employee) ? "Must sign to approve. Click to remove." : "Ask this approver to sign"}
                   onClick={() => setSign([row.employee], !signs.has(row.employee))}
-                  className={cn("h-7 gap-1 px-2 text-xs", signs.has(row.employee) && "border-[#972e26] bg-[#972e26] text-white hover:bg-[#972e26]/90 hover:text-white")}>
-                  <PenLine className="h-3.5 w-3.5" /> Sign
+                  className={cn("h-7 w-7", signs.has(row.employee) && "border-[#972e26] bg-[#972e26] text-white hover:bg-[#972e26]/90 hover:text-white")}>
+                  <PenLine className="h-3.5 w-3.5" />
                 </Button>
                 {locked.includes(row.employee) ? (
                   <span className="flex h-7 w-7 items-center justify-center text-muted-foreground" title="Already acted on this request; cannot be removed">

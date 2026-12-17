@@ -76,7 +76,7 @@ function problemOf(v: FormValues, fileCount: number) {
   if (!v.description.trim()) return "Describe the request.";
   if (v.hasAmount && !(Number(v.amount) > 0)) return "Enter an amount greater than zero.";
   if (!v.approvers.length) return "Add at least one approver.";
-  if (v.approvers.some((a) => a.sign) && !fileCount) return "Attach a file for the approvers to sign, or clear Sign.";
+  if (v.approvers.some((a) => a.sign) && !fileCount) return "Attach a file for the approvers to sign, or clear the pen marks.";
   return null;
 }
 

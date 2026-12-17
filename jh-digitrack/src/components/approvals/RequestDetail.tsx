@@ -79,7 +79,7 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
 
           {request.can_act && <ActBox request={request} />}
           {!!request.signature_required && !request.can_act && request.status === "Pending" && (
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><PenLine className="h-3.5 w-3.5" /> Approvers marked Sign sign this request when they approve.</p>
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><PenLine className="h-3.5 w-3.5" /> Approvers marked to sign do so when they approve.</p>
           )}
         </div>
 
