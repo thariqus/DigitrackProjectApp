@@ -1,4 +1,4 @@
-import { Send, Trash2 } from "lucide-react";
+import { PenLine, Send, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -48,6 +48,9 @@ export function ApprovalChain({ request, onRemove, removing }: ApprovalChainProp
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium">{row.approver_name}</span>
               <StatusBadge status={row.status} />
+              {!!row.sign_required && !row.signature && (
+                <span className="inline-flex items-center gap-1 text-xs text-[#972e26]"><PenLine className="h-3 w-3" /> Must sign</span>
+              )}
               {onRemove && removable(row) && (
                 <Button variant="ghost" size="icon" className="ml-auto h-6 w-6" aria-label={`Remove ${row.approver_name}`}
                   disabled={removing} onClick={() => onRemove(row)}>

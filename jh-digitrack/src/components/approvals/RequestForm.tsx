@@ -34,12 +34,10 @@ interface FormValues {
   currency: string;
   approvers: PickedApprover[];
   sortByHierarchy: boolean;
-  signatureRequired: boolean;
 }
 
 const BLANK: FormValues = {
   subject: "", description: "", hasAmount: false, amount: "", currency: DEFAULT_CURRENCY, approvers: [], sortByHierarchy: false,
-  signatureRequired: false,
 };
 
 const fromRequest = (r: AdhocRequest): FormValues => ({
@@ -48,9 +46,8 @@ const fromRequest = (r: AdhocRequest): FormValues => ({
   hasAmount: !!r.has_amount,
   amount: r.has_amount ? String(r.amount) : "",
   currency: r.currency || DEFAULT_CURRENCY,
-  approvers: r.approvers.map((a) => ({ employee: a.approver, full_name: a.approver_name })),
+  approvers: r.approvers.map((a) => ({ employee: a.approver, full_name: a.approver_name, sign: !!a.sign_required })),
   sortByHierarchy: !!r.sort_by_hierarchy,
-  signatureRequired: !!r.signature_required,
 });
 
 const fromTemplate = (t: AdhocTemplate): FormValues => ({
@@ -61,7 +58,6 @@ const fromTemplate = (t: AdhocTemplate): FormValues => ({
   currency: t.currency || DEFAULT_CURRENCY,
   approvers: t.approvers,
   sortByHierarchy: !!t.sort_by_hierarchy,
-  signatureRequired: !!t.signature_required,
 });
 
 const toInput = (v: FormValues): RequestInput => ({
@@ -72,14 +68,15 @@ const toInput = (v: FormValues): RequestInput => ({
   currency: v.currency.trim().toUpperCase() || DEFAULT_CURRENCY,
   approvers: v.approvers.map((a) => a.employee),
   sort_by_hierarchy: v.sortByHierarchy,
-  signature_required: v.signatureRequired,
+  signers: v.approvers.filter((a) => a.sign).map((a) => a.employee),
 });
 
-function problemOf(v: FormValues) {
+function problemOf(v: FormValues, fileCount: number) {
   if (!v.subject.trim()) return "Enter a subject.";
   if (!v.description.trim()) return "Describe the request.";
   if (v.hasAmount && !(Number(v.amount) > 0)) return "Enter an amount greater than zero.";
   if (!v.approvers.length) return "Add at least one approver.";
+  if (v.approvers.some((a) => a.sign) && !fileCount) return "Attach a file for the approvers to sign, or clear Sign.";
   return null;
 }
 
@@ -93,6 +90,8 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   const resubmit = useResubmitRequest();
   const saving = create.isPending || resubmit.isPending || uploading;
   const set = (patch: Partial<FormValues>) => setValues((v) => ({ ...v, ...patch }));
+  // Files already on a resubmitted request count too.
+  const fileCount = files.length + (request?.attachments.length ?? 0);
   // On a resubmit, whoever approved or rejected in the last round stays on the request.
   const actedApprovers = (request?.approvers ?? [])
     .filter((a) => a.status === "Approved" || a.status === "Rejected")
@@ -127,7 +126,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   };
 
   const submit = () => {
-    const problem = problemOf(values);
+    const problem = problemOf(values, fileCount);
     if (problem) return toast.error(problem);
     const input = toInput(values);
     const handlers = { onSuccess: finish, onError: (e: unknown) => toast.error(errorMessage(e, "Could not send the request.")) };
@@ -181,17 +180,13 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
               )}
             </div>
             <AttachmentChooser files={files} onChange={setFiles} />
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <Switch checked={values.signatureRequired} onCheckedChange={(signatureRequired) => set({ signatureRequired })} />
-              Approvers must sign
-              <span className="text-xs font-normal text-muted-foreground">They review the attachments and place their signature on each PDF.</span>
-            </label>
           </div>
 
           <section className="flex min-h-80 flex-col gap-2 lg:min-h-0 lg:border-l lg:pl-6">
             <h3 className="shrink-0 text-sm font-semibold">Approvers</h3>
             <ApproverChainEditor value={values.approvers} onChange={(approvers) => set({ approvers })} locked={actedApprovers}
-              sortByHierarchy={values.sortByHierarchy} onSortByHierarchyChange={(sortByHierarchy) => set({ sortByHierarchy })} />
+              sortByHierarchy={values.sortByHierarchy} onSortByHierarchyChange={(sortByHierarchy) => set({ sortByHierarchy })}
+              canAskToSign={fileCount > 0} />
           </section>
         </div>
 

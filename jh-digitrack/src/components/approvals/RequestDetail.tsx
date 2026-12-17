@@ -79,7 +79,7 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
 
           {request.can_act && <ActBox request={request} />}
           {!!request.signature_required && !request.can_act && request.status === "Pending" && (
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><PenLine className="h-3.5 w-3.5" /> Approvers sign this request when they approve.</p>
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><PenLine className="h-3.5 w-3.5" /> Approvers marked Sign sign this request when they approve.</p>
           )}
         </div>
 
@@ -150,7 +150,7 @@ function ActBox({ request }: { request: AdhocRequest }) {
   const [signing, setSigning] = useState(false);
   const act = useActOnRequest();
   const mine = request.approvers.find((a) => a.status === "Pending");
-  const needsSignature = !!request.signature_required;
+  const needsSignature = !!mine?.sign_required;
 
   const run = (action: "approve" | "reject") => {
     if (action === "reject" && !remarks.trim()) {

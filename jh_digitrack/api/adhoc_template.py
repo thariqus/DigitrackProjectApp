@@ -21,7 +21,7 @@ def list_templates():
 
 @frappe.whitelist(methods=["POST"])
 def save_template(template_name: str, approvers, subject: str = "", description: str = "",
-		has_amount=0, amount=None, currency=None, sort_by_hierarchy=0, signature_required=0):
+		has_amount=0, amount=None, currency=None, sort_by_hierarchy=0, signers=None):
 	"""Create a template, or overwrite my template with the same name."""
 	_require_login()
 	template_name = (template_name or "").strip()
@@ -39,14 +39,14 @@ def save_template(template_name: str, approvers, subject: str = "", description:
 		"amount": flt(amount) if has_amount else 0,
 		"currency": (currency or "AED") if has_amount else None,
 		"sort_by_hierarchy": cint(sort_by_hierarchy),
-		"signature_required": cint(signature_required),
 	})
 	doc.set("approvers", [])
+	signers = set(_parse_list(signers) if signers else [])
 	for level, emp in enumerate(_parse_list(approvers), start=1):
 		info = approver_info(emp)
 		doc.append("approvers", {
 			"level": level, "approver": info.name, "approver_name": info.full_name, "approver_user": info.user,
-			"status": "Waiting",
+			"status": "Waiting", "sign_required": int(emp in signers),
 		})
 	doc.save(ignore_permissions=True)
 	return _as_dict(doc)
@@ -75,7 +75,10 @@ def _as_dict(doc) -> dict:
 		"currency": doc.currency,
 		"sort_by_hierarchy": doc.sort_by_hierarchy,
 		"signature_required": doc.signature_required,
-		"approvers": [{"employee": r.approver, "full_name": r.approver_name} for r in rows if r.approver in active],
+		"approvers": [
+			{"employee": r.approver, "full_name": r.approver_name, "sign": bool(r.sign_required)}
+			for r in rows if r.approver in active
+		],
 		"inactive_approvers": [r.approver_name for r in rows if r.approver not in active],
 	}
 

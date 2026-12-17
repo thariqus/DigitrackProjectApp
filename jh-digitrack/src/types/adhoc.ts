@@ -28,6 +28,8 @@ export interface AdhocApprover {
   status: ApproverStatus;
   /** When the request reached this approver. */
   received_on: string | null;
+  /** 1 when the requester asked this approver to sign. */
+  sign_required: 0 | 1;
   action_on: string | null;
   action_by: string | null;
   remarks: string | null;
@@ -90,7 +92,8 @@ export interface RequestInput {
   currency: string;
   approvers: string[];
   sort_by_hierarchy: boolean;
-  signature_required: boolean;
+  /** Employee codes of the approvers who must sign. */
+  signers: string[];
 }
 
 export type ParticipationScope = "pending" | "all";
@@ -130,7 +133,7 @@ export interface AdhocTemplate {
   currency: string | null;
   sort_by_hierarchy: 0 | 1;
   signature_required: 0 | 1;
-  approvers: { employee: string; full_name: string }[];
+  approvers: { employee: string; full_name: string; sign: boolean }[];
   /** Approvers who left; dropped from the template when it is used. */
   inactive_approvers: string[];
 }

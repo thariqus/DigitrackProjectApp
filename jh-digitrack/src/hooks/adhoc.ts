@@ -83,7 +83,7 @@ const toPayload = (input: RequestInput) => ({
   currency: input.currency,
   approvers: JSON.stringify(input.approvers),
   sort_by_hierarchy: input.sort_by_hierarchy ? 1 : 0,
-  signature_required: input.signature_required ? 1 : 0,
+  signers: JSON.stringify(input.signers),
 });
 
 /** Every change returns the fresh request; store it and refresh the lists and counts. */

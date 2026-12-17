@@ -85,7 +85,7 @@ def get_request(name: str):
 
 @frappe.whitelist(methods=["POST"])
 def create_request(subject: str, description: str, approvers, has_amount=0, amount=None,
-		currency=None, sort_by_hierarchy=0, signature_required=0):
+		currency=None, sort_by_hierarchy=0, signers=None):
 	_require_login()
 	me = employee_of(frappe.session.user)
 	if not me:
@@ -96,11 +96,10 @@ def create_request(subject: str, description: str, approvers, has_amount=0, amou
 		"requester_name": me.full_name,
 		"requester_user": frappe.session.user,
 		"sort_by_hierarchy": cint(sort_by_hierarchy),
-		"signature_required": cint(signature_required),
 		**_content(subject, description, has_amount, amount, currency),
 	})
 	flow = AdhocFlow(doc)
-	flow.start(_ordered(_parse_list(approvers), doc.sort_by_hierarchy))
+	flow.start(_ordered(_parse_list(approvers), doc.sort_by_hierarchy), _parse_list(signers) if signers else [])
 	doc.insert(ignore_permissions=True)
 	notify_after_change(doc, None)
 	return _detail(flow)
@@ -128,15 +127,14 @@ def remove_approver(name: str, row_name: str):
 
 @frappe.whitelist(methods=["POST"])
 def resubmit(name: str, subject: str, description: str, has_amount=0, amount=None, currency=None,
-		approvers=None, sort_by_hierarchy=None, signature_required=None):
+		approvers=None, sort_by_hierarchy=None, signers=None):
 	def run(flow):
 		changes = _content(subject, description, has_amount, amount, currency)
 		if sort_by_hierarchy is not None:
 			changes["sort_by_hierarchy"] = cint(sort_by_hierarchy)
-		if signature_required is not None:
-			changes["signature_required"] = cint(signature_required)
 		new_list = _parse_list(approvers) if approvers else None
-		flow.resubmit(changes, _ordered(new_list, changes.get("sort_by_hierarchy")) if new_list else None)
+		flow.resubmit(changes, _ordered(new_list, changes.get("sort_by_hierarchy")) if new_list else None,
+			_parse_list(signers) if signers is not None else None)
 
 	return _change(name, run)
 

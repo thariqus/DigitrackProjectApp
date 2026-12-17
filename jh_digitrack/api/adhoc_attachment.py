@@ -61,6 +61,8 @@ def remove_attachment(name: str, file: str):
 		frappe.throw(_("Only the person who attached a file can remove it, while the request is open."), frappe.PermissionError)
 	if is_file_signed(flow.doc, file):
 		frappe.throw(_("{0} has been signed by an approver and cannot be removed.").format(file_doc.file_name))
+	if _is_last_file_to_sign(flow.doc):
+		frappe.throw(_("Approvers still have to sign this request, so its last file cannot be removed. Attach another file first."))
 	file_name = file_doc.file_name
 	file_doc.delete(ignore_permissions=True)
 	flow.record_attachment("Attachment Removed", file_name)
@@ -119,3 +121,10 @@ def _attached_file(name: str, file: str):
 	if not file_name:
 		frappe.throw(_("This file is not attached to request {0}.").format(name), frappe.DoesNotExistError)
 	return frappe.get_doc("File", file_name)
+
+
+def _is_last_file_to_sign(doc) -> bool:
+	"""An approver who must sign needs a file to review; keep at least one while anyone is still to sign."""
+	to_sign = any(r.sign_required and r.status in ("Waiting", "Pending") for r in doc.approvers)
+	files = frappe.db.count("File", {"attached_to_doctype": doc.doctype, "attached_to_name": doc.name})
+	return to_sign and files <= 1

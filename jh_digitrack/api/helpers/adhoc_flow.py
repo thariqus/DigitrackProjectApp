@@ -38,19 +38,20 @@ class AdhocFlow:
 	# Actions
 	# ------------------------------------------------------------------
 
-	def start(self, approvers: list[str]):
+	def start(self, approvers: list[str], signers: list[str] | None = None):
 		"""Fill a new request's approvers and open level 1. The caller inserts the doc."""
 		self.doc.status = "Pending"
 		self.doc.round = 1
 		self.doc.requested_on = now_datetime()
 		self._append_approvers(approvers)
+		self._set_signers(signers or [])
 		self._log("Requested", level=0)
 		self._open_level(1)
 
 	def approve(self, remarks: str | None, signature: str | None = None, placements=None):
 		row = self._require_turn()
-		if self.doc.signature_required and not signature:
-			frappe.throw(_("This request needs your signature to approve."))
+		if row.sign_required and not signature:
+			frappe.throw(_("You must sign this request to approve it."))
 		self._close_row(row, "Approved", remarks)
 		if signature:
 			RowSigner(self.doc, row, self.user).sign(signature, placements)
@@ -112,7 +113,7 @@ class AdhocFlow:
 			self._open_level(self._next_waiting(0).level)
 		self._save()
 
-	def resubmit(self, changes: dict, approvers: list[str] | None):
+	def resubmit(self, changes: dict, approvers: list[str] | None, signers: list[str] | None = None):
 		self._require_requester()
 		if self.doc.status != "Rejected":
 			frappe.throw(_("Only a rejected request can be resubmitted."))
@@ -125,6 +126,8 @@ class AdhocFlow:
 			self._append_approvers(approvers)
 		else:
 			self._reset_rows()
+		if signers is not None:
+			self._set_signers(signers)
 		self._log("Resubmitted", 0)
 		self._resort_open_rows()
 		self._open_level(1)
@@ -216,6 +219,14 @@ class AdhocFlow:
 			existing.add(emp)
 			next_level += 1
 		return added
+
+	def _set_signers(self, signers: list[str]):
+		"""Mark who must sign; anyone else approves without a signature."""
+		unknown = set(signers) - {r.approver for r in self.doc.approvers}
+		if unknown:
+			frappe.throw(_("Only approvers on the request can be asked to sign."))
+		for row in self.doc.approvers:
+			row.sign_required = int(row.approver in signers)
 
 	def _require_acted_kept(self, approvers: list[str]):
 		"""Who approved or rejected in the last round stays on the request when it is resubmitted."""
