@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, FileText, Loader2, PenLine, Plus, ShieldCheck } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileText, Loader2, PenLine, Plus, ShieldCheck, ZoomIn, ZoomOut } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,8 @@ interface SignDialogProps {
 
 // Where a new signature goes: the lower right of the page.
 const DEFAULT_BOX = { x: 0.6, y: 0.86, w: 0.3, h: 0.09 };
+// Zoom is relative to the page fitted in the viewer (1 = whole page visible).
+const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 let nextId = 0;
 const newPlacement = (file: string, page: number): SignaturePlacement => ({ id: `p${nextId++}`, file, page, ...DEFAULT_BOX });
 
@@ -206,7 +208,12 @@ function PdfWorkspace({ request, file, page, setPage, image, placements, setPlac
   const [loadError, setLoadError] = useState<string | null>(null);
   const area = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState({ width: 600, height: 800 });
+  const [zoom, setZoom] = useState(1);
   const { doc, error } = usePdfDocument(bytes);
+  const zoomBy = (dir: 1 | -1) => setZoom((z) => {
+    const i = ZOOM_STEPS.indexOf(z) + dir;
+    return ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, i))];
+  });
 
   useEffect(() => {
     if (!file) return;
@@ -242,6 +249,17 @@ function PdfWorkspace({ request, file, page, setPage, image, placements, setPlac
             <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Next page" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>
               <ChevronRight className="h-4 w-4" />
             </Button>
+            <div className="flex items-center rounded-md border">
+              <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Zoom out" disabled={zoom === ZOOM_STEPS[0]} onClick={() => zoomBy(-1)}>
+                <ZoomOut className="h-4 w-4" />
+              </Button>
+              <button type="button" className="w-12 text-center text-xs tabular-nums hover:underline" title="Fit the page" onClick={() => setZoom(1)}>
+                {Math.round(zoom * 100)}%
+              </button>
+              <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Zoom in" disabled={zoom === ZOOM_STEPS[ZOOM_STEPS.length - 1]} onClick={() => zoomBy(1)}>
+                <ZoomIn className="h-4 w-4" />
+              </Button>
+            </div>
             <Button variant="outline" size="sm" disabled={!image}
               onClick={() => setPlacements((all) => [...all, newPlacement(file.name, page)])}>
               <Plus className="h-4 w-4" /> Sign on this page
@@ -257,7 +275,7 @@ function PdfWorkspace({ request, file, page, setPage, image, placements, setPlac
         ) : !doc ? (
           <Loader2 className="mx-auto mt-10 h-6 w-6 animate-spin text-muted-foreground" />
         ) : (
-          <PdfPage doc={doc} page={page} width={fit.width} height={fit.height}>
+          <PdfPage doc={doc} page={page} width={fit.width * zoom} height={fit.height * zoom}>
             {image && onPage.map((p) => (
               <SignatureStamp key={p.id} placement={p} image={image}
                 onChange={(next) => setPlacements((all) => all.map((a) => (a.id === p.id ? next : a)))}
