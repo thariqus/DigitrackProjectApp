@@ -21,7 +21,7 @@ def list_templates():
 
 @frappe.whitelist(methods=["POST"])
 def save_template(template_name: str, approvers, subject: str = "", description: str = "",
-		has_amount=0, amount=None, currency=None, sort_by_hierarchy=0):
+		has_amount=0, amount=None, currency=None, sort_by_hierarchy=0, signature_required=0):
 	"""Create a template, or overwrite my template with the same name."""
 	_require_login()
 	template_name = (template_name or "").strip()
@@ -39,6 +39,7 @@ def save_template(template_name: str, approvers, subject: str = "", description:
 		"amount": flt(amount) if has_amount else 0,
 		"currency": (currency or "AED") if has_amount else None,
 		"sort_by_hierarchy": cint(sort_by_hierarchy),
+		"signature_required": cint(signature_required),
 	})
 	doc.set("approvers", [])
 	for level, emp in enumerate(_parse_list(approvers), start=1):
@@ -73,6 +74,7 @@ def _as_dict(doc) -> dict:
 		"amount": doc.amount,
 		"currency": doc.currency,
 		"sort_by_hierarchy": doc.sort_by_hierarchy,
+		"signature_required": doc.signature_required,
 		"approvers": [{"employee": r.approver, "full_name": r.approver_name} for r in rows if r.approver in active],
 		"inactive_approvers": [r.approver_name for r in rows if r.approver not in active],
 	}

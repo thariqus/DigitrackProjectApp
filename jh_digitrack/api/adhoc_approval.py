@@ -85,7 +85,7 @@ def get_request(name: str):
 
 @frappe.whitelist(methods=["POST"])
 def create_request(subject: str, description: str, approvers, has_amount=0, amount=None,
-		currency=None, sort_by_hierarchy=0):
+		currency=None, sort_by_hierarchy=0, signature_required=0):
 	_require_login()
 	me = employee_of(frappe.session.user)
 	if not me:
@@ -96,6 +96,7 @@ def create_request(subject: str, description: str, approvers, has_amount=0, amou
 		"requester_name": me.full_name,
 		"requester_user": frappe.session.user,
 		"sort_by_hierarchy": cint(sort_by_hierarchy),
+		"signature_required": cint(signature_required),
 		**_content(subject, description, has_amount, amount, currency),
 	})
 	flow = AdhocFlow(doc)
@@ -106,10 +107,13 @@ def create_request(subject: str, description: str, approvers, has_amount=0, amou
 
 
 @frappe.whitelist(methods=["POST"])
-def act(name: str, action: str, remarks: str | None = None):
-	if action not in ("approve", "reject"):
-		frappe.throw(_("Action must be approve or reject."))
-	return _change(name, lambda flow: getattr(flow, action)(_clean(remarks)))
+def act(name: str, action: str, remarks: str | None = None, signature: str | None = None, placements=None):
+	"""Approve or reject at my level. Approving may carry my signature and where it goes on each PDF."""
+	if action == "approve":
+		return _change(name, lambda flow: flow.approve(_clean(remarks), signature, placements))
+	if action == "reject":
+		return _change(name, lambda flow: flow.reject(_clean(remarks)))
+	frappe.throw(_("Action must be approve or reject."))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -124,11 +128,13 @@ def remove_approver(name: str, row_name: str):
 
 @frappe.whitelist(methods=["POST"])
 def resubmit(name: str, subject: str, description: str, has_amount=0, amount=None, currency=None,
-		approvers=None, sort_by_hierarchy=None):
+		approvers=None, sort_by_hierarchy=None, signature_required=None):
 	def run(flow):
 		changes = _content(subject, description, has_amount, amount, currency)
 		if sort_by_hierarchy is not None:
 			changes["sort_by_hierarchy"] = cint(sort_by_hierarchy)
+		if signature_required is not None:
+			changes["signature_required"] = cint(signature_required)
 		new_list = _parse_list(approvers) if approvers else None
 		flow.resubmit(changes, _ordered(new_list, changes.get("sort_by_hierarchy")) if new_list else None)
 
@@ -251,8 +257,9 @@ def _flow_for_view(name: str, for_update: bool = False) -> AdhocFlow:
 def _detail(flow: AdhocFlow) -> dict:
 	doc = flow.doc
 	org = OrgHierarchy()
+	# The IP address stays in the record only; everyone on the request sees the rest.
 	approvers = [
-		{**r.as_dict(), "rank": org.rank(r.approver)}
+		{**r.as_dict(), "rank": org.rank(r.approver), "signed_ip": None}
 		for r in sorted(doc.approvers, key=lambda r: r.level)
 	]
 	is_open = doc.status == "Pending"
@@ -260,6 +267,7 @@ def _detail(flow: AdhocFlow) -> dict:
 		**{f: doc.get(f) for f in LIST_FIELDS},
 		"description": doc.description,
 		"sort_by_hierarchy": doc.sort_by_hierarchy,
+		"signature_required": doc.signature_required,
 		"approvers": approvers,
 		"logs": [r.as_dict() for r in doc.logs],
 		"attachments": list_attachments(flow),

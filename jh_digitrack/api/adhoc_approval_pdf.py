@@ -18,6 +18,7 @@ def build_pdf(doc, attachments: list[str]) -> bytes:
 		# Currency code, not symbol: "AED 4,200.00" reads the same for everyone.
 		"amount": f"{doc.currency or ''} {fmt_money(doc.amount, precision=2)}".strip() if doc.has_amount else "",
 		"approvers": _approver_rows(doc),
+		"show_signatures": doc.signature_required or any(r.signature for r in doc.approvers),
 		"attachments": attachments,
 		"logs": doc.logs,
 		"fmt": _fmt,

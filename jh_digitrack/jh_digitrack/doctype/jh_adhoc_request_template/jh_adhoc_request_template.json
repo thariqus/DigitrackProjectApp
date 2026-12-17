@@ -11,6 +11,7 @@
   "owner_user",
   "column_break_t",
   "sort_by_hierarchy",
+  "signature_required",
   "section_content",
   "subject",
   "description",
@@ -92,12 +93,19 @@
    "fieldtype": "Table",
    "label": "Approvers",
    "options": "JH Adhoc Request Approver"
+  },
+  {
+   "default": "0",
+   "description": "Approvers sign the request and its PDF attachments when they approve.",
+   "fieldname": "signature_required",
+   "fieldtype": "Check",
+   "label": "Approvers Must Sign"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-15 12:02:29.220747",
+ "modified": "2026-12-15 13:09:31.640356",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "JH Adhoc Request Template",

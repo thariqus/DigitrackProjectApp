@@ -18,12 +18,15 @@ from frappe import _
 from frappe.utils import now_datetime
 
 from jh_digitrack.api.helpers.delegation import resolve_effective_user
+from jh_digitrack.api.helpers.adhoc_signature import RowSigner
 from jh_digitrack.api.helpers.org_hierarchy import OrgHierarchy
 
 REQUEST = "JH Adhoc Request"
 USER_MASTER = "JH User Master"
 ADMIN_ROLES = {"System Manager", "JH Digitrack Admin"}
 OPEN_ROW = ("Waiting", "Pending")
+SIGNATURE_RESET = dict.fromkeys(
+	("signature", "signed_on", "signed_ip", "signature_hash", "signed_files", "signature_placements"))
 
 
 class AdhocFlow:
@@ -44,9 +47,13 @@ class AdhocFlow:
 		self._log("Requested", level=0)
 		self._open_level(1)
 
-	def approve(self, remarks: str | None):
+	def approve(self, remarks: str | None, signature: str | None = None, placements=None):
 		row = self._require_turn()
+		if self.doc.signature_required and not signature:
+			frappe.throw(_("This request needs your signature to approve."))
 		self._close_row(row, "Approved", remarks)
+		if signature:
+			RowSigner(self.doc, row, self.user).sign(signature, placements)
 		self._log("Approved", row.level, remarks, on_behalf_of=row)
 		next_row = self._next_waiting(row.level)
 		if next_row:
@@ -240,8 +247,9 @@ class AdhocFlow:
 		self.doc.current_level = pending.level if pending else self.doc.current_level
 
 	def _reset_rows(self):
+		# A new round is signed afresh; the history log keeps who approved before.
 		for row in self.doc.approvers:
-			row.update({"status": "Waiting", "received_on": None, "action_on": None, "action_by": None, "remarks": None})
+			row.update({"status": "Waiting", "received_on": None, "action_on": None, "action_by": None, "remarks": None, **SIGNATURE_RESET})
 
 	def _open_level(self, level: int):
 		for row in self.doc.approvers:
