@@ -28,6 +28,7 @@
 	table.grid td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
 	table.grid tr { page-break-inside: avoid; }
 	.small { font-size: 9px; }
+	img.sig { max-height: 40px; max-width: 150px; }
 	.foot { margin-top: 18px; font-size: 9px; color: #9ca3af; text-align: center; }
 </style>
 </head>
@@ -64,10 +65,11 @@
 		<thead>
 			<tr>
 				<th style="width:7%">Level</th>
-				<th style="width:24%">Approver</th>
-				<th style="width:11%">Status</th>
-				<th style="width:16%">Received</th>
-				<th style="width:16%">Actioned</th>
+				<th style="width:20%">Approver</th>
+				<th style="width:10%">Status</th>
+				<th style="width:14%">Received</th>
+				<th style="width:14%">Actioned</th>
+				{% if show_signatures %}<th style="width:18%">Signature</th>{% endif %}
 				<th>Remarks</th>
 			</tr>
 		</thead>
@@ -82,6 +84,9 @@
 				<td><span class="status st-{{ row.status }}">{{ row.status }}</span></td>
 				<td>{{ fmt(row.received_on) or "—" }}</td>
 				<td>{{ fmt(row.action_on) or "—" }}</td>
+				{% if show_signatures %}
+				<td>{% if row.signature %}<img class="sig" src="{{ row.signature }}"><br><span class="muted small">Signed {{ fmt(row.signed_on) }}</span>{% endif %}</td>
+				{% endif %}
 				<td>{{ (row.remarks or "") | e }}</td>
 			</tr>
 		{% endfor %}

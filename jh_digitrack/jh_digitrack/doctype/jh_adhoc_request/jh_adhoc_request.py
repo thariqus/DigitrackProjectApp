@@ -20,6 +20,8 @@ class JHAdhocRequest(Document):
 		if not self.approvers:
 			frappe.throw(_("Add at least one approver."))
 		self._validate_approvers()
+		# Set from the rows: the requester picks who signs, approver by approver.
+		self.signature_required = int(any(r.sign_required for r in self.approvers))
 
 	def before_submit(self):
 		if self.status != "Approved" or any(r.status != "Approved" for r in self.approvers):

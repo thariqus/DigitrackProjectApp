@@ -1,4 +1,4 @@
-import { Send, Trash2 } from "lucide-react";
+import { PenLine, Send, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -48,6 +48,9 @@ export function ApprovalChain({ request, onRemove, removing }: ApprovalChainProp
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium">{row.approver_name}</span>
               <StatusBadge status={row.status} />
+              {!!row.sign_required && !row.signature && (
+                <span className="inline-flex items-center gap-1 text-xs text-[#972e26]"><PenLine className="h-3 w-3" /> Must sign</span>
+              )}
               {onRemove && removable(row) && (
                 <Button variant="ghost" size="icon" className="ml-auto h-6 w-6" aria-label={`Remove ${row.approver_name}`}
                   disabled={removing} onClick={() => onRemove(row)}>
@@ -61,6 +64,9 @@ export function ApprovalChain({ request, onRemove, removing }: ApprovalChainProp
                 {row.received_on && <><dt className="text-muted-foreground">Requested</dt><dd>{formatDateTime(row.received_on)}</dd></>}
                 {row.action_on && <><dt className="text-muted-foreground">{ACTION_WORD[row.status] ?? "Actioned"}</dt><dd>{formatDateTime(row.action_on)}</dd></>}
               </dl>
+            )}
+            {row.signature && (
+              <img src={row.signature} alt={`Signature of ${row.approver_name}`} className="mt-1 h-9 max-w-[180px] object-contain" />
             )}
             {row.remarks && <p className="mt-1 whitespace-pre-wrap rounded bg-slate-50 px-2 py-1 text-xs">{row.remarks}</p>}
           </div>

@@ -4,6 +4,7 @@ import frappe from "@/utils/frappe-client";
 import { downloadFile } from "@/utils/download-file";
 import { serverMessage } from "@/utils/server-message";
 import type {
+  SignaturePlacement,
   AdhocAttachment,
   AdhocListRow,
   AdhocTemplate,
@@ -82,6 +83,7 @@ const toPayload = (input: RequestInput) => ({
   currency: input.currency,
   approvers: JSON.stringify(input.approvers),
   sort_by_hierarchy: input.sort_by_hierarchy ? 1 : 0,
+  signers: JSON.stringify(input.signers),
 });
 
 /** Every change returns the fresh request; store it and refresh the lists and counts. */
@@ -104,9 +106,23 @@ export const useResubmitRequest = () =>
     post("resubmit", { name, ...toPayload(input) }),
   );
 
+interface ActVars {
+  name: string;
+  action: "approve" | "reject";
+  remarks: string;
+  /** Approving a request that needs signing: my signature and where it goes on each PDF. */
+  signature?: string;
+  placements?: SignaturePlacement[];
+}
+
 export const useActOnRequest = () =>
-  useRequestMutation(({ name, action, remarks }: { name: string; action: "approve" | "reject"; remarks: string }) =>
-    post("act", { name, action, remarks }),
+  useRequestMutation(({ name, action, remarks, signature, placements }: ActVars) =>
+    post("act", {
+      name,
+      action,
+      remarks,
+      ...(signature ? { signature, placements: JSON.stringify((placements ?? []).map(({ file, page, x, y, w, h }) => ({ file, page, x, y, w, h }))) } : {}),
+    }),
   );
 
 export const useAddApprovers = () =>
@@ -227,3 +243,45 @@ export const useDeleteTemplate = () => {
     onSuccess: (data) => queryClient.setQueryData(TEMPLATES_KEY, data),
   });
 };
+
+// ---------------------------------------------------------------------------
+// Signatures
+// ---------------------------------------------------------------------------
+
+const SIGNATURE_API = "jh_digitrack.api.adhoc_signature";
+const MY_SIGNATURE_KEY = [ROOT, "my-signature"];
+
+export const useMySignature = () =>
+  useQuery({
+    queryKey: MY_SIGNATURE_KEY,
+    queryFn: async () => (await get<{ signature: string | null }>("get_my_signature", undefined, SIGNATURE_API)).signature,
+    staleTime: 5 * 60_000,
+  });
+
+export const useSaveMySignature = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (signature: string) =>
+      (await post<{ signature: string }>("save_my_signature", { signature }, SIGNATURE_API)).signature,
+    onSuccess: (signature) => queryClient.setQueryData(MY_SIGNATURE_KEY, signature),
+  });
+};
+
+/** The attachment's bytes, for the in-page PDF viewer. */
+export async function fetchAttachmentBytes(name: string, file: string) {
+  const res = await fetch(`/api/method/${FILES_API}.download_attachment?${new URLSearchParams({ name, file })}`, {
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(serverMessage(body) || "Could not open the file.");
+  }
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+export const downloadSignedCopy = (name: string, file: AdhocAttachment) =>
+  downloadFile(
+    `/api/method/${SIGNATURE_API}.download_signed_copy?${new URLSearchParams({ name, file: file.name })}`,
+    file.file_name.replace(/\.pdf$/i, " - signed.pdf"),
+    "Could not create the signed copy.",
+  );

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { Download, Inbox, Plus, Send, Workflow } from "lucide-react";
+import { Download, Inbox, PenLine, Plus, Send, Workflow } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { downloadApprovals, useApprovalCounts, useMyRequests, useParticipation }
 import type { AdhocRequest, ParticipationScope } from "@/types/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
+import { MySignatureDialog } from "./MySignatureDialog";
 import { RequestDetail } from "./RequestDetail";
 import { RequestForm } from "./RequestForm";
 import { MY_REQUEST_COLUMNS, PARTICIPATION_COLUMNS, RequestList } from "./RequestList";
@@ -29,6 +30,7 @@ const Approvals = () => {
   const selected = params.get("request");
   const [scope, setScope] = useState<ParticipationScope>("pending");
   const [status, setStatus] = useState(ALL);
+  const [signatureOpen, setSignatureOpen] = useState(false);
   const [form, setForm] = useState<{ open: boolean; request?: AdhocRequest | null }>({ open: false });
 
   const counts = useApprovalCounts();
@@ -63,9 +65,14 @@ const Approvals = () => {
           </h1>
           <p className="text-sm text-muted-foreground">Raise a request, choose who approves it, and track every decision.</p>
         </div>
-        <Button className="bg-[#972e26] text-white hover:bg-[#972e26]/90" onClick={() => setForm({ open: true, request: null })}>
-          <Plus className="h-4 w-4" /> New Request
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={() => setSignatureOpen(true)}>
+            <PenLine className="h-4 w-4" /> My signature
+          </Button>
+          <Button className="bg-[#972e26] text-white hover:bg-[#972e26]/90" onClick={() => setForm({ open: true, request: null })}>
+            <Plus className="h-4 w-4" /> New Request
+          </Button>
+        </div>
       </div>
 
       {/* Form-style tabs, as on a Frappe document (e.g. User): left-aligned, underlined when active. */}
@@ -132,6 +139,7 @@ const Approvals = () => {
         </SheetContent>
       </Sheet>
 
+      <MySignatureDialog open={signatureOpen} onOpenChange={setSignatureOpen} />
       <RequestForm
         open={form.open}
         request={form.request}

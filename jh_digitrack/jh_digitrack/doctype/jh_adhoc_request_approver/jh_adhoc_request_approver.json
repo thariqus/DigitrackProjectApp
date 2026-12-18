@@ -10,12 +10,20 @@
   "approver",
   "approver_name",
   "approver_user",
+  "sign_required",
   "status",
   "received_on",
   "action_on",
   "action_by",
   "remarks",
-  "added_by"
+  "added_by",
+  "section_signature",
+  "signed_on",
+  "signed_ip",
+  "signature_hash",
+  "signature",
+  "signed_files",
+  "signature_placements"
  ],
  "fields": [
   {
@@ -60,6 +68,13 @@
    "options": "Waiting\nPending\nApproved\nRejected"
   },
   {
+   "description": "When the request reached this approver.",
+   "fieldname": "received_on",
+   "fieldtype": "Datetime",
+   "label": "Received On",
+   "read_only": 1
+  },
+  {
    "columns": 2,
    "fieldname": "action_on",
    "fieldtype": "Datetime",
@@ -89,18 +104,61 @@
    "read_only": 1
   },
   {
-   "description": "When the request reached this approver.",
-   "fieldname": "received_on",
+   "collapsible": 1,
+   "fieldname": "section_signature",
+   "fieldtype": "Section Break",
+   "label": "Signature"
+  },
+  {
+   "fieldname": "signed_on",
    "fieldtype": "Datetime",
-   "label": "Received On",
+   "label": "Signed On",
    "read_only": 1
+  },
+  {
+   "fieldname": "signed_ip",
+   "fieldtype": "Data",
+   "label": "Signed From IP",
+   "read_only": 1
+  },
+  {
+   "description": "SHA-256 of the signature image, the signer, the time and the hashes of the files signed.",
+   "fieldname": "signature_hash",
+   "fieldtype": "Data",
+   "label": "Signature Hash",
+   "read_only": 1
+  },
+  {
+   "fieldname": "signature",
+   "fieldtype": "Long Text",
+   "label": "Signature Image",
+   "read_only": 1
+  },
+  {
+   "fieldname": "signed_files",
+   "fieldtype": "Long Text",
+   "label": "Signed Files",
+   "read_only": 1
+  },
+  {
+   "fieldname": "signature_placements",
+   "fieldtype": "Long Text",
+   "label": "Signature Placements",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "This approver signs the request and its PDF attachments to approve.",
+   "fieldname": "sign_required",
+   "fieldtype": "Check",
+   "label": "Must Sign"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-17 17:14:54.099642",
+ "modified": "2026-12-17 17:21:23.711486",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "JH Adhoc Request Approver",

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GitBranch, GripVertical, Loader2, Lock, Network, Trash2 } from "lucide-react";
+import { GitBranch, GripVertical, Loader2, Lock, Network, PenLine, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,8 @@ import { rankLabel } from "./shared";
 export interface PickedApprover {
   employee: string;
   full_name: string;
+  /** Must sign the request and its PDF attachments to approve. */
+  sign?: boolean;
 }
 
 interface ApproverChainEditorProps {
@@ -23,13 +25,15 @@ interface ApproverChainEditorProps {
   onSortByHierarchyChange: (next: boolean) => void;
   /** Approvers who already acted (on a resubmit); they cannot be removed. */
   locked?: string[];
+  /** "Approvers must sign" is on: show who signs, with a pen on each approver. */
+  showSign?: boolean;
 }
 
 /**
  * The approval levels of a new or resubmitted request. The user orders them by hand, or turns
  * on "Sort by hierarchy" to let the reporting chain decide (most junior first, most senior last).
  */
-export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortByHierarchyChange, locked = [] }: ApproverChainEditorProps) {
+export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortByHierarchyChange, locked = [], showSign = false }: ApproverChainEditorProps) {
   const [loadingLine, setLoadingLine] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   /** Where the dragged row would land: before row i, or rows.length for the end. */
@@ -43,6 +47,9 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
     : value.map((a) => ({ ...a, rank: undefined, reportsTo: [] as string[] }));
 
   const canReorder = !sortByHierarchy && value.length > 1;
+  const signs = new Set(value.filter((a) => a.sign).map((a) => a.employee));
+  const setSign = (employees: string[], sign: boolean) =>
+    onChange(value.map((a) => (employees.includes(a.employee) ? { ...a, sign } : a)));
 
   /** Move the row at `from` so it lands before position `to` (to = length puts it last). */
   const reorder = (from: number, to: number) => {
@@ -120,6 +127,14 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
         </label>
       </div>
 
+      {showSign && rows.length > 0 && (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <span className="font-medium">Must sign</span>
+          <button type="button" className="text-[#972e26] hover:underline" onClick={() => setSign(codes, true)}>Select all</button>
+          <button type="button" className="text-muted-foreground hover:underline" onClick={() => setSign(codes, false)}>Clear</button>
+          <span className="text-muted-foreground">Approvers marked with the pen cannot approve without signing.</span>
+        </div>
+      )}
       <div className="min-h-24 flex-1 overflow-y-auto rounded-md border">
         {rows.length === 0 ? (
           <p className="p-4 text-center text-sm text-muted-foreground">
@@ -153,6 +168,13 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
                     {row.reportsTo.length > 0 && ` · reports to ${row.reportsTo[0]}`}
                   </div>
                 </div>
+                {showSign && <Button type="button" variant="outline" size="icon" aria-pressed={signs.has(row.employee)}
+                  aria-label={`${row.full_name} must sign`}
+                  title={signs.has(row.employee) ? "Must sign to approve. Click to remove." : "Ask this approver to sign"}
+                  onClick={() => setSign([row.employee], !signs.has(row.employee))}
+                  className={cn("h-7 w-7", signs.has(row.employee) && "border-[#972e26] bg-[#972e26] text-white hover:bg-[#972e26]/90 hover:text-white")}>
+                  <PenLine className="h-3.5 w-3.5" />
+                </Button>}
                 {locked.includes(row.employee) ? (
                   <span className="flex h-7 w-7 items-center justify-center text-muted-foreground" title="Already acted on this request; cannot be removed">
                     <Lock className="h-4 w-4" />

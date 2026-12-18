@@ -16,6 +16,8 @@ class JHAdhocRequestTemplate(Document):
 		self.description = sanitize_html((self.description or "").strip())
 		if not self.approvers:
 			frappe.throw(_("A template needs at least one approver."))
+		# Set from the rows: the requester picks who signs, approver by approver.
+		self.signature_required = int(any(r.sign_required for r in self.approvers))
 		clash = frappe.db.exists(
 			"JH Adhoc Request Template",
 			{"owner_user": self.owner_user, "template_name": self.template_name, "name": ["!=", self.name]},
