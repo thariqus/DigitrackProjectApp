@@ -15,7 +15,7 @@ import { ApprovalChain, ApprovalHistory } from "./ApprovalChain";
 import { ApproverPicker } from "./ApproverPicker";
 import { AttachmentList } from "./Attachments";
 import { SignDialog } from "./SignDialog";
-import { formatAmount, formatDateTime, StatusBadge } from "./shared";
+import { formatAmount, formatDateTime, progressLabel, StatusBadge } from "./shared";
 
 interface RequestDetailProps {
   name: string;
@@ -50,9 +50,6 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
             {request.round > 1 && <span>Round {request.round}</span>}
           </div>
           <h2 className="mt-1 truncate text-lg font-semibold">{request.subject}</h2>
-          <p className="text-xs text-muted-foreground">
-            {request.requester_name} ({request.requester}) · {formatDateTime(request.requested_on)}
-          </p>
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -66,14 +63,15 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
         <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}><X className="h-4 w-4" /></Button>
       </div>
 
-      <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_minmax(380px,40%)] lg:overflow-hidden">
-        <div className="space-y-4 p-4 lg:min-h-0 lg:overflow-y-auto">
-          {!!request.has_amount && (
-            <div className="text-2xl font-semibold tabular-nums">{formatAmount(request.amount, request.currency)}</div>
-          )}
-          <p className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-md border bg-slate-50/60 p-3 text-sm">
-            {request.description}
-          </p>
+      <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_minmax(320px,40%)] lg:overflow-hidden">
+        <div className="space-y-5 p-4 lg:min-h-0 lg:overflow-y-auto">
+          <RequestFacts request={request} />
+          <section className="space-y-1.5">
+            <h3 className="text-sm font-semibold">Description</h3>
+            <p className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-md border bg-slate-50/60 p-3 text-sm">
+              {request.description}
+            </p>
+          </section>
 
           <AttachmentList name={request.name} attachments={request.attachments} canAttach={request.can_attach} />
 
@@ -195,5 +193,31 @@ function ActBox({ request }: { request: AdhocRequest }) {
         <SignDialog request={request} open={signing} onOpenChange={setSigning} initialRemarks={remarks} onDone={() => setRemarks("")} />
       )}
     </section>
+  );
+}
+
+/** The request at a glance, two label/value pairs per row like the Project Items detail. */
+function RequestFacts({ request }: { request: AdhocRequest }) {
+  const signers = request.approvers.filter((a) => a.sign_required).length;
+  const facts: [string, React.ReactNode][] = [
+    ["Requested by", `${request.requester_name} (${request.requester})`],
+    ["Requested on", formatDateTime(request.requested_on)],
+    ...(request.has_amount
+      ? [["Amount", <span className="font-semibold tabular-nums">{formatAmount(request.amount, request.currency)}</span>] as [string, React.ReactNode]]
+      : []),
+    ["Progress", progressLabel(request.status, request.current_level, request.approvers.length)],
+    ["Approval order", request.sort_by_hierarchy ? "By hierarchy" : "As listed"],
+    ["Signing", signers ? `${signers} of ${request.approvers.length} approvers sign` : "Not needed"],
+    ...(request.round > 1 ? [["Round", String(request.round)] as [string, React.ReactNode]] : []),
+  ];
+  return (
+    <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm xl:grid-cols-[120px_minmax(0,1fr)_120px_minmax(0,1fr)]">
+      {facts.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
