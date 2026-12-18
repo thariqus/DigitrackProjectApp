@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/utils/query-client";
 import { Toaster } from "@/components/toaster";
-import { Navigate, Route, Routes, BrowserRouter } from "react-router";
+import { Navigate, Route, Routes, BrowserRouter, useLocation } from "react-router";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { lazy, Suspense, useEffect, useRef } from "react";
 
@@ -91,6 +91,12 @@ const Timesheet = lazy(
 const Approvals = lazy(
   () => import("./components/approvals")
 );
+
+/** Old /approvals links (emails sent before the rename) open Dynamic Workflow. */
+function LegacyApprovalsRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/jh-digitrack/dynamic-workflow${search}`} replace />;
+}
 
 
 // =====================================================
@@ -263,7 +269,8 @@ function AppWrapper() {
                 <Route path="jrc-permission" element={<JRCPermission />} />
                 <Route path="email" element={<EmailDashboard />} />
                 <Route path="timesheet" element={<Timesheet />} />
-                <Route path="approvals" element={<Approvals />} />
+                <Route path="dynamic-workflow" element={<Approvals />} />
+                <Route path="approvals" element={<LegacyApprovalsRedirect />} />
                 <Route path="customer-registration" element={<SampleShell />}>
                 <Route
                   index

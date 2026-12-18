@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { fetchReportingLine, useHierarchyOrder } from "@/hooks/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
-import { ApproverPicker } from "./ApproverPicker";
+import { ApproverSelect } from "./ApproverSelect";
 import { rankLabel } from "./shared";
 
 export interface PickedApprover {
@@ -103,9 +103,11 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
   };
 
   return (
-    <div className="flex min-h-0 flex-col gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="shrink-0">
+        <ApproverSelect value={value} onChange={onChange} locked={locked} />
+      </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <ApproverPicker exclude={codes} onPick={(e) => onChange([...value, { employee: e.name, full_name: e.full_name }])} />
         <Button type="button" variant="outline" size="sm" onClick={addReportingLine} disabled={loadingLine}>
           {loadingLine ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitBranch className="h-4 w-4" />}
           My reporting line

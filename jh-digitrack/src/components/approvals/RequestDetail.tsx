@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Ban, Check, ChevronDown, Download, FileSpreadsheet, FileText, Loader2, RotateCcw, X } from "lucide-react";
+import { Ban, Check, Download, FileSpreadsheet, FileText, Loader2, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 
 import ConfirmationDialog from "@/components/ConfirmationDialog";
@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 import { downloadApprovals, downloadRequestPdf, useActOnRequest, useAddApprovers, useAdhocRequest, useCancelRequest, useRemoveApprover } from "@/hooks/adhoc";
 import type { AdhocRequest } from "@/types/adhoc";
 import { errorMessage } from "@/utils/server-message";
@@ -15,7 +14,7 @@ import { errorMessage } from "@/utils/server-message";
 import { ApprovalChain, ApprovalHistory } from "./ApprovalChain";
 import { ApproverPicker } from "./ApproverPicker";
 import { AttachmentList } from "./Attachments";
-import { formatAmount, formatDateTime, StatusBadge } from "./shared";
+import { formatAmount, formatDateTime, progressLabel, StatusBadge } from "./shared";
 
 interface RequestDetailProps {
   name: string;
@@ -26,7 +25,6 @@ interface RequestDetailProps {
 /** One request: what was asked, the approval chain, the actions open to me, and the history. */
 export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps) {
   const { data: request, isLoading, isError, error } = useAdhocRequest(name);
-  const [showHistory, setShowHistory] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const addApprovers = useAddApprovers();
   const removeApprover = useRemoveApprover();
@@ -51,9 +49,6 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
             {request.round > 1 && <span>Round {request.round}</span>}
           </div>
           <h2 className="mt-1 truncate text-lg font-semibold">{request.subject}</h2>
-          <p className="text-xs text-muted-foreground">
-            {request.requester_name} ({request.requester}) · {formatDateTime(request.requested_on)}
-          </p>
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -67,52 +62,54 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
         <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}><X className="h-4 w-4" /></Button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-        {!!request.has_amount && (
-          <div className="text-2xl font-semibold tabular-nums">{formatAmount(request.amount, request.currency)}</div>
-        )}
-        <p className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md border bg-slate-50/60 p-3 text-sm">
-          {request.description}
-        </p>
+      <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_minmax(320px,40%)] lg:overflow-hidden">
+        <div className="space-y-5 p-4 lg:min-h-0 lg:overflow-y-auto">
+          <RequestFacts request={request} />
+          <section className="space-y-1.5">
+            <h3 className="text-sm font-semibold">Description</h3>
+            <p className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-md border bg-slate-50/60 p-3 text-sm">
+              {request.description}
+            </p>
+          </section>
 
-        <AttachmentList name={request.name} attachments={request.attachments} canAttach={request.can_attach} />
+          <AttachmentList name={request.name} attachments={request.attachments} canAttach={request.can_attach} />
 
-        {request.can_act && <ActBox request={request} />}
+          {request.can_act && <ActBox request={request} />}
+        </div>
 
-        <section className="space-y-2">
-          <div className="flex items-center gap-2">
-            <h3 className="text-sm font-semibold">Approval chain</h3>
-            {!!request.sort_by_hierarchy && <span className="text-xs text-muted-foreground">sorted by hierarchy</span>}
-            {request.can_add_approvers && (
-              <div className="ml-auto">
-                <ApproverPicker
-                  label="Add level"
-                  exclude={request.approvers.map((a) => a.approver)}
-                  disabled={addApprovers.isPending}
-                  onPick={(e) => addApprovers.mutate(
-                    { name, approvers: [e.name] },
-                    { onSuccess: () => toast.success(`${e.full_name} added.`), onError: fail("Could not add the approver.") },
-                  )}
-                />
-              </div>
-            )}
-          </div>
-          <ApprovalChain
-            approvers={request.approvers}
-            removing={removeApprover.isPending}
-            onRemove={request.can_remove_approvers
-              ? (row) => removeApprover.mutate({ name, rowName: row.name }, { onError: fail("Could not remove the approver.") })
-              : undefined}
-          />
-        </section>
+        <aside className="space-y-5 border-t p-4 lg:min-h-0 lg:overflow-y-auto lg:border-t-0 lg:border-l">
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold">Approvers</h3>
+              {!!request.sort_by_hierarchy && <span className="text-xs text-muted-foreground">sorted by hierarchy</span>}
+              {request.can_add_approvers && (
+                <div className="ml-auto">
+                  <ApproverPicker
+                    label="Add level"
+                    exclude={request.approvers.map((a) => a.approver)}
+                    disabled={addApprovers.isPending}
+                    onPick={(e) => addApprovers.mutate(
+                      { name, approvers: [e.name] },
+                      { onSuccess: () => toast.success(`${e.full_name} added.`), onError: fail("Could not add the approver.") },
+                    )}
+                  />
+                </div>
+              )}
+            </div>
+            <ApprovalChain
+              request={request}
+              removing={removeApprover.isPending}
+              onRemove={request.can_remove_approvers
+                ? (row) => removeApprover.mutate({ name, rowName: row.name }, { onError: fail("Could not remove the approver.") })
+                : undefined}
+            />
+          </section>
 
-        <section>
-          <button type="button" className="flex items-center gap-1 text-sm font-semibold" onClick={() => setShowHistory((v) => !v)}>
-            <ChevronDown className={cn("h-4 w-4 transition-transform", !showHistory && "-rotate-90")} />
-            History ({request.logs.length})
-          </button>
-          {showHistory && <div className="mt-2"><ApprovalHistory logs={request.logs} /></div>}
-        </section>
+          <section className="space-y-3 border-t pt-4">
+            <h3 className="text-sm font-semibold">Timeline</h3>
+            <ApprovalHistory logs={request.logs} />
+          </section>
+        </aside>
       </div>
 
       {(request.can_resubmit || request.can_cancel) && (
@@ -180,5 +177,29 @@ function ActBox({ request }: { request: AdhocRequest }) {
         </Button>
       </div>
     </section>
+  );
+}
+
+/** The request at a glance, two label/value pairs per row like the Project Items detail. */
+function RequestFacts({ request }: { request: AdhocRequest }) {
+  const facts: [string, React.ReactNode][] = [
+    ["Requested by", `${request.requester_name} (${request.requester})`],
+    ["Requested on", formatDateTime(request.requested_on)],
+    ...(request.has_amount
+      ? [["Amount", <span className="font-semibold tabular-nums">{formatAmount(request.amount, request.currency)}</span>] as [string, React.ReactNode]]
+      : []),
+    ["Progress", progressLabel(request.status, request.current_level, request.approvers.length)],
+    ["Approval order", request.sort_by_hierarchy ? "By hierarchy" : "As listed"],
+    ...(request.round > 1 ? [["Round", String(request.round)] as [string, React.ReactNode]] : []),
+  ];
+  return (
+    <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm xl:grid-cols-[120px_minmax(0,1fr)_120px_minmax(0,1fr)]">
+      {facts.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

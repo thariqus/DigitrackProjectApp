@@ -241,12 +241,12 @@ class AdhocFlow:
 
 	def _reset_rows(self):
 		for row in self.doc.approvers:
-			row.update({"status": "Waiting", "action_on": None, "action_by": None, "remarks": None})
+			row.update({"status": "Waiting", "received_on": None, "action_on": None, "action_by": None, "remarks": None})
 
 	def _open_level(self, level: int):
 		for row in self.doc.approvers:
-			if row.level == level:
-				row.status = "Pending"
+			if row.level == level and row.status != "Pending":
+				row.update({"status": "Pending", "received_on": now_datetime()})
 		self.doc.current_level = level
 
 	def _next_waiting(self, after_level: int):

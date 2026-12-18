@@ -64,9 +64,10 @@
 		<thead>
 			<tr>
 				<th style="width:7%">Level</th>
-				<th style="width:26%">Approver</th>
-				<th style="width:12%">Status</th>
-				<th style="width:20%">Date</th>
+				<th style="width:24%">Approver</th>
+				<th style="width:11%">Status</th>
+				<th style="width:16%">Received</th>
+				<th style="width:16%">Actioned</th>
 				<th>Remarks</th>
 			</tr>
 		</thead>
@@ -79,6 +80,7 @@
 					{% if row.acted_for %}<br><span class="muted small">Actioned by {{ (row.acted_for) | e }}</span>{% endif %}
 				</td>
 				<td><span class="status st-{{ row.status }}">{{ row.status }}</span></td>
+				<td>{{ fmt(row.received_on) or "—" }}</td>
 				<td>{{ fmt(row.action_on) or "—" }}</td>
 				<td>{{ (row.remarks or "") | e }}</td>
 			</tr>

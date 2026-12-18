@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Loader2, Send } from "lucide-react";
+import { Loader2, Send, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { uploadAttachments, useCreateRequest, useResubmitRequest } from "@/hooks/adhoc";
@@ -131,66 +131,68 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent className="flex max-h-[92dvh] flex-col sm:max-w-2xl">
-        <DialogHeader className="shrink-0">
-          <DialogTitle>{request ? `Resubmit ${request.name}` : "New approval request"}</DialogTitle>
-          <DialogDescription>
-            {request
-              ? "Change what was asked if needed. Approval starts again from level 1."
-              : "Start from a template or fill it in, then choose who approves it, level by level."}
-          </DialogDescription>
-        </DialogHeader>
+    <Sheet open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
+      <SheetContent className="w-full gap-0 px-5 sm:max-w-6xl" aria-describedby={undefined}>
+        <SheetHeader className="shrink-0 flex-row items-start justify-between gap-3 border-b px-0 pb-3">
+          <div className="min-w-0">
+            <SheetTitle className="truncate text-xl font-semibold">{request ? `Resubmit ${request.name}` : "New request"}</SheetTitle>
+            <p className="text-sm text-muted-foreground">
+              {request
+                ? "Change what was asked if needed. Approval starts again from level 1."
+                : "Start from a template or fill it in, then choose who approves it, level by level."}
+            </p>
+          </div>
+          <SheetClose asChild>
+            <Button variant="ghost" size="icon" aria-label="Close" disabled={saving}><X className="h-4 w-4" /></Button>
+          </SheetClose>
+        </SheetHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
-          {!request && (
-            <div className="shrink-0">
-              <TemplatePicker onPick={applyTemplate} selected={template} />
+        <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto py-4 lg:grid-cols-[minmax(0,1fr)_minmax(360px,44%)] lg:overflow-hidden">
+          <div className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto lg:pr-1">
+            {!request && <TemplatePicker onPick={applyTemplate} selected={template} />}
+            <div className="grid gap-1.5">
+              <Label htmlFor="adhoc-subject">Subject</Label>
+              <Input id="adhoc-subject" value={values.subject} maxLength={140} onChange={(e) => set({ subject: e.target.value })}
+                placeholder="e.g. Purchase of a replacement laptop" />
             </div>
-          )}
-          <div className="grid shrink-0 gap-1.5">
-            <Label htmlFor="adhoc-subject">Subject</Label>
-            <Input id="adhoc-subject" value={values.subject} maxLength={140} onChange={(e) => set({ subject: e.target.value })}
-              placeholder="e.g. Purchase of a replacement laptop" />
-          </div>
-          <div className="grid shrink-0 gap-1.5">
-            <Label htmlFor="adhoc-description">Description</Label>
-            <Textarea id="adhoc-description" value={values.description} onChange={(e) => set({ description: e.target.value })}
-              className="h-24 resize-none overflow-y-auto" placeholder="What do you need, and why?" />
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <Switch checked={values.hasAmount} onCheckedChange={(hasAmount) => set({ hasAmount })} />
-              Involves an amount
-            </label>
-            {values.hasAmount && (
-              <div className="flex items-center gap-2">
-                <Input aria-label="Currency" value={values.currency} maxLength={3} onChange={(e) => set({ currency: e.target.value })}
-                  className="w-16 uppercase" />
-                <Input aria-label="Amount" type="number" inputMode="decimal" min={0} step="0.01" value={values.amount}
-                  placeholder="0" onFocus={(e) => e.target.select()} onChange={(e) => set({ amount: e.target.value })}
-                  className="w-40 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
-              </div>
-            )}
-          </div>
-          <div className="shrink-0">
+            <div className="flex min-h-48 flex-1 flex-col gap-1.5">
+              <Label htmlFor="adhoc-description">Description</Label>
+              <Textarea id="adhoc-description" value={values.description} onChange={(e) => set({ description: e.target.value })}
+                className="min-h-40 flex-1 resize-none overflow-y-auto [field-sizing:fixed]" placeholder="What do you need, and why?" />
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <Switch checked={values.hasAmount} onCheckedChange={(hasAmount) => set({ hasAmount })} />
+                Involves an amount
+              </label>
+              {values.hasAmount && (
+                <div className="flex items-center gap-2">
+                  <Input aria-label="Currency" value={values.currency} maxLength={3} onChange={(e) => set({ currency: e.target.value })}
+                    className="w-16 uppercase" />
+                  <Input aria-label="Amount" type="number" inputMode="decimal" min={0} step="0.01" value={values.amount}
+                    placeholder="0" onFocus={(e) => e.target.select()} onChange={(e) => set({ amount: e.target.value })}
+                    className="w-40 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+                </div>
+              )}
+            </div>
             <AttachmentChooser files={files} onChange={setFiles} />
           </div>
-          <div className="flex min-h-52 flex-1 flex-col gap-1.5">
-            <Label>Approvers</Label>
+
+          <section className="flex min-h-80 flex-col gap-2 lg:min-h-0 lg:border-l lg:pl-6">
+            <h3 className="shrink-0 text-sm font-semibold">Approvers</h3>
             <ApproverChainEditor value={values.approvers} onChange={(approvers) => set({ approvers })} locked={actedApprovers}
               sortByHierarchy={values.sortByHierarchy} onSortByHierarchyChange={(sortByHierarchy) => set({ sortByHierarchy })} />
-          </div>
+          </section>
         </div>
 
-        <DialogFooter className="shrink-0 sm:justify-between">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t py-3">
           <SaveTemplateButton input={toInput(values)} defaultName={template} onSaved={(t) => setTemplate(t.template_name)} />
           <Button className="bg-[#972e26] text-white hover:bg-[#972e26]/90" onClick={submit} disabled={saving}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             {uploading ? "Uploading files..." : request ? "Resubmit" : "Send for approval"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
