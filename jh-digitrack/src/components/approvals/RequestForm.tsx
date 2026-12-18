@@ -132,7 +132,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
 
   return (
     <Sheet open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <SheetContent className="w-full gap-0 px-5 sm:max-w-[min(96vw,1400px)]" aria-describedby={undefined}>
+      <SheetContent className="w-full gap-0 px-5 sm:max-w-6xl" aria-describedby={undefined}>
         <SheetHeader className="shrink-0 flex-row items-start justify-between gap-3 border-b px-0 pb-3">
           <div className="min-w-0">
             <SheetTitle className="truncate text-xl font-semibold">{request ? `Resubmit ${request.name}` : "New request"}</SheetTitle>
@@ -147,7 +147,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
           </SheetClose>
         </SheetHeader>
 
-        <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto py-4 lg:grid-cols-[minmax(0,1fr)_minmax(380px,42%)] lg:overflow-hidden">
+        <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto py-4 lg:grid-cols-[minmax(0,1fr)_minmax(360px,44%)] lg:overflow-hidden">
           <div className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto lg:pr-1">
             {!request && <TemplatePicker onPick={applyTemplate} selected={template} />}
             <div className="grid gap-1.5">
@@ -155,10 +155,10 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
               <Input id="adhoc-subject" value={values.subject} maxLength={140} onChange={(e) => set({ subject: e.target.value })}
                 placeholder="e.g. Purchase of a replacement laptop" />
             </div>
-            <div className="grid gap-1.5">
+            <div className="flex min-h-48 flex-1 flex-col gap-1.5">
               <Label htmlFor="adhoc-description">Description</Label>
               <Textarea id="adhoc-description" value={values.description} onChange={(e) => set({ description: e.target.value })}
-                className="h-40 resize-none overflow-y-auto" placeholder="What do you need, and why?" />
+                className="min-h-40 flex-1 resize-none overflow-y-auto [field-sizing:fixed]" placeholder="What do you need, and why?" />
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <label className="flex items-center gap-2 text-sm font-medium">

@@ -119,7 +119,7 @@ const Approvals = () => {
       </div>
 
       <Sheet open={!!selected} onOpenChange={(open) => !open && setParam("request", null)}>
-        <SheetContent className="w-full gap-0 p-0 sm:max-w-[min(96vw,1400px)]" aria-describedby={undefined}>
+        <SheetContent className="w-full gap-0 p-0 sm:max-w-5xl" aria-describedby={undefined}>
           <SheetTitle className="sr-only">Request {selected}</SheetTitle>
           {selected && (
             <RequestDetail

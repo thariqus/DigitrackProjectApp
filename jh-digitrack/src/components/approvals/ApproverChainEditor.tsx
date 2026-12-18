@@ -103,7 +103,7 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
   };
 
   return (
-    <div className="flex min-h-0 flex-col gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="shrink-0">
         <ApproverSelect value={value} onChange={onChange} locked={locked} />
       </div>
