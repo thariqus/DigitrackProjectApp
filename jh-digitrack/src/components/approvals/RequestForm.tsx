@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { uploadAttachments, useCreateRequest, useResubmitRequest } from "@/hooks/adhoc";
 import type { AdhocRequest, AdhocTemplate, RequestInput } from "@/types/adhoc";
 import { errorMessage } from "@/utils/server-message";
@@ -34,10 +35,13 @@ interface FormValues {
   currency: string;
   approvers: PickedApprover[];
   sortByHierarchy: boolean;
+  /** "Approvers must sign": the pens show, and new approvers are marked to sign. */
+  signing: boolean;
 }
 
 const BLANK: FormValues = {
   subject: "", description: "", hasAmount: false, amount: "", currency: DEFAULT_CURRENCY, approvers: [], sortByHierarchy: false,
+  signing: false,
 };
 
 const fromRequest = (r: AdhocRequest): FormValues => ({
@@ -48,6 +52,7 @@ const fromRequest = (r: AdhocRequest): FormValues => ({
   currency: r.currency || DEFAULT_CURRENCY,
   approvers: r.approvers.map((a) => ({ employee: a.approver, full_name: a.approver_name, sign: !!a.sign_required })),
   sortByHierarchy: !!r.sort_by_hierarchy,
+  signing: r.approvers.some((a) => a.sign_required),
 });
 
 const fromTemplate = (t: AdhocTemplate): FormValues => ({
@@ -58,6 +63,7 @@ const fromTemplate = (t: AdhocTemplate): FormValues => ({
   currency: t.currency || DEFAULT_CURRENCY,
   approvers: t.approvers,
   sortByHierarchy: !!t.sort_by_hierarchy,
+  signing: t.approvers.some((a) => a.sign),
 });
 
 const toInput = (v: FormValues): RequestInput => ({
@@ -68,7 +74,7 @@ const toInput = (v: FormValues): RequestInput => ({
   currency: v.currency.trim().toUpperCase() || DEFAULT_CURRENCY,
   approvers: v.approvers.map((a) => a.employee),
   sort_by_hierarchy: v.sortByHierarchy,
-  signers: v.approvers.filter((a) => a.sign).map((a) => a.employee),
+  signers: v.signing ? v.approvers.filter((a) => a.sign).map((a) => a.employee) : [],
 });
 
 function problemOf(v: FormValues, fileCount: number) {
@@ -76,7 +82,8 @@ function problemOf(v: FormValues, fileCount: number) {
   if (!v.description.trim()) return "Describe the request.";
   if (v.hasAmount && !(Number(v.amount) > 0)) return "Enter an amount greater than zero.";
   if (!v.approvers.length) return "Add at least one approver.";
-  if (v.approvers.some((a) => a.sign) && !fileCount) return "Attach a file for the approvers to sign, or clear the pen marks.";
+  if (v.signing && !fileCount) return "Approvers must sign: attach the documents they should sign.";
+  if (v.signing && !v.approvers.some((a) => a.sign)) return "Mark at least one approver with the pen, or turn off Approvers must sign.";
   return null;
 }
 
@@ -90,6 +97,14 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   const resubmit = useResubmitRequest();
   const saving = create.isPending || resubmit.isPending || uploading;
   const set = (patch: Partial<FormValues>) => setValues((v) => ({ ...v, ...patch }));
+  // With signing on, every approver starts marked to sign; the requester can unmark some.
+  const toggleSigning = (signing: boolean) =>
+    setValues((v) => ({ ...v, signing, approvers: v.approvers.map((a) => ({ ...a, sign: signing })) }));
+  const setApprovers = (next: PickedApprover[]) =>
+    setValues((v) => {
+      const known = new Set(v.approvers.map((a) => a.employee));
+      return { ...v, approvers: next.map((a) => (known.has(a.employee) ? a : { ...a, sign: v.signing })) };
+    });
   // Files already on a resubmitted request count too.
   const fileCount = files.length + (request?.attachments.length ?? 0);
   // On a resubmit, whoever approved or rejected in the last round stays on the request.
@@ -180,13 +195,26 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
               )}
             </div>
             <AttachmentChooser files={files} onChange={setFiles} />
+            <div className="space-y-1">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <Switch checked={values.signing} onCheckedChange={toggleSigning} />
+                Approvers must sign
+              </label>
+              {values.signing && (
+                <p className={cn("text-xs", fileCount ? "text-muted-foreground" : "text-[#972e26]")}>
+                  {fileCount
+                    ? "Approvers marked with the pen review the attachments and sign them to approve."
+                    : "Attach the documents to be signed. The request cannot be sent without them."}
+                </p>
+              )}
+            </div>
           </div>
 
           <section className="flex min-h-80 flex-col gap-2 lg:min-h-0 lg:border-l lg:pl-6">
             <h3 className="shrink-0 text-sm font-semibold">Approvers</h3>
-            <ApproverChainEditor value={values.approvers} onChange={(approvers) => set({ approvers })} locked={actedApprovers}
+            <ApproverChainEditor value={values.approvers} onChange={setApprovers} locked={actedApprovers}
               sortByHierarchy={values.sortByHierarchy} onSortByHierarchyChange={(sortByHierarchy) => set({ sortByHierarchy })}
-              canAskToSign={fileCount > 0} />
+              showSign={values.signing} />
           </section>
         </div>
 

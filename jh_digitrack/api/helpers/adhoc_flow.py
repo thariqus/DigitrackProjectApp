@@ -52,6 +52,9 @@ class AdhocFlow:
 		row = self._require_turn()
 		if row.sign_required and not signature:
 			frappe.throw(_("You must sign this request to approve it."))
+		if row.sign_required and not frappe.db.exists(
+				"File", {"attached_to_doctype": self.doc.doctype, "attached_to_name": self.doc.name}):
+			frappe.throw(_("There is no document to sign. Ask the requester to attach it."))
 		self._close_row(row, "Approved", remarks)
 		if signature:
 			RowSigner(self.doc, row, self.user).sign(signature, placements)
