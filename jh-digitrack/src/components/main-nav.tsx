@@ -231,6 +231,18 @@ export function MainNav() {
                   <span className="text-xs font-medium text-gray-700">Idle Assets</span>
                 </Link>
                 <Link
+                  to="dynamic-workflow"
+                  onClick={() => setIsAppsOpen(false)}
+                  className="group flex items-center gap-2 rounded-xl p-1 text-center transition-all duration-200 hover:bg-white/50 hover:shadow-sm hover:backdrop-blur-md"
+                >
+                  <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/15 text-primary shadow-inner shadow-primary/10 ring-1 ring-primary/25 border border-primary/20 backdrop-blur-md backdrop-saturate-150 transition-all duration-200 group-hover:scale-105 group-hover:bg-primary/25 group-hover:shadow-primary/20">
+                    <Workflow className="h-5 w-5" />
+                  </span>
+                  <span className="text-xs font-medium text-gray-700">Dynamic Workflow</span>
+                </Link>
+                <div className="col-span-3 border-t border-gray-200"></div>
+
+                <Link
                   to="projects"
                   onClick={() => setIsAppsOpen(false)}
                   className="group flex items-center  gap-2 rounded-xl p-1 text-center transition-all duration-200 hover:bg-white/50 hover:shadow-sm hover:backdrop-blur-md"
@@ -249,16 +261,6 @@ export function MainNav() {
                     <Clock className="h-5 w-5" />
                   </span>
                   <span className="text-xs font-medium text-gray-700">Time Sheet</span>
-                </Link>
-                <Link
-                  to="dynamic-workflow"
-                  onClick={() => setIsAppsOpen(false)}
-                  className="group flex items-center gap-2 rounded-xl p-1 text-center transition-all duration-200 hover:bg-white/50 hover:shadow-sm hover:backdrop-blur-md"
-                >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/15 text-primary shadow-inner shadow-primary/10 ring-1 ring-primary/25 border border-primary/20 backdrop-blur-md backdrop-saturate-150 transition-all duration-200 group-hover:scale-105 group-hover:bg-primary/25 group-hover:shadow-primary/20">
-                    <Workflow className="h-5 w-5" />
-                  </span>
-                  <span className="text-xs font-medium text-gray-700">Dynamic Workflow</span>
                 </Link>
                 {/* <Link
                   to="email"
