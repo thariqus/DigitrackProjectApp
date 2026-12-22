@@ -137,10 +137,8 @@ def _flow(name: str, for_update: bool = False) -> AdhocFlow:
 		frappe.throw(_("Please log in."), frappe.PermissionError)
 	if not frappe.db.exists(REQUEST, name):
 		frappe.throw(_("Request {0} was not found.").format(name), frappe.DoesNotExistError)
-	if for_update:
-		# A file must not change while someone is approving.
-		frappe.db.get_value(REQUEST, name, "name", for_update=True)
-	flow = AdhocFlow(frappe.get_doc(REQUEST, name))
+	# Locked for a change: a file must not change while someone is approving.
+	flow = AdhocFlow(frappe.get_doc(REQUEST, name, for_update=for_update))
 	if not flow.can_view():
 		frappe.throw(_("You are not part of this request."), frappe.PermissionError)
 	return flow

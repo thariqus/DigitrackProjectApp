@@ -7,6 +7,7 @@ Rules live in helpers/adhoc_flow.py; the Excel export in adhoc_approval_export.p
 """
 
 import json
+from collections import Counter
 
 import frappe
 from frappe import _
@@ -15,13 +16,13 @@ from frappe.utils import cint, flt
 from jh_digitrack.api.adhoc_approval_export import build_workbook
 from jh_digitrack.api.adhoc_approval_pdf import build_pdf
 from jh_digitrack.api.adhoc_attachment import attach_drafts, list_attachments
-from jh_digitrack.api.helpers.adhoc_flow import REQUEST, USER_MASTER, AdhocFlow, employee_of
+from jh_digitrack.api.helpers.adhoc_flow import MODES, REQUEST, USER_MASTER, AdhocFlow, employee_of
 from jh_digitrack.api.helpers.adhoc_notify import notify_after_change, snapshot
 from jh_digitrack.api.helpers.org_hierarchy import OrgHierarchy
 
 LIST_FIELDS = [
 	"name", "subject", "status", "requester", "requester_name", "requested_on",
-	"has_amount", "amount", "currency", "current_level", "round", "modified",
+	"has_amount", "amount", "currency", "current_level", "round", "modified", "approval_mode",
 ]
 PARTICIPATION_SCOPES = ("pending", "all")
 
@@ -85,7 +86,7 @@ def get_request(name: str):
 
 @frappe.whitelist(methods=["POST"])
 def create_request(subject: str, description: str, approvers, has_amount=0, amount=None,
-		currency=None, sort_by_hierarchy=0, signers=None, files=None):
+		currency=None, sort_by_hierarchy=0, signers=None, files=None, approval_mode="Sequential"):
 	"""Files are uploaded first (upload_draft) and attached here, so a request never goes out without them."""
 	_require_login()
 	me = employee_of(frappe.session.user)
@@ -96,7 +97,7 @@ def create_request(subject: str, description: str, approvers, has_amount=0, amou
 		"requester": me.name,
 		"requester_name": me.full_name,
 		"requester_user": frappe.session.user,
-		"sort_by_hierarchy": cint(sort_by_hierarchy),
+		**_order(approval_mode, sort_by_hierarchy),
 		**_content(subject, description, has_amount, amount, currency),
 	})
 	flow = AdhocFlow(doc)
@@ -124,17 +125,23 @@ def add_approvers(name: str, approvers, signers=None):
 
 
 @frappe.whitelist(methods=["POST"])
+def reassign(name: str, employee: str, remarks: str | None = None):
+	"""Hand my turn to another employee who is not on the request yet."""
+	return _change(name, lambda flow: flow.reassign(employee, _clean(remarks)))
+
+
+@frappe.whitelist(methods=["POST"])
 def remove_approver(name: str, row_name: str):
 	return _change(name, lambda flow: flow.remove_approver(row_name))
 
 
 @frappe.whitelist(methods=["POST"])
 def resubmit(name: str, subject: str, description: str, has_amount=0, amount=None, currency=None,
-		approvers=None, sort_by_hierarchy=None, signers=None, files=None):
+		approvers=None, sort_by_hierarchy=None, signers=None, files=None, approval_mode=None):
 	def run(flow):
 		changes = _content(subject, description, has_amount, amount, currency)
-		if sort_by_hierarchy is not None:
-			changes["sort_by_hierarchy"] = cint(sort_by_hierarchy)
+		if approval_mode or sort_by_hierarchy is not None:
+			changes.update(_order(approval_mode or flow.doc.approval_mode, sort_by_hierarchy))
 		new_list = _parse_list(approvers) if approvers else None
 		flow.resubmit(changes, _ordered(new_list, changes.get("sort_by_hierarchy")) if new_list else None,
 			_parse_list(signers) if signers is not None else None)
@@ -248,10 +255,8 @@ def _flow_for_view(name: str, for_update: bool = False) -> AdhocFlow:
 	_require_login()
 	if not frappe.db.exists(REQUEST, name):
 		frappe.throw(_("Request {0} was not found.").format(name), frappe.DoesNotExistError)
-	if for_update:
-		# Two approvers acting at once must not both move the same level.
-		frappe.db.get_value(REQUEST, name, "name", for_update=True)
-	flow = AdhocFlow(frappe.get_doc(REQUEST, name))
+	# Approvers can act at the same moment (parallel); each must see what the other just saved.
+	flow = AdhocFlow(frappe.get_doc(REQUEST, name, for_update=for_update))
 	if not flow.can_view():
 		frappe.throw(_("You are not part of this request."), frappe.PermissionError)
 	return flow
@@ -277,6 +282,7 @@ def _detail(flow: AdhocFlow) -> dict:
 		"can_attach": flow.can_attach(),
 		"is_requester": flow.is_requester(),
 		"can_act": flow.can_act(),
+		"my_turn": flow.my_turn(),
 		"can_add_approvers": is_open and (flow.is_requester() or flow.can_act()),
 		"can_remove_approvers": is_open and flow.is_requester(),
 		"can_resubmit": doc.status == "Rejected" and flow.is_requester(),
@@ -291,6 +297,8 @@ def _participation_rows(scope: str) -> list:
 	rows = _approver_rows({"approver_user": ["in", [me, *general]]}, scope)
 	for delegator, request in per_request:
 		rows += _approver_rows({"approver_user": delegator, "parent": request}, scope)
+	if scope == "all":
+		rows += _reassigned_rows(me, {r.parent for r in rows})
 	for r in rows:
 		r.on_behalf_of = r.approver_name if r.approver_user != me else ""
 	# A delegation never lets me act on my own request, so it is not waiting for me.
@@ -306,6 +314,17 @@ def _approver_rows(filters: dict, scope: str) -> list:
 		"JH Adhoc Request Approver", filters=filters,
 		fields=["parent", "level", "status", "approver_user", "approver_name"],
 	)
+
+
+def _reassigned_rows(me: str, known: set) -> list:
+	"""Requests where I handed my step to someone else: still listed, so I can follow them."""
+	logs = frappe.get_all(
+		"JH Adhoc Request Log", filters={"parenttype": REQUEST, "action": "Reassigned", "actor": me}, fields=["parent", "level"],
+	)
+	return [
+		frappe._dict(parent=log.parent, level=log.level, status="Reassigned", approver_user=me, approver_name="")
+		for log in logs if log.parent not in known
+	]
 
 
 def _delegations_to(user: str) -> tuple[set, list]:
@@ -337,17 +356,17 @@ def _download_names(scope: str, status: str | None) -> list[str]:
 
 
 def _with_level_counts(rows: list) -> list:
-	"""Add total_levels to each list row so the list can show 'level 2 of 4'."""
+	"""Add the counts the list needs to show 'level 2 of 4' or '1 of 4 approved'."""
 	if not rows:
 		return rows
-	counts = frappe.get_all(
+	approvers = frappe.get_all(
 		"JH Adhoc Request Approver",
-		filters={"parenttype": REQUEST, "parent": ["in", [r.name for r in rows]]},
-		fields=["parent", "count(name) as total"], group_by="parent",
+		filters={"parenttype": REQUEST, "parent": ["in", [r.name for r in rows]]}, fields=["parent", "status"],
 	)
-	totals = {c.parent: c.total for c in counts}
+	totals = Counter(a.parent for a in approvers)
+	approved = Counter(a.parent for a in approvers if a.status == "Approved")
 	for r in rows:
-		r.total_levels = totals.get(r.name, 0)
+		r.update({"total_levels": totals[r.name], "approved_levels": approved[r.name]})
 	return rows
 
 
@@ -360,6 +379,13 @@ def _content(subject, description, has_amount, amount, currency) -> dict:
 		"amount": flt(amount) if has_amount else 0,
 		"currency": (currency or "AED") if has_amount else None,
 	}
+
+
+def _order(approval_mode: str, sort_by_hierarchy) -> dict:
+	if approval_mode not in MODES:
+		frappe.throw(_("Approval mode must be one of {0}.").format(", ".join(MODES)))
+	# Everyone acts at once in parallel, so there is no order to sort.
+	return {"approval_mode": approval_mode, "sort_by_hierarchy": cint(sort_by_hierarchy) if approval_mode == "Sequential" else 0}
 
 
 def _ordered(employees: list[str], by_hierarchy) -> list[str]:

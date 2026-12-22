@@ -67,10 +67,10 @@ class TestJHAdhocRequest(FrappeTestCase):
 	def draft(self, file_name="contract.pdf", content=None) -> str:
 		return upload(adhoc_attachment.upload_draft, file_name, content or pdf())["name"]
 
-	def send(self, approvers=(FIRST, SECOND), signers=(), files=()):
+	def send(self, approvers=(FIRST, SECOND), signers=(), files=(), mode="Sequential"):
 		return frappe._dict(adhoc_approval.create_request(
 			"Laptop", "Replacement", [CODES[a] for a in approvers],
-			signers=[CODES[s] for s in signers], files=list(files)))
+			signers=[CODES[s] for s in signers], files=list(files), approval_mode=mode))
 
 	def act_as(self, user, name, action="approve", **kwargs):
 		frappe.set_user(user)
@@ -79,6 +79,13 @@ class TestJHAdhocRequest(FrappeTestCase):
 	def sign_as(self, user, name, file):
 		place = [{"file": file, "page": 0, "x": 0.5, "y": 0.5, "w": 0.3, "h": 0.1}]
 		return self.act_as(user, name, signature=signature(), placements=json.dumps(place))
+
+	def statuses(self, detail) -> list[str]:
+		return [r["status"] for r in detail["approvers"]]
+
+	def mailed(self) -> list:
+		"""Recipients of the "Approval needed" emails so far."""
+		return [set(c.args[1]) for c in self.mail.call_args_list if c.args[2].startswith("Approval needed")]
 
 	# Files through Frappe's own File API
 
@@ -203,3 +210,69 @@ class TestJHAdhocRequest(FrappeTestCase):
 		detail = adhoc_approval.resubmit(name, "Laptop", "Fixed", files=[new])
 		self.assertEqual({f.name for f in detail["attachments"]}, {file, new})
 		self.assertEqual(len(adhoc_attachment.remove_attachment(name, file)), 1)
+
+	# Parallel approval
+
+	def test_parallel_asks_everyone_at_once_and_needs_all(self):
+		detail = self.send(mode="Parallel")
+		self.assertEqual(self.statuses(detail), ["Pending", "Pending"])
+		self.assertEqual(self.mailed(), [{FIRST, SECOND}])
+		detail = self.act_as(SECOND, detail.name)
+		self.assertEqual((detail.status, self.statuses(detail)), ("Pending", ["Pending", "Approved"]))
+		self.assertEqual(self.act_as(FIRST, detail.name).status, "Approved")
+		self.assertEqual(len(self.mailed()), 1)
+
+	def test_sequential_asks_one_at_a_time(self):
+		detail = self.send()
+		self.assertEqual(self.statuses(detail), ["Pending", "Waiting"])
+		self.act_as(FIRST, detail.name)
+		self.assertEqual(self.mailed(), [{FIRST}, {SECOND}])
+
+	def test_one_rejection_closes_a_parallel_round(self):
+		name = self.send(mode="Parallel").name
+		detail = self.act_as(SECOND, name, "reject", remarks="No budget")
+		self.assertEqual((detail.status, self.statuses(detail)), ("Rejected", ["Waiting", "Rejected"]))
+		frappe.set_user(FIRST)
+		self.assertEqual(adhoc_approval.get_participation(), [])
+		self.assertRaises(frappe.ValidationError, adhoc_approval.act, name, "approve")
+		frappe.set_user(REQUESTER)
+		again = adhoc_approval.resubmit(name, "Laptop", "Cheaper", approvers=[CODES[FIRST], CODES[SECOND]])
+		self.assertEqual(self.statuses(again), ["Pending", "Pending"])
+
+	def test_parallel_added_and_removed_approvers(self):
+		name = self.send(mode="Parallel").name
+		detail = adhoc_approval.add_approvers(name, [CODES[THIRD]])
+		self.assertEqual(self.statuses(detail), ["Pending"] * 3)
+		detail = adhoc_approval.remove_approver(name, detail["approvers"][0]["name"])
+		self.assertEqual(self.statuses(detail), ["Pending"] * 2)
+
+	def test_unknown_mode_is_refused(self):
+		self.assertRaises(frappe.ValidationError, self.send, mode="Random")
+
+	# Reassign
+
+	def reassign(self, user, name, to):
+		frappe.set_user(user)
+		return adhoc_approval.reassign(name, CODES[to], "On leave")
+
+	def test_reassigned_approver_takes_over_the_step(self):
+		name = self.send(signers=[FIRST], files=[self.draft()]).name
+		detail = self.reassign(FIRST, name, THIRD)
+		row = detail["approvers"][0]
+		self.assertEqual((row["approver"], row["status"], row["sign_required"], row["reassigned_from"]), (CODES[THIRD], "Pending", 1, CODES[FIRST]))
+		self.assertEqual(self.mailed()[-1], {THIRD})
+		self.assertRaises(frappe.PermissionError, adhoc_approval.act, name, "approve")
+		self.assertEqual([(r.name, r.my_status) for r in adhoc_approval.get_participation("all")], [(name, "Reassigned")])
+		self.assertFalse(adhoc_approval.get_request(name)["can_act"])
+
+	def test_cannot_reassign_to_someone_on_the_request(self):
+		name = self.send().name
+		self.assertRaisesRegex(frappe.ValidationError, "already an approver", self.reassign, FIRST, name, SECOND)
+		self.assertRaisesRegex(frappe.ValidationError, "raised this request", self.reassign, FIRST, name, REQUESTER)
+		self.act_as(FIRST, name)
+		self.assertRaisesRegex(frappe.ValidationError, "already approved", self.reassign, SECOND, name, FIRST)
+
+	def test_only_the_approver_in_turn_can_reassign(self):
+		name = self.send().name
+		for user in (REQUESTER, SECOND):
+			self.assertRaises(frappe.PermissionError, self.reassign, user, name, THIRD)

@@ -10,13 +10,15 @@ import type { EmployeeOption } from "@/types/adhoc";
 interface ApproverPickerProps {
   /** Employee codes already in the chain; they are hidden from the results. */
   exclude: string[];
+  /** Employee codes that show but cannot be chosen, with the reason. */
+  blocked?: Record<string, string>;
   onPick: (employee: EmployeeOption) => void;
   label?: string;
   disabled?: boolean;
 }
 
 /** Searches active employees on the server (name, employee code or email) and adds one. */
-export function ApproverPicker({ exclude, onPick, label = "Add approver", disabled }: ApproverPickerProps) {
+export function ApproverPicker({ exclude, blocked = {}, onPick, label = "Add approver", disabled }: ApproverPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -54,6 +56,7 @@ export function ApproverPicker({ exclude, onPick, label = "Add approver", disabl
                 <CommandItem
                   key={option.name}
                   value={option.name}
+                  disabled={option.name in blocked}
                   onSelect={() => {
                     onPick(option);
                     setOpen(false);
@@ -65,6 +68,7 @@ export function ApproverPicker({ exclude, onPick, label = "Add approver", disabl
                     <div className="truncate text-xs text-muted-foreground">
                       {[option.name, option.designation_name, option.department_name].filter(Boolean).join(" · ")}
                     </div>
+                    {option.name in blocked && <div className="text-xs text-[#972e26]">{blocked[option.name]}</div>}
                   </div>
                 </CommandItem>
               ))}

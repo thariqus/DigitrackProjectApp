@@ -84,6 +84,7 @@ const toPayload = (input: RequestInput) => ({
   currency: input.currency,
   approvers: JSON.stringify(input.approvers),
   sort_by_hierarchy: input.sort_by_hierarchy ? 1 : 0,
+  approval_mode: input.approval_mode,
   signers: JSON.stringify(input.signers),
 });
 
@@ -131,6 +132,11 @@ export const useActOnRequest = () =>
 export const useAddApprovers = () =>
   useRequestMutation(({ name, approvers, signers }: { name: string; approvers: string[]; signers: string[] }) =>
     post("add_approvers", { name, approvers: JSON.stringify(approvers), signers: JSON.stringify(signers) }),
+  );
+
+export const useReassign = () =>
+  useRequestMutation(({ name, employee, remarks }: { name: string; employee: string; remarks: string }) =>
+    post("reassign", { name, employee, remarks }),
   );
 
 export const useRemoveApprover = () =>

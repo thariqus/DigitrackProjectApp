@@ -36,7 +36,7 @@ export function TemplatePicker({ onPick, selected }: { onPick: (t: AdhocTemplate
                 <button type="button" className="min-w-0 flex-1 px-2 py-1.5 text-left" onClick={() => { onPick(t); setOpen(false); }}>
                   <div className="truncate text-sm font-medium">{t.template_name}</div>
                   <div className="truncate text-xs text-muted-foreground">
-                    {t.approvers.map((a) => a.full_name).join(" → ") || "No active approvers"}
+                    {t.approvers.map((a) => a.full_name).join(t.approval_mode === "Parallel" ? ", " : " → ") || "No active approvers"}
                   </div>
                 </button>
                 <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label={`Delete template ${t.template_name}`}

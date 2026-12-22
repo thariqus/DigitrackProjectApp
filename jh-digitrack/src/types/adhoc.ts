@@ -1,6 +1,9 @@
 export type RequestStatus = "Pending" | "Approved" | "Rejected" | "Cancelled";
 export type ApproverStatus = "Waiting" | "Pending" | "Approved" | "Rejected";
 
+/** Sequential: one approver after another. Parallel: everyone at once. */
+export type ApprovalMode = "Sequential" | "Parallel";
+
 export interface AdhocListRow {
   name: string;
   subject: string;
@@ -13,10 +16,13 @@ export interface AdhocListRow {
   currency: string | null;
   current_level: number;
   total_levels: number;
+  approved_levels: number;
+  approval_mode: ApprovalMode | null;
   round: number;
   // Participation rows only: my place in the chain.
   my_level?: number;
-  my_status?: ApproverStatus;
+  /** "Reassigned" when I handed my step to someone else. */
+  my_status?: ApproverStatus | "Reassigned";
   on_behalf_of?: string;
 }
 
@@ -39,6 +45,8 @@ export interface AdhocApprover {
   signature: string | null;
   signed_on: string | null;
   signature_hash: string | null;
+  /** Who had this step before it was reassigned. */
+  reassigned_from: string | null;
 }
 
 export interface AdhocLog {
@@ -53,7 +61,7 @@ export interface AdhocLog {
   remarks: string | null;
 }
 
-export interface AdhocRequest extends Omit<AdhocListRow, "total_levels"> {
+export interface AdhocRequest extends Omit<AdhocListRow, "total_levels" | "approved_levels"> {
   description: string;
   sort_by_hierarchy: 0 | 1;
   signature_required: 0 | 1;
@@ -63,6 +71,8 @@ export interface AdhocRequest extends Omit<AdhocListRow, "total_levels"> {
   can_attach: boolean;
   is_requester: boolean;
   can_act: boolean;
+  /** The approver row I would act on now. */
+  my_turn: string | null;
   can_add_approvers: boolean;
   can_remove_approvers: boolean;
   can_resubmit: boolean;
@@ -92,6 +102,7 @@ export interface RequestInput {
   currency: string;
   approvers: string[];
   sort_by_hierarchy: boolean;
+  approval_mode: ApprovalMode;
   /** Employee codes of the approvers who must sign. */
   signers: string[];
 }
@@ -137,6 +148,7 @@ export interface AdhocTemplate {
   amount: number;
   currency: string | null;
   sort_by_hierarchy: 0 | 1;
+  approval_mode: ApprovalMode;
   signature_required: 0 | 1;
   approvers: { employee: string; full_name: string; sign: boolean }[];
   /** Approvers who left; dropped from the template when it is used. */

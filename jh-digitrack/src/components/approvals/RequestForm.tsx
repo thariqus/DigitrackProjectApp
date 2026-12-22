@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { uploadDraft, useCreateRequest, useResubmitRequest } from "@/hooks/adhoc";
-import type { AdhocRequest, AdhocTemplate, RequestInput } from "@/types/adhoc";
+import type { AdhocRequest, AdhocTemplate, ApprovalMode, RequestInput } from "@/types/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
 import { ApproverChainEditor, type PickedApprover } from "./ApproverChainEditor";
@@ -27,7 +27,13 @@ interface RequestFormProps {
 
 const DEFAULT_CURRENCY = "AED";
 
+const MODES: { id: ApprovalMode; label: string; hint: string }[] = [
+  { id: "Sequential", label: "One by one", hint: "Each approver is asked after the one before approves." },
+  { id: "Parallel", label: "All together", hint: "Everyone is asked at once and acts in any order. All must approve." },
+];
+
 interface FormValues {
+  mode: ApprovalMode;
   subject: string;
   description: string;
   hasAmount: boolean;
@@ -40,11 +46,13 @@ interface FormValues {
 }
 
 const BLANK: FormValues = {
+  mode: "Sequential",
   subject: "", description: "", hasAmount: false, amount: "", currency: DEFAULT_CURRENCY, approvers: [], sortByHierarchy: false,
   signing: false,
 };
 
 const fromRequest = (r: AdhocRequest): FormValues => ({
+  mode: r.approval_mode || "Sequential",
   subject: r.subject,
   description: r.description,
   hasAmount: !!r.has_amount,
@@ -56,6 +64,7 @@ const fromRequest = (r: AdhocRequest): FormValues => ({
 });
 
 const fromTemplate = (t: AdhocTemplate): FormValues => ({
+  mode: t.approval_mode,
   subject: t.subject,
   description: t.description,
   hasAmount: !!t.has_amount,
@@ -73,7 +82,8 @@ const toInput = (v: FormValues): RequestInput => ({
   amount: v.hasAmount ? Number(v.amount) : null,
   currency: v.currency.trim().toUpperCase() || DEFAULT_CURRENCY,
   approvers: v.approvers.map((a) => a.employee),
-  sort_by_hierarchy: v.sortByHierarchy,
+  sort_by_hierarchy: v.mode === "Sequential" && v.sortByHierarchy,
+  approval_mode: v.mode,
   signers: v.signing ? v.approvers.filter((a) => a.sign).map((a) => a.employee) : [],
 });
 
@@ -145,7 +155,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   };
 
   const finish = (saved: AdhocRequest) => {
-    toast.success(request ? `${saved.name} resubmitted.` : `${saved.name} sent to ${saved.approvers[0]?.approver_name}.`);
+    toast.success(request ? `${saved.name} resubmitted.` : `${saved.name} sent to ${saved.approval_mode === "Parallel" ? `${saved.approvers.length} approvers` : saved.approvers[0]?.approver_name}.`);
     onSaved(saved.name);
     onOpenChange(false);
   };
@@ -173,8 +183,8 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
             <SheetTitle className="truncate text-xl font-semibold">{request ? `Resubmit ${request.name}` : "New request"}</SheetTitle>
             <p className="text-sm text-muted-foreground">
               {request
-                ? "Change what was asked if needed. Approval starts again from level 1."
-                : "Start from a template or fill it in, then choose who approves it, level by level."}
+                ? "Change what was asked if needed. Approval starts again for everyone."
+                : "Start from a template or fill it in, then choose who approves it, one by one or all together."}
             </p>
           </div>
           <SheetClose asChild>
@@ -228,8 +238,19 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
 
           <section className="flex min-h-80 flex-col gap-2 lg:min-h-0 lg:border-l lg:pl-6">
             <h3 className="shrink-0 text-sm font-semibold">Approvers</h3>
+            <div className="shrink-0 space-y-1">
+              <div role="radiogroup" aria-label="Approval order" className="inline-flex rounded-md border p-0.5">
+                {MODES.map((m) => (
+                  <button key={m.id} type="button" role="radio" aria-checked={values.mode === m.id} onClick={() => set({ mode: m.id })}
+                    className={cn("rounded px-3 py-1 text-sm", values.mode === m.id ? "bg-[#972e26] text-white" : "text-slate-600 hover:text-slate-900")}>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">{MODES.find((m) => m.id === values.mode)!.hint}</p>
+            </div>
             <ApproverChainEditor value={values.approvers} onChange={setApprovers} locked={actedApprovers}
-              sortByHierarchy={values.sortByHierarchy} onSortByHierarchyChange={(sortByHierarchy) => set({ sortByHierarchy })}
+              parallel={values.mode === "Parallel"} sortByHierarchy={values.mode === "Sequential" && values.sortByHierarchy} onSortByHierarchyChange={(sortByHierarchy) => set({ sortByHierarchy })}
               showSign={values.signing} />
           </section>
         </div>

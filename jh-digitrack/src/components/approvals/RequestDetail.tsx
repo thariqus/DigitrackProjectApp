@@ -14,6 +14,7 @@ import { errorMessage } from "@/utils/server-message";
 import { ApprovalChain, ApprovalHistory } from "./ApprovalChain";
 import { ApproverPicker } from "./ApproverPicker";
 import { AttachmentList } from "./Attachments";
+import { ReassignButton } from "./ReassignButton";
 import { SignDialog } from "./SignDialog";
 import { formatAmount, formatDateTime, progressLabel, StatusBadge } from "./shared";
 
@@ -103,7 +104,7 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
                     </label>
                   )}
                   <ApproverPicker
-                    label="Add level"
+                    label={request.approval_mode === "Parallel" ? "Add approver" : "Add level"}
                     exclude={request.approvers.map((a) => a.approver)}
                     disabled={addApprovers.isPending}
                     onPick={(e) => addApprovers.mutate(
@@ -161,7 +162,7 @@ function ActBox({ request }: { request: AdhocRequest }) {
   const [remarks, setRemarks] = useState("");
   const [signing, setSigning] = useState(false);
   const act = useActOnRequest();
-  const mine = request.approvers.find((a) => a.status === "Pending");
+  const mine = request.approvers.find((a) => a.name === request.my_turn);
   const needsSignature = !!mine?.sign_required;
 
   const run = (action: "approve" | "reject") => {
@@ -184,12 +185,13 @@ function ActBox({ request }: { request: AdhocRequest }) {
   return (
     <section className="space-y-2 rounded-md border border-amber-200 bg-amber-50/50 p-3">
       <h3 className="text-sm font-semibold">
-        Your decision · Level {mine?.level}
+        Your decision{request.approval_mode !== "Parallel" && ` · Level ${mine?.level}`}
         {needsSignature && <span className="ml-2 text-xs font-normal text-muted-foreground">signature required</span>}
       </h3>
       <Textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Remarks (required to reject)"
         className="h-20 resize-none overflow-y-auto bg-white" />
       <div className="flex justify-end gap-2">
+        <div className="mr-auto"><ReassignButton request={request} remarks={remarks.trim()} disabled={act.isPending} /></div>
         <Button variant="outline" size="sm" onClick={() => run("reject")} disabled={act.isPending}>
           <X className="h-4 w-4" /> Reject
         </Button>
@@ -219,8 +221,11 @@ function RequestFacts({ request }: { request: AdhocRequest }) {
     ...(request.has_amount
       ? [["Amount", <span className="font-semibold tabular-nums">{formatAmount(request.amount, request.currency)}</span>] as [string, React.ReactNode]]
       : []),
-    ["Progress", progressLabel(request.status, request.current_level, request.approvers.length)],
-    ["Approval order", request.sort_by_hierarchy ? "By hierarchy" : "As listed"],
+    ["Progress", progressLabel({
+      status: request.status, mode: request.approval_mode, current: request.current_level,
+      approved: request.approvers.filter((a) => a.status === "Approved").length, total: request.approvers.length,
+    })],
+    ["Approval order", request.approval_mode === "Parallel" ? "All together" : request.sort_by_hierarchy ? "One by one, by hierarchy" : "One by one"],
     ["Signing", signers ? `${signers} of ${request.approvers.length} approvers sign` : "Not needed"],
     ...(request.round > 1 ? [["Round", String(request.round)] as [string, React.ReactNode]] : []),
   ];
