@@ -4,6 +4,7 @@ import frappe from "@/utils/frappe-client";
 import { downloadFile } from "@/utils/download-file";
 import { serverMessage } from "@/utils/server-message";
 import type {
+  PageComment,
   SignaturePlacement,
   AdhocAttachment,
   AdhocListRow,
@@ -13,6 +14,7 @@ import type {
   OrderedApprover,
   ParticipationScope,
   RequestInput,
+  RequestSubmission,
 } from "@/types/adhoc";
 
 const API = "jh_digitrack.api.adhoc_approval";
@@ -83,8 +85,11 @@ const toPayload = (input: RequestInput) => ({
   currency: input.currency,
   approvers: JSON.stringify(input.approvers),
   sort_by_hierarchy: input.sort_by_hierarchy ? 1 : 0,
+  approval_mode: input.approval_mode,
   signers: JSON.stringify(input.signers),
 });
+
+const toSubmission = ({ files, ...input }: RequestSubmission) => ({ ...toPayload(input), files: JSON.stringify(files) });
 
 /** Every change returns the fresh request; store it and refresh the lists and counts. */
 function useRequestMutation<V>(run: (vars: V) => Promise<AdhocRequest>) {
@@ -99,11 +104,11 @@ function useRequestMutation<V>(run: (vars: V) => Promise<AdhocRequest>) {
 }
 
 export const useCreateRequest = () =>
-  useRequestMutation((input: RequestInput) => post("create_request", toPayload(input)));
+  useRequestMutation((input: RequestSubmission) => post("create_request", toSubmission(input)));
 
 export const useResubmitRequest = () =>
-  useRequestMutation(({ name, input }: { name: string; input: RequestInput }) =>
-    post("resubmit", { name, ...toPayload(input) }),
+  useRequestMutation(({ name, input }: { name: string; input: RequestSubmission }) =>
+    post("resubmit", { name, ...toSubmission(input) }),
   );
 
 interface ActVars {
@@ -113,21 +118,31 @@ interface ActVars {
   /** Approving a request that needs signing: my signature and where it goes on each PDF. */
   signature?: string;
   placements?: SignaturePlacement[];
+  comments?: PageComment[];
 }
 
 export const useActOnRequest = () =>
-  useRequestMutation(({ name, action, remarks, signature, placements }: ActVars) =>
+  useRequestMutation(({ name, action, remarks, signature, placements = [], comments = [] }: ActVars) =>
     post("act", {
       name,
       action,
       remarks,
-      ...(signature ? { signature, placements: JSON.stringify((placements ?? []).map(({ file, page, x, y, w, h }) => ({ file, page, x, y, w, h }))) } : {}),
+      ...(signature ? {
+        signature,
+        placements: JSON.stringify(placements.map(({ file, page, x, y, w, h }) => ({ file, page, x, y, w, h }))),
+        comments: JSON.stringify(comments.map(({ file, page, x, y, w, text }) => ({ file, page, x, y, w, text }))),
+      } : {}),
     }),
   );
 
 export const useAddApprovers = () =>
-  useRequestMutation(({ name, approvers }: { name: string; approvers: string[] }) =>
-    post("add_approvers", { name, approvers: JSON.stringify(approvers) }),
+  useRequestMutation(({ name, approvers, signers }: { name: string; approvers: string[]; signers: string[] }) =>
+    post("add_approvers", { name, approvers: JSON.stringify(approvers), signers: JSON.stringify(signers) }),
+  );
+
+export const useReassign = () =>
+  useRequestMutation(({ name, employee, remarks }: { name: string; employee: string; remarks: string }) =>
+    post("reassign", { name, employee, remarks }),
   );
 
 export const useRemoveApprover = () =>
@@ -165,13 +180,13 @@ export function attachmentProblem(file: File): string | null {
   return null;
 }
 
-/** Uploads one file to a request; the server runs the type, content and size checks. */
-export async function uploadAttachment(name: string, file: File) {
+/** Uploads one file; the server runs the type, content and size checks. */
+async function uploadFile<T>(method: string, file: File, params: Record<string, string> = {}) {
   const body = new FormData();
-  body.append("name", name);
+  Object.entries(params).forEach(([key, value]) => body.append(key, value));
   body.append("file", file, file.name);
   const csrf = (window as unknown as { csrf_token?: string }).csrf_token;
-  const res = await fetch(`/api/method/${FILES_API}.upload_attachment`, {
+  const res = await fetch(`/api/method/${FILES_API}.${method}`, {
     method: "POST",
     body,
     credentials: "include",
@@ -179,8 +194,14 @@ export async function uploadAttachment(name: string, file: File) {
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(serverMessage(data) || `Could not attach ${file.name}.`);
-  return data.message as AdhocAttachment[];
+  return data.message as T;
 }
+
+export const uploadAttachment = (name: string, file: File) =>
+  uploadFile<AdhocAttachment[]>("upload_attachment", file, { name });
+
+/** Uploads a file for a request that is not sent yet; returns the File name to send with it. */
+export const uploadDraft = async (file: File) => (await uploadFile<{ name: string }>("upload_draft", file)).name;
 
 /** Uploads each file in turn; returns the names that failed with their reasons. */
 export async function uploadAttachments(name: string, files: File[]) {
@@ -268,7 +289,7 @@ export const useSaveMySignature = () => {
 };
 
 /** The attachment's bytes, for the in-page PDF viewer. */
-export async function fetchAttachmentBytes(name: string, file: string) {
+async function fetchAttachmentBytes(name: string, file: string) {
   const res = await fetch(`/api/method/${FILES_API}.download_attachment?${new URLSearchParams({ name, file })}`, {
     credentials: "include",
   });
@@ -278,6 +299,16 @@ export async function fetchAttachmentBytes(name: string, file: string) {
   }
   return new Uint8Array(await res.arrayBuffer());
 }
+
+/** Kept outside ROOT: a file never changes, so changes to the request must not fetch it again. */
+export const useAttachmentBytes = (name: string, file: string, enabled = true) =>
+  useQuery({
+    queryKey: ["adhoc-file", name, file],
+    queryFn: () => fetchAttachmentBytes(name, file),
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+  });
 
 export const downloadSignedCopy = (name: string, file: AdhocAttachment) =>
   downloadFile(

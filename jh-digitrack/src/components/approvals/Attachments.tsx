@@ -1,8 +1,9 @@
 import { useRef } from "react";
-import { FileCheck2, FileText, Loader2, Paperclip, X } from "lucide-react";
+import { Download, Eye, FileCheck2, FileText, Loader2, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   ATTACHMENT_EXTENSIONS,
   ATTACHMENT_MAX_MB,
@@ -76,10 +77,14 @@ interface AttachmentListProps {
   name: string;
   attachments: AdhocAttachment[];
   canAttach: boolean;
+  /** The file shown in the preview below. */
+  selected?: string;
+  onSelect: (file: AdhocAttachment) => void;
+  onView: (file: AdhocAttachment) => void;
 }
 
-/** Files on a saved request: download for everyone on it, add and remove while it is open. */
-export function AttachmentList({ name, attachments, canAttach }: AttachmentListProps) {
+/** Files on a saved request: preview and download for everyone on it, add and remove while it is open. */
+export function AttachmentList({ name, attachments, canAttach, selected, onSelect, onView }: AttachmentListProps) {
   const upload = useUploadAttachments();
   const remove = useRemoveAttachment();
 
@@ -104,10 +109,10 @@ export function AttachmentList({ name, attachments, canAttach }: AttachmentListP
       ) : (
         <ul className="divide-y rounded-md border">
           {attachments.map((file) => (
-            <li key={file.name} className="flex items-center gap-2 px-2 py-1.5 text-xs">
-              <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <button type="button" className="min-w-0 flex-1 text-left hover:underline"
-                onClick={() => downloadAttachment(name, file).catch((e) => toast.error(errorMessage(e, (e as Error).message)))}>
+            <li key={file.name} className={cn("flex items-center gap-1 px-2 py-1.5 text-xs", selected === file.name && "bg-[#972e26]/5")}>
+              <FileText className="mr-1 h-4 w-4 shrink-0 text-muted-foreground" />
+              <button type="button" className="min-w-0 flex-1 text-left hover:underline" title="Show in the preview"
+                onClick={() => onSelect(file)}>
                 <div className="truncate font-medium text-[#972e26]">{file.file_name}</div>
                 <div className="truncate text-muted-foreground">
                   {formatSize(file.file_size)} · {file.uploaded_by} · {formatDateTime(file.creation)}
@@ -122,6 +127,13 @@ export function AttachmentList({ name, attachments, canAttach }: AttachmentListP
                   <FileCheck2 className="h-3.5 w-3.5" /> Signed copy
                 </Button>
               )}
+              <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={`View ${file.file_name}`} title="Open full screen" onClick={() => onView(file)}>
+                <Eye className="h-3.5 w-3.5" />
+              </Button>
+              <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={`Download ${file.file_name}`} title="Download"
+                onClick={() => downloadAttachment(name, file).catch((e) => toast.error(errorMessage(e, (e as Error).message)))}>
+                <Download className="h-3.5 w-3.5" />
+              </Button>
               {file.can_remove && (
                 <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={`Remove ${file.file_name}`} disabled={remove.isPending}
                   onClick={() => remove.mutate({ name, file: file.name }, { onError: (e) => toast.error(errorMessage(e, "Could not remove the file.")) })}>

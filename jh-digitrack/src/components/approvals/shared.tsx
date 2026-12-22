@@ -1,13 +1,15 @@
 import { cn } from "@/lib/utils";
-import type { ApproverStatus, RequestStatus } from "@/types/adhoc";
+import type { ApprovalMode, ApproverStatus, RequestStatus } from "@/types/adhoc";
 
 // Toned to the maroon theme; one colour per state across the list, chain and history.
-const STATUS_STYLE: Record<RequestStatus | ApproverStatus, string> = {
+type Status = RequestStatus | ApproverStatus | "Reassigned";
+const STATUS_STYLE: Record<Status, string> = {
   Pending: "bg-amber-50 text-amber-800 ring-amber-200",
   Waiting: "bg-slate-50 text-slate-500 ring-slate-200",
   Approved: "bg-emerald-50 text-emerald-800 ring-emerald-200",
   Rejected: "bg-red-50 text-[#972e26] ring-red-200",
   Cancelled: "bg-slate-100 text-slate-600 ring-slate-300",
+  Reassigned: "bg-slate-100 text-slate-600 ring-slate-300",
 };
 
 export const STATUS_DOT: Record<RequestStatus | ApproverStatus, string> = {
@@ -18,7 +20,7 @@ export const STATUS_DOT: Record<RequestStatus | ApproverStatus, string> = {
   Cancelled: "bg-slate-400",
 };
 
-export function StatusBadge({ status, className }: { status: RequestStatus | ApproverStatus; className?: string }) {
+export function StatusBadge({ status, className }: { status: Status; className?: string }) {
   return (
     <span
       className={cn(
@@ -47,8 +49,17 @@ export function formatDate(value: string | null | undefined) {
   return new Date(value.replace(" ", "T")).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
 }
 
-/** "Level 2 of 4", or the closing state once the request is done. */
-export function progressLabel(status: RequestStatus, current: number, total: number) {
+interface Progress {
+  status: RequestStatus;
+  mode: ApprovalMode | null;
+  current: number;
+  approved: number;
+  total: number;
+}
+
+/** "Level 2 of 4" (sequential) or "1 of 4 approved" (parallel); the number of approvers once it is closed. */
+export function progressLabel({ status, mode, current, approved, total }: Progress) {
+  if (mode === "Parallel") return status === "Pending" ? `${approved} of ${total} approved` : `${total} approver${total === 1 ? "" : "s"}`;
   if (status === "Pending") return `Level ${current} of ${total}`;
   return `${total} level${total === 1 ? "" : "s"}`;
 }

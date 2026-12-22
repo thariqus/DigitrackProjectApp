@@ -140,6 +140,7 @@ has_permission = {
     "JH Goal Plan": "jh_digitrack.permissions.goal_has_permission",
     "JH Goal Quarterly Review": "jh_digitrack.permissions.goal_has_permission",
     "JH Adhoc Request": "jh_digitrack.permissions.adhoc_request_has_permission",
+    "File": "jh_digitrack.permissions.adhoc_file_has_permission",
 }
 
 # DocType Class

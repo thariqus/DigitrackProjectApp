@@ -58,7 +58,10 @@ export function ApprovalChain({ request, onRemove, removing }: ApprovalChainProp
                 </Button>
               )}
             </div>
-            <div className="text-xs text-muted-foreground">{row.approver} · {rankLabel(row.rank)}</div>
+            <div className="text-xs text-muted-foreground">
+              {row.approver} · {rankLabel(row.rank)}
+              {row.reassigned_from && ` · reassigned from ${row.reassigned_from}`}
+            </div>
             {(row.received_on || row.action_on) && (
               <dl className="mt-0.5 grid grid-cols-[auto_1fr] gap-x-2 text-xs">
                 {row.received_on && <><dt className="text-muted-foreground">Requested</dt><dd>{formatDateTime(row.received_on)}</dd></>}

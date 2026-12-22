@@ -6,7 +6,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt
 
-from jh_digitrack.api.adhoc_approval import _parse_list
+from jh_digitrack.api.adhoc_approval import _order, _parse_list
 from jh_digitrack.api.helpers.adhoc_flow import approver_info
 
 TEMPLATE = "JH Adhoc Request Template"
@@ -21,7 +21,7 @@ def list_templates():
 
 @frappe.whitelist(methods=["POST"])
 def save_template(template_name: str, approvers, subject: str = "", description: str = "",
-		has_amount=0, amount=None, currency=None, sort_by_hierarchy=0, signers=None):
+		has_amount=0, amount=None, currency=None, sort_by_hierarchy=0, signers=None, approval_mode="Sequential"):
 	"""Create a template, or overwrite my template with the same name."""
 	_require_login()
 	template_name = (template_name or "").strip()
@@ -38,7 +38,7 @@ def save_template(template_name: str, approvers, subject: str = "", description:
 		"has_amount": has_amount,
 		"amount": flt(amount) if has_amount else 0,
 		"currency": (currency or "AED") if has_amount else None,
-		"sort_by_hierarchy": cint(sort_by_hierarchy),
+		**_order(approval_mode, sort_by_hierarchy),
 	})
 	doc.set("approvers", [])
 	signers = set(_parse_list(signers) if signers else [])
@@ -74,6 +74,7 @@ def _as_dict(doc) -> dict:
 		"amount": doc.amount,
 		"currency": doc.currency,
 		"sort_by_hierarchy": doc.sort_by_hierarchy,
+		"approval_mode": doc.approval_mode or "Sequential",
 		"signature_required": doc.signature_required,
 		"approvers": [
 			{"employee": r.approver, "full_name": r.approver_name, "sign": bool(r.sign_required)}

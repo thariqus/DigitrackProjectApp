@@ -23,6 +23,7 @@
   "current_level",
   "round",
   "sort_by_hierarchy",
+  "approval_mode",
   "signature_required",
   "approvers",
   "section_log",
@@ -174,13 +175,20 @@
    "fieldtype": "Check",
    "label": "Approvers Must Sign",
    "read_only": 1
+  },
+  {
+   "default": "Sequential",
+   "fieldname": "approval_mode",
+   "fieldtype": "Select",
+   "label": "Approval Mode",
+   "options": "Sequential\nParallel"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-17 17:21:25.079284",
+ "modified": "2026-12-21 18:02:12.221400",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "JH Adhoc Request",

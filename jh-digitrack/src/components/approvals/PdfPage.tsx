@@ -11,14 +11,14 @@ export function usePdfDocument(bytes: Uint8Array | null) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    setDoc(null);
+    setError(null);
     if (!bytes) return;
     let cancelled = false;
     let opened: PDFDocumentProxy | null = null;
-    setDoc(null);
-    setError(null);
     // pdf.js takes ownership of the buffer it is given, so pass a copy.
     pdfjs.getDocument({ data: bytes.slice() }).promise.then(
-      (d) => { opened = d; if (!cancelled) setDoc(d); },
+      (d) => { opened = d; if (cancelled) d.destroy(); else setDoc(d); },
       () => !cancelled && setError("This PDF could not be opened."),
     );
     return () => { cancelled = true; opened?.destroy(); };
@@ -30,42 +30,55 @@ interface PdfPageProps {
   doc: PDFDocumentProxy;
   /** 0-based page index. */
   page: number;
-  /** Largest width and height to draw the page at, in CSS pixels; the whole page fits inside. */
+  /** Width to draw the page at, in CSS pixels. */
   width: number;
-  height: number;
   /** Drawn over the page, in a box the exact size of the page. */
   children?: ReactNode;
 }
 
-/** One PDF page drawn to a canvas, with an overlay box the same size for signature stamps. */
-export function PdfPage({ doc, page, width, height, children }: PdfPageProps) {
+/** One PDF page, with an overlay box the same size. It is drawn only when scrolled near, so long files stay fast. */
+export function PdfPage({ doc, page, width, children }: PdfPageProps) {
+  const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [ratio, setRatio] = useState<number | null>(null);
+  const [near, setNear] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    doc.getPage(page + 1).then((p) => {
+      const base = p.getViewport({ scale: 1 });
+      if (!cancelled) setRatio(base.height / base.width);
+    }).catch(() => undefined); // the document closed meanwhile
+    return () => { cancelled = true; };
+  }, [doc, page]);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: "800px 0px" });
+    observer.observe(root.current!);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!near) return;
     let task: RenderTask | null = null;
     let cancelled = false;
     doc.getPage(page + 1).then((p) => {
       if (cancelled || !canvas.current) return;
-      const base = p.getViewport({ scale: 1 });
-      const scale = Math.min(width / base.width, height / base.height);
-      const ratio = window.devicePixelRatio || 1;
-      const view = p.getViewport({ scale: scale * ratio });
-      const el = canvas.current;
-      el.width = view.width;
-      el.height = view.height;
-      setSize({ w: base.width * scale, h: base.height * scale });
-      task = p.render({ canvasContext: el.getContext("2d")!, viewport: view });
+      const scale = width / p.getViewport({ scale: 1 }).width;
+      const view = p.getViewport({ scale: scale * (window.devicePixelRatio || 1) });
+      canvas.current.width = view.width;
+      canvas.current.height = view.height;
+      task = p.render({ canvasContext: canvas.current.getContext("2d")!, viewport: view });
       task.promise.catch(() => undefined); // a cancelled render rejects; nothing to do
-    });
+    }).catch(() => undefined);
     return () => { cancelled = true; task?.cancel(); };
-  }, [doc, page, width, height]);
+  }, [doc, page, width, near]);
 
   return (
-    <div className="relative mx-auto bg-white shadow" style={size ? { width: size.w, height: size.h } : { width: Math.min(width, height / 1.414), height }}>
-      <canvas ref={canvas} className="block h-full w-full" />
-      {!size && <Loader2 className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 animate-spin text-muted-foreground" />}
-      {size && <div className="absolute inset-0">{children}</div>}
+    <div ref={root} className="relative mx-auto bg-white shadow [container-type:size]" style={{ width, height: width * (ratio ?? 1.414) }}>
+      {near && <canvas ref={canvas} className="block h-full w-full" />}
+      {!ratio && <Loader2 className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 animate-spin text-muted-foreground" />}
+      {ratio && <div className="absolute inset-0">{children}</div>}
     </div>
   );
 }

@@ -60,7 +60,7 @@
 	<h2>Description</h2>
 	<div class="desc">{{ (doc.description) | e }}</div>
 
-	<h2>Approvers</h2>
+	<h2>Approvers <span class="muted small">{{ "All together (parallel)" if doc.approval_mode == "Parallel" else "One by one (sequential)" }}</span></h2>
 	<table class="grid">
 		<thead>
 			<tr>
@@ -79,6 +79,7 @@
 				<td>{{ row.level }}</td>
 				<td>
 					{{ (row.approver_name) | e }}<br><span class="muted small">Emp ID {{ row.approver }}</span>
+					{% if row.reassigned_from %}<br><span class="muted small">Reassigned from {{ (row.reassigned_from) | e }}</span>{% endif %}
 					{% if row.acted_for %}<br><span class="muted small">Actioned by {{ (row.acted_for) | e }}</span>{% endif %}
 				</td>
 				<td><span class="status st-{{ row.status }}">{{ row.status }}</span></td>

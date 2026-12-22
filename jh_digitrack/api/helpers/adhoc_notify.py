@@ -1,6 +1,6 @@
 """Emails for the ad-hoc approval flow.
 
-- Approver: when the request reaches them ("Approval needed").
+- Approver: when the request reaches them ("Approval needed"); in parallel, everyone at once.
 - Requester: after each approval on the way ("approved by X, now with Y"), and at the end
   (approved or rejected).
 Each change is judged from a snapshot taken before it, so an action sends only what it caused.
@@ -51,16 +51,17 @@ def _notify_turn(doc, recipients):
 	if not recipients:
 		return
 	subject = f"Approval needed: {doc.subject} ({doc.name})"
-	intro = f"{escape_html(doc.requester_name)} has asked for your approval (level {doc.current_level})."
+	intro = f"{escape_html(doc.requester_name)} has asked for your approval{_turn_note(doc)}."
 	send_notification_email(doc.name, list(recipients), subject, _body(doc, intro))
 
 
 def _notify_requester_progress(doc):
 	last = _last_log(doc, "Approved")
-	nxt = next((r for r in doc.approvers if r.status == "Pending"), None)
+	pending = [r for r in doc.approvers if r.status == "Pending"]
 	who = escape_html(last.actor_name) if last else "An approver"
 	remarks = f"<p><b>Remarks:</b> {escape_html(last.remarks)}</p>" if last and last.remarks else ""
-	now_with = f" It is now with <b>{escape_html(nxt.approver_name)}</b> (level {nxt.level} of {len(doc.approvers)})." if nxt else ""
+	names = ", ".join(escape_html(r.approver_name) for r in pending)
+	now_with = f" It is now with <b>{names}</b>{_turn_note(doc)}." if pending else ""
 	subject = f"Level {last.level if last else ''} approved: {doc.subject} ({doc.name})"
 	intro = f"{who} approved your request.{now_with}{remarks}"
 	send_notification_email(doc.name, doc.requester_user, subject, _body(doc, intro))
@@ -73,6 +74,10 @@ def _notify_requester_closed(doc):
 	subject = f"Your request was {doc.status.lower()}: {doc.subject} ({doc.name})"
 	intro = f"Your request was <b>{doc.status.lower()}</b>{who}.{reason}"
 	send_notification_email(doc.name, doc.requester_user, subject, _body(doc, intro))
+
+
+def _turn_note(doc) -> str:
+	return "" if doc.approval_mode == "Parallel" else f" (level {doc.current_level} of {len(doc.approvers)})"
 
 
 def _last_log(doc, action: str):

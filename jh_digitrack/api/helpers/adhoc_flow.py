@@ -1,7 +1,8 @@
 """Ad-hoc approval flow: the requester picks the approvers; each level approves in turn.
 
 Rules
-- Approvers act one level at a time. Level 1 is Pending first; the rest wait.
+- Sequential: approvers act one level at a time. Level 1 is Pending first; the rest wait.
+- Parallel: every approver is Pending at once and acts in any order; all of them must approve.
 - Approve moves the request to the next level; the last approval closes it as Approved
   and submits it, so it can no longer change.
 - Reject closes the round as Rejected. The requester can then resubmit (a new round that
@@ -10,7 +11,12 @@ Rules
   request is Pending. The requester can remove an approver who has not acted yet.
 - With "sort by hierarchy", approvers who have not acted yet are ordered by the reporting
   hierarchy: most junior first, most senior last.
-- Someone who holds an active JH Delegation from the approver can act for them.
+- Someone who holds an active JH Delegation from the approver can act for them, except the
+  requester: nobody approves their own request.
+- The approver whose turn it is can reassign their step to someone who is not on the request yet.
+- Files are fixed once someone approves. Only the approver whose turn it is can still add one;
+  to change the rest, the request is rejected and resubmitted.
+- An approver who must sign places their signature on at least one attached PDF.
 """
 
 import frappe
@@ -18,15 +24,17 @@ from frappe import _
 from frappe.utils import now_datetime
 
 from jh_digitrack.api.helpers.delegation import resolve_effective_user
-from jh_digitrack.api.helpers.adhoc_signature import RowSigner
+from jh_digitrack.api.helpers.adhoc_signature import RowSigner, has_pdf_to_sign
 from jh_digitrack.api.helpers.org_hierarchy import OrgHierarchy
 
 REQUEST = "JH Adhoc Request"
 USER_MASTER = "JH User Master"
 ADMIN_ROLES = {"System Manager", "JH Digitrack Admin"}
 OPEN_ROW = ("Waiting", "Pending")
+MODES = ("Sequential", "Parallel")
 SIGNATURE_RESET = dict.fromkeys(
-	("signature", "signed_on", "signed_ip", "signature_hash", "signed_files", "signature_placements"))
+	("signature", "signed_on", "signed_ip", "signature_hash", "signed_files", "signature_placements",
+	"signature_comments"))
 
 
 class AdhocFlow:
@@ -39,32 +47,30 @@ class AdhocFlow:
 	# ------------------------------------------------------------------
 
 	def start(self, approvers: list[str], signers: list[str] | None = None):
-		"""Fill a new request's approvers and open level 1. The caller inserts the doc."""
+		"""Fill a new request's approvers and open the first turn. The caller inserts the doc."""
 		self.doc.status = "Pending"
 		self.doc.round = 1
 		self.doc.requested_on = now_datetime()
 		self._append_approvers(approvers)
 		self._set_signers(signers or [])
 		self._log("Requested", level=0)
-		self._open_level(1)
+		self._open_turns()
 
-	def approve(self, remarks: str | None, signature: str | None = None, placements=None):
+	def approve(self, remarks: str | None, signature: str | None = None, placements=None, comments=None):
 		row = self._require_turn()
 		if row.sign_required and not signature:
 			frappe.throw(_("You must sign this request to approve it."))
-		if row.sign_required and not frappe.db.exists(
-				"File", {"attached_to_doctype": self.doc.doctype, "attached_to_name": self.doc.name}):
-			frappe.throw(_("There is no document to sign. Ask the requester to attach it."))
+		if row.sign_required and not has_pdf_to_sign(self.doc.name):
+			frappe.throw(_("There is no PDF to sign. Ask the requester to attach one, or reject the request so they can add it."))
 		self._close_row(row, "Approved", remarks)
 		if signature:
-			RowSigner(self.doc, row, self.user).sign(signature, placements)
+			placed = RowSigner(self.doc, row, self.user).sign(signature, placements, comments)
+			if row.sign_required and not placed:
+				frappe.throw(_("Place your signature on at least one PDF to approve."))
 		self._log("Approved", row.level, remarks, on_behalf_of=row)
-		next_row = self._next_waiting(row.level)
-		if next_row:
-			self._open_level(next_row.level)
-		else:
+		self._open_turns()
+		if not self.doc.current_level:
 			self.doc.status = "Approved"
-			self.doc.current_level = 0
 		self._save()
 		if self.doc.status == "Approved":
 			self.doc.submit()
@@ -75,19 +81,47 @@ class AdhocFlow:
 		row = self._require_turn()
 		self._close_row(row, "Rejected", remarks)
 		self._log("Rejected", row.level, remarks, on_behalf_of=row)
+		self._close_turns()
 		self.doc.status = "Rejected"
-		self.doc.current_level = 0
 		self._save()
 
-	def add_approvers(self, approvers: list[str]):
+	def add_approvers(self, approvers: list[str], signers: list[str] | None = None):
 		if self.doc.status != "Pending":
 			frappe.throw(_("Approvers can be added only while the request is pending."))
 		if not (self.is_requester() or self._my_turn_row()):
 			frappe.throw(_("Only the requester or the approver whose turn it is can add approvers."), frappe.PermissionError)
-		for row in self._append_approvers(approvers):
+		added = self._append_approvers(approvers)
+		self._mark_signers(added, signers or [])
+		if signers:
+			self.require_pdf_to_sign()
+		for row in added:
 			self._log("Approver Added", row.level, row.approver_name)
 		self._resort_open_rows()
+		self._open_turns()
 		self._save()
+
+	def reassign(self, employee: str, remarks: str | None):
+		"""Hand my turn to another employee, who then approves in my place."""
+		row = self._require_turn()
+		info = approver_info(employee)
+		self._require_new_approver(info)
+		self._log("Reassigned", row.level, " | ".join(filter(None, [f"{row.approver_name} to {info.full_name}", remarks])), on_behalf_of=row)
+		row.update({
+			"reassigned_from": row.approver_name, "approver": info.name, "approver_name": info.full_name,
+			"approver_user": info.user, "added_by": self.user, "received_on": now_datetime(),
+		})
+		self._save()
+
+	def _require_new_approver(self, info):
+		"""Nobody may hold two steps, so a reassigned step cannot go to someone already on the request."""
+		if info.user == self.doc.requester_user:
+			frappe.throw(_("{0} raised this request, so they cannot approve it.").format(info.full_name))
+		listed = next((r for r in self.doc.approvers if info.name == r.approver or info.user == r.approver_user), None)
+		if not listed:
+			return
+		if listed.status in OPEN_ROW:
+			frappe.throw(_("{0} is already an approver on this request. Choose someone else.").format(info.full_name))
+		frappe.throw(_("{0} has already {1} this request. Choose someone else.").format(info.full_name, listed.status.lower()))
 
 	def remove_approver(self, row_name: str):
 		"""Remove an approver who has not acted yet, even if it is their turn.
@@ -108,12 +142,10 @@ class AdhocFlow:
 		if sum(r.status in OPEN_ROW for r in self.doc.approvers) == 1:
 			frappe.throw(_("{0} is the last approver still to act. Add another approver before removing them.").format(
 				row.approver_name))
-		was_their_turn = row.status == "Pending"
 		self.doc.remove(row)
 		self._log("Approver Removed", row.level, row.approver_name)
 		self._renumber()
-		if was_their_turn:
-			self._open_level(self._next_waiting(0).level)
+		self._open_turns()
 		self._save()
 
 	def resubmit(self, changes: dict, approvers: list[str] | None, signers: list[str] | None = None):
@@ -133,8 +165,12 @@ class AdhocFlow:
 			self._set_signers(signers)
 		self._log("Resubmitted", 0)
 		self._resort_open_rows()
-		self._open_level(1)
+		self._open_turns()
 		self._save()
+
+	def require_pdf_to_sign(self):
+		if self.has_signers_left() and not has_pdf_to_sign(self.doc.name):
+			frappe.throw(_("Approvers sign on a PDF, and this request has none that opens. Attach a PDF, or turn off Approvers must sign."))
 
 	def record_attachment(self, action: str, file_name: str):
 		"""Log an attachment change in the history; the File itself is saved by the caller."""
@@ -145,11 +181,8 @@ class AdhocFlow:
 		self._require_requester()
 		if self.doc.status not in ("Pending", "Rejected"):
 			frappe.throw(_("This request can no longer be cancelled."))
-		for row in self.doc.approvers:
-			if row.status == "Pending":
-				row.status = "Waiting"
+		self._close_turns()
 		self.doc.status = "Cancelled"
-		self.doc.current_level = 0
 		self._log("Cancelled", 0, remarks)
 		self._save()
 
@@ -166,21 +199,41 @@ class AdhocFlow:
 	def can_view(self) -> bool:
 		if self.is_requester() or self.is_admin():
 			return True
-		return any(self._acts_for(r) for r in self.doc.approvers)
+		return any(self._acts_for(r) for r in self.doc.approvers) or self._reassigned_a_step()
+
+	def _reassigned_a_step(self) -> bool:
+		return any(log.action == "Reassigned" and log.actor == self.user for log in self.doc.logs)
+
+	def is_parallel(self) -> bool:
+		return self.doc.approval_mode == "Parallel"
+
+	def my_turn(self) -> str | None:
+		"""The approver row I would act on now."""
+		row = self._my_turn_row() if self.doc.status == "Pending" else None
+		return row.name if row else None
 
 	def can_act(self) -> bool:
 		return self.doc.status == "Pending" and bool(self._my_turn_row())
 
 	def can_attach(self) -> bool:
-		"""The requester while the request is open or rejected; the approver whose turn it is."""
+		"""The requester until someone approves, or after a rejection; the approver whose turn it is."""
 		if self.doc.status == "Rejected":
 			return self.is_requester()
-		return self.doc.status == "Pending" and (self.is_requester() or bool(self._my_turn_row()))
+		if self.doc.status != "Pending":
+			return False
+		if self.is_requester():
+			return not any(r.status == "Approved" for r in self.doc.approvers)
+		return bool(self._my_turn_row())
+
+	def has_signers_left(self) -> bool:
+		return any(r.sign_required and r.status in OPEN_ROW for r in self.doc.approvers)
 
 	def _my_turn_row(self):
 		return next((r for r in self.doc.approvers if r.status == "Pending" and self._acts_for(r)), None)
 
 	def _acts_for(self, row) -> bool:
+		if self.is_requester():
+			return False  # a delegation must not let someone approve their own request
 		if row.approver_user == self.user:
 			return True
 		return resolve_effective_user(self.user, row.approver_user, self.doc)
@@ -224,11 +277,13 @@ class AdhocFlow:
 		return added
 
 	def _set_signers(self, signers: list[str]):
-		"""Mark who must sign; anyone else approves without a signature."""
-		unknown = set(signers) - {r.approver for r in self.doc.approvers}
-		if unknown:
+		self._mark_signers(self.doc.approvers, signers)
+
+	def _mark_signers(self, rows: list, signers: list[str]):
+		"""Mark who of these must sign; the others approve without a signature."""
+		if set(signers) - {r.approver for r in rows}:
 			frappe.throw(_("Only approvers on the request can be asked to sign."))
-		for row in self.doc.approvers:
+		for row in rows:
 			row.sign_required = int(row.approver in signers)
 
 	def _require_acted_kept(self, approvers: list[str]):
@@ -265,15 +320,22 @@ class AdhocFlow:
 		for row in self.doc.approvers:
 			row.update({"status": "Waiting", "received_on": None, "action_on": None, "action_by": None, "remarks": None, **SIGNATURE_RESET})
 
-	def _open_level(self, level: int):
-		for row in self.doc.approvers:
-			if row.level == level and row.status != "Pending":
-				row.update({"status": "Pending", "received_on": now_datetime()})
-		self.doc.current_level = level
+	def _open_turns(self):
+		"""Give the turn to everyone waiting (parallel), or to the next one when nobody has it (sequential)."""
+		rows = sorted(self.doc.approvers, key=lambda r: r.level)
+		waiting = [r for r in rows if r.status == "Waiting"]
+		if not self.is_parallel():
+			waiting = [] if any(r.status == "Pending" for r in rows) else waiting[:1]
+		for row in waiting:
+			row.update({"status": "Pending", "received_on": now_datetime()})
+		self.doc.current_level = next((r.level for r in rows if r.status == "Pending"), 0)
 
-	def _next_waiting(self, after_level: int):
-		return next((r for r in sorted(self.doc.approvers, key=lambda r: r.level)
-			if r.level > after_level and r.status == "Waiting"), None)
+	def _close_turns(self):
+		"""The round is over: nobody is asked to act any more."""
+		for row in self.doc.approvers:
+			if row.status == "Pending":
+				row.status = "Waiting"
+		self.doc.current_level = 0
 
 	def _close_row(self, row, status: str, remarks: str | None):
 		row.update({"status": status, "action_on": now_datetime(), "action_by": self.user, "remarks": remarks})

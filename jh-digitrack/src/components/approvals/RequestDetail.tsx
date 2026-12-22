@@ -8,12 +8,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { downloadApprovals, downloadRequestPdf, useActOnRequest, useAddApprovers, useAdhocRequest, useCancelRequest, useRemoveApprover } from "@/hooks/adhoc";
-import type { AdhocRequest } from "@/types/adhoc";
+import type { AdhocAttachment, AdhocRequest } from "@/types/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
 import { ApprovalChain, ApprovalHistory } from "./ApprovalChain";
 import { ApproverPicker } from "./ApproverPicker";
+import { InlinePreview, PreviewDialog } from "./AttachmentPreview";
 import { AttachmentList } from "./Attachments";
+import { ReassignButton } from "./ReassignButton";
 import { SignDialog } from "./SignDialog";
 import { formatAmount, formatDateTime, progressLabel, StatusBadge } from "./shared";
 
@@ -27,6 +29,10 @@ interface RequestDetailProps {
 export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps) {
   const { data: request, isLoading, isError, error } = useAdhocRequest(name);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  /** null: follow the request, so a new approver signs when the others do. */
+  const [newMustSign, setNewMustSign] = useState<boolean | null>(null);
+  const [previewed, setPreviewed] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<AdhocAttachment | null>(null);
   const addApprovers = useAddApprovers();
   const removeApprover = useRemoveApprover();
   const cancel = useCancelRequest();
@@ -35,6 +41,10 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
   if (isError || !request) {
     return <p className="p-4 text-sm text-[#972e26]">{errorMessage(error, "Could not open this request.")}</p>;
   }
+
+  const preview = request.attachments.find((a) => a.name === previewed) ?? request.attachments.find((a) => a.pages > 0) ?? request.attachments[0];
+  const canAskToSign = request.attachments.some((a) => a.pages > 0);
+  const mustSign = canAskToSign && (newMustSign ?? !!request.signature_required);
 
   const fail = (fallback: string) => (e: unknown) => toast.error(errorMessage(e, fallback));
   const downloadPdf = () => downloadRequestPdf(name).catch(fail("Could not create the PDF."));
@@ -64,7 +74,7 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
       </div>
 
       <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_minmax(320px,40%)] lg:overflow-hidden">
-        <div className="space-y-5 p-4 lg:min-h-0 lg:overflow-y-auto">
+        <div className="flex flex-col gap-5 p-4 lg:min-h-0 lg:overflow-y-auto [&>*]:shrink-0">
           <RequestFacts request={request} />
           <section className="space-y-1.5">
             <h3 className="text-sm font-semibold">Description</h3>
@@ -73,12 +83,17 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
             </p>
           </section>
 
-          <AttachmentList name={request.name} attachments={request.attachments} canAttach={request.can_attach} />
+          <AttachmentList name={request.name} attachments={request.attachments} canAttach={request.can_attach}
+            selected={preview?.name} onSelect={(f) => setPreviewed(f.name)} onView={setViewing} />
+          {request.is_requester && request.status === "Pending" && !request.can_attach && (
+            <p className="text-xs text-muted-foreground">Files are locked because an approver has already approved.</p>
+          )}
 
           {request.can_act && <ActBox request={request} />}
           {!!request.signature_required && !request.can_act && request.status === "Pending" && (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><PenLine className="h-3.5 w-3.5" /> Approvers marked to sign do so when they approve.</p>
           )}
+          {preview && <InlinePreview request={request} file={preview} onExpand={() => setViewing(preview)} />}
         </div>
 
         <aside className="space-y-5 border-t p-4 lg:min-h-0 lg:overflow-y-auto lg:border-t-0 lg:border-l">
@@ -87,13 +102,19 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
               <h3 className="text-sm font-semibold">Approvers</h3>
               {!!request.sort_by_hierarchy && <span className="text-xs text-muted-foreground">sorted by hierarchy</span>}
               {request.can_add_approvers && (
-                <div className="ml-auto">
+                <div className="ml-auto flex items-center gap-3">
+                  {canAskToSign && (
+                    <label className="flex items-center gap-1.5 text-xs">
+                      <input type="checkbox" className="accent-[#972e26]" checked={mustSign} onChange={(e) => setNewMustSign(e.target.checked)} />
+                      Must sign
+                    </label>
+                  )}
                   <ApproverPicker
-                    label="Add level"
+                    label={request.approval_mode === "Parallel" ? "Add approver" : "Add level"}
                     exclude={request.approvers.map((a) => a.approver)}
                     disabled={addApprovers.isPending}
                     onPick={(e) => addApprovers.mutate(
-                      { name, approvers: [e.name] },
+                      { name, approvers: [e.name], signers: mustSign ? [e.name] : [] },
                       { onSuccess: () => toast.success(`${e.full_name} added.`), onError: fail("Could not add the approver.") },
                     )}
                   />
@@ -131,6 +152,7 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
         </div>
       )}
 
+      <PreviewDialog request={request} file={viewing} onClose={() => setViewing(null)} />
       <ConfirmationDialog
         open={confirmCancel}
         onOpenChange={setConfirmCancel}
@@ -147,7 +169,7 @@ function ActBox({ request }: { request: AdhocRequest }) {
   const [remarks, setRemarks] = useState("");
   const [signing, setSigning] = useState(false);
   const act = useActOnRequest();
-  const mine = request.approvers.find((a) => a.status === "Pending");
+  const mine = request.approvers.find((a) => a.name === request.my_turn);
   const needsSignature = !!mine?.sign_required;
 
   const run = (action: "approve" | "reject") => {
@@ -170,12 +192,13 @@ function ActBox({ request }: { request: AdhocRequest }) {
   return (
     <section className="space-y-2 rounded-md border border-amber-200 bg-amber-50/50 p-3">
       <h3 className="text-sm font-semibold">
-        Your decision · Level {mine?.level}
+        Your decision{request.approval_mode !== "Parallel" && ` · Level ${mine?.level}`}
         {needsSignature && <span className="ml-2 text-xs font-normal text-muted-foreground">signature required</span>}
       </h3>
       <Textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Remarks (required to reject)"
         className="h-20 resize-none overflow-y-auto bg-white" />
       <div className="flex justify-end gap-2">
+        <div className="mr-auto"><ReassignButton request={request} remarks={remarks.trim()} disabled={act.isPending} /></div>
         <Button variant="outline" size="sm" onClick={() => run("reject")} disabled={act.isPending}>
           <X className="h-4 w-4" /> Reject
         </Button>
@@ -205,8 +228,11 @@ function RequestFacts({ request }: { request: AdhocRequest }) {
     ...(request.has_amount
       ? [["Amount", <span className="font-semibold tabular-nums">{formatAmount(request.amount, request.currency)}</span>] as [string, React.ReactNode]]
       : []),
-    ["Progress", progressLabel(request.status, request.current_level, request.approvers.length)],
-    ["Approval order", request.sort_by_hierarchy ? "By hierarchy" : "As listed"],
+    ["Progress", progressLabel({
+      status: request.status, mode: request.approval_mode, current: request.current_level,
+      approved: request.approvers.filter((a) => a.status === "Approved").length, total: request.approvers.length,
+    })],
+    ["Approval order", request.approval_mode === "Parallel" ? "All together" : request.sort_by_hierarchy ? "One by one, by hierarchy" : "One by one"],
     ["Signing", signers ? `${signers} of ${request.approvers.length} approvers sign` : "Not needed"],
     ...(request.round > 1 ? [["Round", String(request.round)] as [string, React.ReactNode]] : []),
   ];

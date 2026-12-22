@@ -17,13 +17,15 @@
   "action_by",
   "remarks",
   "added_by",
+  "reassigned_from",
   "section_signature",
   "signed_on",
   "signed_ip",
   "signature_hash",
   "signature",
   "signed_files",
-  "signature_placements"
+  "signature_placements",
+  "signature_comments"
  ],
  "fields": [
   {
@@ -152,13 +154,25 @@
    "fieldname": "sign_required",
    "fieldtype": "Check",
    "label": "Must Sign"
+  },
+  {
+   "fieldname": "signature_comments",
+   "fieldtype": "Long Text",
+   "label": "Signature Comments",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reassigned_from",
+   "fieldtype": "Data",
+   "label": "Reassigned From",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-17 17:21:23.711486",
+ "modified": "2026-12-21 18:02:13.966475",
  "modified_by": "Administrator",
  "module": "JH Digitrack",
  "name": "JH Adhoc Request Approver",

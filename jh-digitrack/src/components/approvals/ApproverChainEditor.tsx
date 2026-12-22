@@ -23,6 +23,8 @@ interface ApproverChainEditorProps {
   onChange: (next: PickedApprover[]) => void;
   sortByHierarchy: boolean;
   onSortByHierarchyChange: (next: boolean) => void;
+  /** Everyone acts at once, so there is no order to set. */
+  parallel?: boolean;
   /** Approvers who already acted (on a resubmit); they cannot be removed. */
   locked?: string[];
   /** "Approvers must sign" is on: show who signs, with a pen on each approver. */
@@ -33,7 +35,7 @@ interface ApproverChainEditorProps {
  * The approval levels of a new or resubmitted request. The user orders them by hand, or turns
  * on "Sort by hierarchy" to let the reporting chain decide (most junior first, most senior last).
  */
-export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortByHierarchyChange, locked = [], showSign = false }: ApproverChainEditorProps) {
+export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortByHierarchyChange, parallel = false, locked = [], showSign = false }: ApproverChainEditorProps) {
   const [loadingLine, setLoadingLine] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   /** Where the dragged row would land: before row i, or rows.length for the end. */
@@ -46,7 +48,7 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
     ? ordered.map((o) => ({ employee: o.employee, full_name: o.full_name, rank: o.rank, reportsTo: o.reports_to }))
     : value.map((a) => ({ ...a, rank: undefined, reportsTo: [] as string[] }));
 
-  const canReorder = !sortByHierarchy && value.length > 1;
+  const canReorder = !parallel && !sortByHierarchy && value.length > 1;
   const signs = new Set(value.filter((a) => a.sign).map((a) => a.employee));
   const setSign = (employees: string[], sign: boolean) =>
     onChange(value.map((a) => (employees.includes(a.employee) ? { ...a, sign } : a)));
@@ -119,12 +121,12 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
           {loadingLine ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitBranch className="h-4 w-4" />}
           My reporting line
         </Button>
-        <label className="ml-auto flex items-center gap-2 text-sm">
+        {!parallel && <label className="ml-auto flex items-center gap-2 text-sm">
           <Network className="h-4 w-4 text-muted-foreground" />
           Sort by hierarchy
           <Switch checked={sortByHierarchy} onCheckedChange={onSortByHierarchyChange} />
           {sortByHierarchy && isFetching && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
-        </label>
+        </label>}
       </div>
 
       {showSign && rows.length > 0 && (
@@ -138,7 +140,7 @@ export function ApproverChainEditor({ value, onChange, sortByHierarchy, onSortBy
       <div className="min-h-24 flex-1 overflow-y-auto rounded-md border">
         {rows.length === 0 ? (
           <p className="p-4 text-center text-sm text-muted-foreground">
-            Add the people who must approve, in the order they should approve.
+            {parallel ? "Add the people who must approve. They are all asked at once." : "Add the people who must approve, in the order they should approve."}
           </p>
         ) : (
           <ol className="divide-y">

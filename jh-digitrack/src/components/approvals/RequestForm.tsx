@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Send, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -9,8 +9,8 @@ import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/comp
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { uploadAttachments, useCreateRequest, useResubmitRequest } from "@/hooks/adhoc";
-import type { AdhocRequest, AdhocTemplate, RequestInput } from "@/types/adhoc";
+import { uploadDraft, useCreateRequest, useResubmitRequest } from "@/hooks/adhoc";
+import type { AdhocRequest, AdhocTemplate, ApprovalMode, RequestInput } from "@/types/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
 import { ApproverChainEditor, type PickedApprover } from "./ApproverChainEditor";
@@ -27,7 +27,13 @@ interface RequestFormProps {
 
 const DEFAULT_CURRENCY = "AED";
 
+const MODES: { id: ApprovalMode; label: string; hint: string }[] = [
+  { id: "Sequential", label: "One by one", hint: "Each approver is asked after the one before approves." },
+  { id: "Parallel", label: "All together", hint: "Everyone is asked at once and acts in any order. All must approve." },
+];
+
 interface FormValues {
+  mode: ApprovalMode;
   subject: string;
   description: string;
   hasAmount: boolean;
@@ -40,11 +46,13 @@ interface FormValues {
 }
 
 const BLANK: FormValues = {
+  mode: "Sequential",
   subject: "", description: "", hasAmount: false, amount: "", currency: DEFAULT_CURRENCY, approvers: [], sortByHierarchy: false,
   signing: false,
 };
 
 const fromRequest = (r: AdhocRequest): FormValues => ({
+  mode: r.approval_mode || "Sequential",
   subject: r.subject,
   description: r.description,
   hasAmount: !!r.has_amount,
@@ -56,6 +64,7 @@ const fromRequest = (r: AdhocRequest): FormValues => ({
 });
 
 const fromTemplate = (t: AdhocTemplate): FormValues => ({
+  mode: t.approval_mode,
   subject: t.subject,
   description: t.description,
   hasAmount: !!t.has_amount,
@@ -73,16 +82,24 @@ const toInput = (v: FormValues): RequestInput => ({
   amount: v.hasAmount ? Number(v.amount) : null,
   currency: v.currency.trim().toUpperCase() || DEFAULT_CURRENCY,
   approvers: v.approvers.map((a) => a.employee),
-  sort_by_hierarchy: v.sortByHierarchy,
+  sort_by_hierarchy: v.mode === "Sequential" && v.sortByHierarchy,
+  approval_mode: v.mode,
   signers: v.signing ? v.approvers.filter((a) => a.sign).map((a) => a.employee) : [],
 });
 
-function problemOf(v: FormValues, fileCount: number) {
+/** Why signing cannot start: signatures go on PDFs only, so other files do not count. */
+function signingProblem(pdfCount: number, others: string[]) {
+  if (pdfCount) return null;
+  if (!others.length) return "Approvers must sign: attach the PDF they should sign.";
+  return `Approvers sign on a PDF, and ${others.join(", ")} ${others.length > 1 ? "are not PDFs" : "is not a PDF"}. Attach a PDF, or turn off Approvers must sign.`;
+}
+
+function problemOf(v: FormValues, pdfCount: number, others: string[]) {
   if (!v.subject.trim()) return "Enter a subject.";
   if (!v.description.trim()) return "Describe the request.";
   if (v.hasAmount && !(Number(v.amount) > 0)) return "Enter an amount greater than zero.";
   if (!v.approvers.length) return "Add at least one approver.";
-  if (v.signing && !fileCount) return "Approvers must sign: attach the documents they should sign.";
+  if (v.signing && !pdfCount) return signingProblem(pdfCount, others);
   if (v.signing && !v.approvers.some((a) => a.sign)) return "Mark at least one approver with the pen, or turn off Approvers must sign.";
   return null;
 }
@@ -106,7 +123,14 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
       return { ...v, approvers: next.map((a) => (known.has(a.employee) ? a : { ...a, sign: v.signing })) };
     });
   // Files already on a resubmitted request count too.
-  const fileCount = files.length + (request?.attachments.length ?? 0);
+  const pdfCount = files.filter((f) => f.name.toLowerCase().endsWith(".pdf")).length + (request?.attachments.filter((a) => a.pages > 0).length ?? 0);
+  // Files that cannot carry a signature: chosen files that are not PDFs, and attached ones that do not open as a PDF.
+  const otherFiles = [
+    ...files.filter((f) => !f.name.toLowerCase().endsWith(".pdf")).map((f) => f.name),
+    ...(request?.attachments.filter((a) => !a.pages).map((a) => a.file_name) ?? []),
+  ];
+  // Uploaded files, so sending again after an error does not upload them twice.
+  const uploaded = useRef(new Map<File, string>());
   // On a resubmit, whoever approved or rejected in the last round stays on the request.
   const actedApprovers = (request?.approvers ?? [])
     .filter((a) => a.status === "Approved" || a.status === "Rejected")
@@ -117,6 +141,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
     if (!open) return;
     setValues(request ? fromRequest(request) : BLANK);
     setFiles([]);
+    uploaded.current.clear();
     setTemplate("");
   }, [open, request]);
 
@@ -128,22 +153,35 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
     }
   };
 
-  const finish = async (saved: AdhocRequest) => {
-    if (files.length) {
-      setUploading(true);
-      const failed = await uploadAttachments(saved.name, files);
+  /** Uploads the files before the request is sent, so it never reaches an approver without them. */
+  const uploadFiles = async () => {
+    setUploading(true);
+    try {
+      for (const file of files) {
+        if (!uploaded.current.has(file)) uploaded.current.set(file, await uploadDraft(file));
+      }
+      return files.map((file) => uploaded.current.get(file)!);
+    } finally {
       setUploading(false);
-      failed.forEach((f) => toast.error(f));
     }
-    toast.success(request ? `${saved.name} resubmitted.` : `${saved.name} sent to ${saved.approvers[0]?.approver_name}.`);
+  };
+
+  const finish = (saved: AdhocRequest) => {
+    toast.success(request ? `${saved.name} resubmitted.` : `${saved.name} sent to ${saved.approval_mode === "Parallel" ? `${saved.approvers.length} approvers` : saved.approvers[0]?.approver_name}.`);
     onSaved(saved.name);
     onOpenChange(false);
   };
 
-  const submit = () => {
-    const problem = problemOf(values, fileCount);
+  const submit = async () => {
+    const problem = problemOf(values, pdfCount, otherFiles);
     if (problem) return toast.error(problem);
-    const input = toInput(values);
+    let uploads: string[];
+    try {
+      uploads = await uploadFiles();
+    } catch (e) {
+      return toast.error(`${(e as Error).message} The request was not sent.`);
+    }
+    const input = { ...toInput(values), files: uploads };
     const handlers = { onSuccess: finish, onError: (e: unknown) => toast.error(errorMessage(e, "Could not send the request.")) };
     if (request) resubmit.mutate({ name: request.name, input }, handlers);
     else create.mutate(input, handlers);
@@ -157,8 +195,8 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
             <SheetTitle className="truncate text-xl font-semibold">{request ? `Resubmit ${request.name}` : "New request"}</SheetTitle>
             <p className="text-sm text-muted-foreground">
               {request
-                ? "Change what was asked if needed. Approval starts again from level 1."
-                : "Start from a template or fill it in, then choose who approves it, level by level."}
+                ? "Change what was asked if needed. Approval starts again for everyone."
+                : "Start from a template or fill it in, then choose who approves it, one by one or all together."}
             </p>
           </div>
           <SheetClose asChild>
@@ -201,10 +239,8 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
                 Approvers must sign
               </label>
               {values.signing && (
-                <p className={cn("text-xs", fileCount ? "text-muted-foreground" : "text-[#972e26]")}>
-                  {fileCount
-                    ? "Approvers marked with the pen review the attachments and sign them to approve."
-                    : "Attach the documents to be signed. The request cannot be sent without them."}
+                <p className={cn("text-xs", pdfCount ? "text-muted-foreground" : "text-[#972e26]")}>
+                  {signingProblem(pdfCount, otherFiles) ?? "Approvers marked with the pen review the attachments and sign a PDF to approve."}
                 </p>
               )}
             </div>
@@ -212,8 +248,19 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
 
           <section className="flex min-h-80 flex-col gap-2 lg:min-h-0 lg:border-l lg:pl-6">
             <h3 className="shrink-0 text-sm font-semibold">Approvers</h3>
+            <div className="shrink-0 space-y-1">
+              <div role="radiogroup" aria-label="Approval order" className="inline-flex rounded-md border p-0.5">
+                {MODES.map((m) => (
+                  <button key={m.id} type="button" role="radio" aria-checked={values.mode === m.id} onClick={() => set({ mode: m.id })}
+                    className={cn("rounded px-3 py-1 text-sm", values.mode === m.id ? "bg-[#972e26] text-white" : "text-slate-600 hover:text-slate-900")}>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">{MODES.find((m) => m.id === values.mode)!.hint}</p>
+            </div>
             <ApproverChainEditor value={values.approvers} onChange={setApprovers} locked={actedApprovers}
-              sortByHierarchy={values.sortByHierarchy} onSortByHierarchyChange={(sortByHierarchy) => set({ sortByHierarchy })}
+              parallel={values.mode === "Parallel"} sortByHierarchy={values.mode === "Sequential" && values.sortByHierarchy} onSortByHierarchyChange={(sortByHierarchy) => set({ sortByHierarchy })}
               showSign={values.signing} />
           </section>
         </div>

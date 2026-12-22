@@ -1,6 +1,6 @@
 """Signatures for ad-hoc approvals: my saved signature, and signed copies of attached PDFs."""
 
-import hashlib
+import json
 
 import frappe
 from frappe import _
@@ -11,6 +11,7 @@ from jh_digitrack.api.helpers.adhoc_flow import employee_of
 from jh_digitrack.api.helpers.adhoc_signature import USER_SIGNATURE, clean_signature, saved_signature, signed_rows_for
 from jh_digitrack.api.helpers.pdf_stamp import SignedCopy
 
+SIGNED_FORMAT = "dd MMM yyyy, hh:mm a"
 SIGNATURE_PAGE = "jh_digitrack/templates/adhoc_signature_page.html"
 
 
@@ -38,39 +39,52 @@ def download_signed_copy(name: str, file: str):
 	"""The attached PDF with every signature placed on it, and a signature page at the end."""
 	flow = _flow(name)
 	file_doc = _attached_file(name, file)
-	if not file_doc.file_name.lower().endswith(".pdf"):
-		frappe.throw(_("Only PDF files have a signed copy."))
 	rows = signed_rows_for(flow.doc, file)
 	if not rows:
 		frappe.throw(_("No one has signed {0} yet.").format(file_doc.file_name))
+	if not file_doc.file_name.lower().endswith(".pdf"):
+		frappe.throw(_("Only PDF files have a signed copy."))
 	original = file_doc.get_content()
-	page = _signature_page(flow.doc, file_doc.file_name, hashlib.sha256(original).hexdigest(), rows)
+	page = _signature_page(flow.doc, file_doc, rows)
 	base = file_doc.file_name.rsplit(".", 1)[0]
 	frappe.response.filename = f"{base} - signed.pdf"
-	frappe.response.filecontent = SignedCopy(original, file, rows).build(page)
+	frappe.response.filecontent = SignedCopy(original, file, rows, {r.name: _caption(r) for r in rows}).build(page)
 	frappe.response.type = "download"
 
 
-def _signature_page(doc, file_name: str, sha256: str, rows: list) -> bytes:
+def _signature_page(doc, file_doc, rows: list) -> bytes:
 	from frappe.utils.pdf import get_pdf
 
 	html = frappe.render_template(SIGNATURE_PAGE, {
 		"doc": doc,
-		"file_name": file_name,
-		"sha256": sha256,
-		"rows": [_row_view(r) for r in rows],
+		"file_name": file_doc.file_name,
+		"rows": [_row_view(r, file_doc.name) for r in rows],
 		"generated_on": format_datetime(now_datetime(), "dd-MM-yyyy hh:mm a"),
 	})
 	return get_pdf(html, {"page-size": "A4", "margin-top": "12mm", "margin-bottom": "12mm",
 		"margin-left": "12mm", "margin-right": "12mm"})
 
 
-def _row_view(row) -> dict:
-	acted_for = ""
-	if row.action_by and row.action_by != row.approver_user:
-		acted_for = frappe.db.get_value("User", row.action_by, "full_name") or row.action_by
-	return {**row.as_dict(), "acted_for": acted_for,
-		"signed_label": format_datetime(row.signed_on, "dd-MM-yyyy hh:mm a")}
+def _row_view(row, file: str) -> dict:
+	comments = [c for c in json.loads(row.signature_comments or "[]") if c["file"] == file]
+	return {**row.as_dict(), "acted_for": _signed_by_delegate(row), "comments": comments,
+		"signed_label": format_datetime(row.signed_on, SIGNED_FORMAT)}
+
+
+def _caption(row) -> list[str]:
+	"""The small lines under a signature: who signed and when."""
+	delegate = _signed_by_delegate(row)
+	return [
+		row.approver_name + (f" (by {delegate})" if delegate else ""),
+		f"Emp ID: {row.approver}",
+		format_datetime(row.signed_on, SIGNED_FORMAT),
+	]
+
+
+def _signed_by_delegate(row) -> str:
+	if not row.action_by or row.action_by == row.approver_user:
+		return ""
+	return frappe.db.get_value("User", row.action_by, "full_name") or row.action_by
 
 
 def _require_login():
