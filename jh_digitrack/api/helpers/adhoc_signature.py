@@ -23,6 +23,7 @@ USER_SIGNATURE = "JH User Signature"
 MAX_IMAGE_BYTES = 500 * 1024
 IMAGE_BOX = (600, 240)  # largest stored size; the image is scaled down to fit
 MAX_PLACEMENTS = 30
+MAX_COMMENT_LENGTH = 500
 
 
 # ---------------------------------------------------------------------------
@@ -84,11 +85,12 @@ class RowSigner:
 	def __init__(self, doc, row, user: str):
 		self.doc, self.row, self.user = doc, row, user
 
-	def sign(self, signature: str, placements) -> list[dict]:
+	def sign(self, signature: str, placements, comments=None) -> list[dict]:
 		"""Record the signature; returns where it was placed."""
 		image = clean_signature(signature)
 		files = attached_files(self.doc.name)
 		placed = self._placements(placements, files)
+		notes = self._comments(comments, files)
 		signed_on = now_datetime()
 		self.row.update({
 			"signature": image,
@@ -96,28 +98,58 @@ class RowSigner:
 			"signed_ip": getattr(frappe.local, "request_ip", None) or "",
 			"signed_files": json.dumps([{k: f[k] for k in ("file", "file_name", "sha256")} for f in files]),
 			"signature_placements": json.dumps(placed),
+			"signature_comments": json.dumps(notes),
 		})
 		self.row.signature_hash = signature_hash(self.doc.name, self.row, files)
 		return placed
 
 	def _placements(self, placements, files: list[dict]) -> list[dict]:
-		if isinstance(placements, str):
-			placements = json.loads(placements or "[]")
-		if not isinstance(placements, list) or len(placements) > MAX_PLACEMENTS:
-			frappe.throw(_("Signature positions are not valid."))
 		pdfs = {f["file"]: f for f in files if f["is_pdf"]}
-		return [self._placement(p, pdfs) for p in placements]
+		return [self._placement(p, pdfs) for p in _parse_boxes(placements)]
 
-	def _placement(self, p, pdfs: dict) -> dict:
+	def _comments(self, comments, files: list[dict]) -> list[dict]:
+		pdfs = {f["file"]: f for f in files if f["is_pdf"]}
+		return [self._comment(c, pdfs) for c in _parse_boxes(comments)]
+
+	def _comment(self, c, pdfs: dict) -> dict:
+		page = self._page(c, pdfs)
+		text = str(c.get("text") or "").strip()
+		if not text:
+			frappe.throw(_("Write the comment, or remove its box."))
+		if len(text) > MAX_COMMENT_LENGTH:
+			frappe.throw(_("A comment can have at most {0} characters.").format(MAX_COMMENT_LENGTH))
+		x, y, w = (flt(c.get(k), 4) for k in ("x", "y", "w"))
+		if w < 0.05 or x < 0 or not 0 <= y < 1 or x + w > 1.0001:
+			frappe.throw(_("A comment is placed outside the page."))
+		return {"file": c["file"], "page": page, "x": x, "y": y, "w": w, "text": text}
+
+	def _page(self, p, pdfs: dict) -> int:
+		"""The page of a signature or comment box, checked against the PDF it is on."""
 		if not isinstance(p, dict) or p.get("file") not in pdfs:
 			frappe.throw(_("A signature can be placed only on a PDF attached to this request."))
-		page = int(p.get("page", -1))
-		if not 0 <= page < pdfs[p["file"]]["pages"]:
-			frappe.throw(_("Page {0} does not exist in {1}.").format(page + 1, pdfs[p["file"]]["file_name"]))
+		page = p.get("page")
+		if not isinstance(page, int) or not 0 <= page < pdfs[p["file"]]["pages"]:
+			frappe.throw(_("That page does not exist in {0}.").format(pdfs[p["file"]]["file_name"]))
+		return page
+
+	def _placement(self, p, pdfs: dict) -> dict:
+		page = self._page(p, pdfs)
 		x, y, w, h = (flt(p.get(k), 4) for k in ("x", "y", "w", "h"))
 		if w < 0.02 or h < 0.01 or x < 0 or y < 0 or x + w > 1.0001 or y + h > 1.0001:
 			frappe.throw(_("A signature is placed outside the page."))
 		return {"file": p["file"], "page": page, "x": x, "y": y, "w": w, "h": h}
+
+
+def _parse_boxes(boxes) -> list:
+	if isinstance(boxes, str):
+		try:
+			boxes = json.loads(boxes or "[]")
+		except ValueError:
+			frappe.throw(_("Signature positions are not valid."))
+	boxes = boxes or []
+	if not isinstance(boxes, list) or len(boxes) > MAX_PLACEMENTS:
+		frappe.throw(_("Signature positions are not valid."))
+	return boxes
 
 
 def signature_hash(request: str, row, files: list[dict]) -> str:
@@ -126,6 +158,7 @@ def signature_hash(request: str, row, files: list[dict]) -> str:
 		request, row.approver, row.action_by or "", str(row.signed_on),
 		hashlib.sha256(image_bytes(row.signature)).hexdigest(),
 		*sorted(f"{f['file']}:{f['sha256']}" for f in files),
+		row.signature_placements, row.signature_comments,
 	]
 	return hashlib.sha256("|".join(parts).encode()).hexdigest()
 

@@ -8,11 +8,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { downloadApprovals, downloadRequestPdf, useActOnRequest, useAddApprovers, useAdhocRequest, useCancelRequest, useRemoveApprover } from "@/hooks/adhoc";
-import type { AdhocRequest } from "@/types/adhoc";
+import type { AdhocAttachment, AdhocRequest } from "@/types/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
 import { ApprovalChain, ApprovalHistory } from "./ApprovalChain";
 import { ApproverPicker } from "./ApproverPicker";
+import { InlinePreview, PreviewDialog } from "./AttachmentPreview";
 import { AttachmentList } from "./Attachments";
 import { ReassignButton } from "./ReassignButton";
 import { SignDialog } from "./SignDialog";
@@ -30,6 +31,8 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
   const [confirmCancel, setConfirmCancel] = useState(false);
   /** null: follow the request, so a new approver signs when the others do. */
   const [newMustSign, setNewMustSign] = useState<boolean | null>(null);
+  const [previewed, setPreviewed] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<AdhocAttachment | null>(null);
   const addApprovers = useAddApprovers();
   const removeApprover = useRemoveApprover();
   const cancel = useCancelRequest();
@@ -39,6 +42,7 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
     return <p className="p-4 text-sm text-[#972e26]">{errorMessage(error, "Could not open this request.")}</p>;
   }
 
+  const preview = request.attachments.find((a) => a.name === previewed) ?? request.attachments.find((a) => a.pages > 0) ?? request.attachments[0];
   const canAskToSign = request.attachments.some((a) => a.pages > 0);
   const mustSign = canAskToSign && (newMustSign ?? !!request.signature_required);
 
@@ -70,7 +74,7 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
       </div>
 
       <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_minmax(320px,40%)] lg:overflow-hidden">
-        <div className="space-y-5 p-4 lg:min-h-0 lg:overflow-y-auto">
+        <div className="flex flex-col gap-5 p-4 lg:min-h-0 lg:overflow-y-auto [&>*]:shrink-0">
           <RequestFacts request={request} />
           <section className="space-y-1.5">
             <h3 className="text-sm font-semibold">Description</h3>
@@ -79,7 +83,8 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
             </p>
           </section>
 
-          <AttachmentList name={request.name} attachments={request.attachments} canAttach={request.can_attach} />
+          <AttachmentList name={request.name} attachments={request.attachments} canAttach={request.can_attach}
+            selected={preview?.name} onSelect={(f) => setPreviewed(f.name)} onView={setViewing} />
           {request.is_requester && request.status === "Pending" && !request.can_attach && (
             <p className="text-xs text-muted-foreground">Files are locked because an approver has already approved.</p>
           )}
@@ -88,6 +93,7 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
           {!!request.signature_required && !request.can_act && request.status === "Pending" && (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><PenLine className="h-3.5 w-3.5" /> Approvers marked to sign do so when they approve.</p>
           )}
+          {preview && <InlinePreview request={request} file={preview} onExpand={() => setViewing(preview)} />}
         </div>
 
         <aside className="space-y-5 border-t p-4 lg:min-h-0 lg:overflow-y-auto lg:border-t-0 lg:border-l">
@@ -146,6 +152,7 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
         </div>
       )}
 
+      <PreviewDialog request={request} file={viewing} onClose={() => setViewing(null)} />
       <ConfirmationDialog
         open={confirmCancel}
         onOpenChange={setConfirmCancel}

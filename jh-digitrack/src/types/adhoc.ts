@@ -44,7 +44,9 @@ export interface AdhocApprover {
   /** PNG data URL of the signature given when approving, if the request asked for one. */
   signature: string | null;
   signed_on: string | null;
-  signature_hash: string | null;
+  /** JSON: SignaturePlacement[] and PageComment[]. */
+  signature_placements: string | null;
+  signature_comments: string | null;
   /** Who had this step before it was reassigned. */
   reassigned_from: string | null;
 }
@@ -137,6 +139,17 @@ export interface SignaturePlacement {
   y: number;
   w: number;
   h: number;
+}
+
+/** A comment on a PDF page; its height follows the text. */
+export interface PageComment {
+  id: string;
+  file: string;
+  page: number;
+  x: number;
+  y: number;
+  w: number;
+  text: string;
 }
 
 export interface AdhocTemplate {

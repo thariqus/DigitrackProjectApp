@@ -87,12 +87,19 @@ const toInput = (v: FormValues): RequestInput => ({
   signers: v.signing ? v.approvers.filter((a) => a.sign).map((a) => a.employee) : [],
 });
 
-function problemOf(v: FormValues, pdfCount: number) {
+/** Why signing cannot start: signatures go on PDFs only, so other files do not count. */
+function signingProblem(pdfCount: number, others: string[]) {
+  if (pdfCount) return null;
+  if (!others.length) return "Approvers must sign: attach the PDF they should sign.";
+  return `Approvers sign on a PDF, and ${others.join(", ")} ${others.length > 1 ? "are not PDFs" : "is not a PDF"}. Attach a PDF, or turn off Approvers must sign.`;
+}
+
+function problemOf(v: FormValues, pdfCount: number, others: string[]) {
   if (!v.subject.trim()) return "Enter a subject.";
   if (!v.description.trim()) return "Describe the request.";
   if (v.hasAmount && !(Number(v.amount) > 0)) return "Enter an amount greater than zero.";
   if (!v.approvers.length) return "Add at least one approver.";
-  if (v.signing && !pdfCount) return "Approvers must sign: attach a PDF for them to sign.";
+  if (v.signing && !pdfCount) return signingProblem(pdfCount, others);
   if (v.signing && !v.approvers.some((a) => a.sign)) return "Mark at least one approver with the pen, or turn off Approvers must sign.";
   return null;
 }
@@ -117,6 +124,11 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
     });
   // Files already on a resubmitted request count too.
   const pdfCount = files.filter((f) => f.name.toLowerCase().endsWith(".pdf")).length + (request?.attachments.filter((a) => a.pages > 0).length ?? 0);
+  // Files that cannot carry a signature: chosen files that are not PDFs, and attached ones that do not open as a PDF.
+  const otherFiles = [
+    ...files.filter((f) => !f.name.toLowerCase().endsWith(".pdf")).map((f) => f.name),
+    ...(request?.attachments.filter((a) => !a.pages).map((a) => a.file_name) ?? []),
+  ];
   // Uploaded files, so sending again after an error does not upload them twice.
   const uploaded = useRef(new Map<File, string>());
   // On a resubmit, whoever approved or rejected in the last round stays on the request.
@@ -161,7 +173,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   };
 
   const submit = async () => {
-    const problem = problemOf(values, pdfCount);
+    const problem = problemOf(values, pdfCount, otherFiles);
     if (problem) return toast.error(problem);
     let uploads: string[];
     try {
@@ -228,9 +240,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
               </label>
               {values.signing && (
                 <p className={cn("text-xs", pdfCount ? "text-muted-foreground" : "text-[#972e26]")}>
-                  {pdfCount
-                    ? "Approvers marked with the pen review the attachments and sign a PDF to approve."
-                    : "Attach the PDF to be signed. The request cannot be sent without it."}
+                  {signingProblem(pdfCount, otherFiles) ?? "Approvers marked with the pen review the attachments and sign a PDF to approve."}
                 </p>
               )}
             </div>

@@ -110,10 +110,10 @@ def create_request(subject: str, description: str, approvers, has_amount=0, amou
 
 
 @frappe.whitelist(methods=["POST"])
-def act(name: str, action: str, remarks: str | None = None, signature: str | None = None, placements=None):
-	"""Approve or reject at my level. Approving may carry my signature and where it goes on each PDF."""
+def act(name: str, action: str, remarks: str | None = None, signature: str | None = None, placements=None, comments=None):
+	"""Approve or reject at my level. Approving may carry my signature, where it goes on each PDF, and my comments there."""
 	if action == "approve":
-		return _change(name, lambda flow: flow.approve(_clean(remarks), signature, placements))
+		return _change(name, lambda flow: flow.approve(_clean(remarks), signature, placements, comments))
 	if action == "reject":
 		return _change(name, lambda flow: flow.reject(_clean(remarks)))
 	frappe.throw(_("Action must be approve or reject."))

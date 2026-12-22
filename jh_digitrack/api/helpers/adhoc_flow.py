@@ -33,7 +33,8 @@ ADMIN_ROLES = {"System Manager", "JH Digitrack Admin"}
 OPEN_ROW = ("Waiting", "Pending")
 MODES = ("Sequential", "Parallel")
 SIGNATURE_RESET = dict.fromkeys(
-	("signature", "signed_on", "signed_ip", "signature_hash", "signed_files", "signature_placements"))
+	("signature", "signed_on", "signed_ip", "signature_hash", "signed_files", "signature_placements",
+	"signature_comments"))
 
 
 class AdhocFlow:
@@ -55,7 +56,7 @@ class AdhocFlow:
 		self._log("Requested", level=0)
 		self._open_turns()
 
-	def approve(self, remarks: str | None, signature: str | None = None, placements=None):
+	def approve(self, remarks: str | None, signature: str | None = None, placements=None, comments=None):
 		row = self._require_turn()
 		if row.sign_required and not signature:
 			frappe.throw(_("You must sign this request to approve it."))
@@ -63,7 +64,7 @@ class AdhocFlow:
 			frappe.throw(_("There is no PDF to sign. Ask the requester to attach one, or reject the request so they can add it."))
 		self._close_row(row, "Approved", remarks)
 		if signature:
-			placed = RowSigner(self.doc, row, self.user).sign(signature, placements)
+			placed = RowSigner(self.doc, row, self.user).sign(signature, placements, comments)
 			if row.sign_required and not placed:
 				frappe.throw(_("Place your signature on at least one PDF to approve."))
 		self._log("Approved", row.level, remarks, on_behalf_of=row)
@@ -169,7 +170,7 @@ class AdhocFlow:
 
 	def require_pdf_to_sign(self):
 		if self.has_signers_left() and not has_pdf_to_sign(self.doc.name):
-			frappe.throw(_("Approvers must sign: attach a PDF for them to sign."))
+			frappe.throw(_("Approvers sign on a PDF, and this request has none that opens. Attach a PDF, or turn off Approvers must sign."))
 
 	def record_attachment(self, action: str, file_name: str):
 		"""Log an attachment change in the history; the File itself is saved by the caller."""

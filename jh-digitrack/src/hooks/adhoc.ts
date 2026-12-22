@@ -4,6 +4,7 @@ import frappe from "@/utils/frappe-client";
 import { downloadFile } from "@/utils/download-file";
 import { serverMessage } from "@/utils/server-message";
 import type {
+  PageComment,
   SignaturePlacement,
   AdhocAttachment,
   AdhocListRow,
@@ -117,15 +118,20 @@ interface ActVars {
   /** Approving a request that needs signing: my signature and where it goes on each PDF. */
   signature?: string;
   placements?: SignaturePlacement[];
+  comments?: PageComment[];
 }
 
 export const useActOnRequest = () =>
-  useRequestMutation(({ name, action, remarks, signature, placements }: ActVars) =>
+  useRequestMutation(({ name, action, remarks, signature, placements = [], comments = [] }: ActVars) =>
     post("act", {
       name,
       action,
       remarks,
-      ...(signature ? { signature, placements: JSON.stringify((placements ?? []).map(({ file, page, x, y, w, h }) => ({ file, page, x, y, w, h }))) } : {}),
+      ...(signature ? {
+        signature,
+        placements: JSON.stringify(placements.map(({ file, page, x, y, w, h }) => ({ file, page, x, y, w, h }))),
+        comments: JSON.stringify(comments.map(({ file, page, x, y, w, text }) => ({ file, page, x, y, w, text }))),
+      } : {}),
     }),
   );
 
@@ -283,7 +289,7 @@ export const useSaveMySignature = () => {
 };
 
 /** The attachment's bytes, for the in-page PDF viewer. */
-export async function fetchAttachmentBytes(name: string, file: string) {
+async function fetchAttachmentBytes(name: string, file: string) {
   const res = await fetch(`/api/method/${FILES_API}.download_attachment?${new URLSearchParams({ name, file })}`, {
     credentials: "include",
   });
@@ -293,6 +299,16 @@ export async function fetchAttachmentBytes(name: string, file: string) {
   }
   return new Uint8Array(await res.arrayBuffer());
 }
+
+/** Kept outside ROOT: a file never changes, so changes to the request must not fetch it again. */
+export const useAttachmentBytes = (name: string, file: string, enabled = true) =>
+  useQuery({
+    queryKey: ["adhoc-file", name, file],
+    queryFn: () => fetchAttachmentBytes(name, file),
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+  });
 
 export const downloadSignedCopy = (name: string, file: AdhocAttachment) =>
   downloadFile(

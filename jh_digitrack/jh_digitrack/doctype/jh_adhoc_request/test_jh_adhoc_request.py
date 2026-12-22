@@ -10,10 +10,10 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from PIL import Image
-from pypdf import PdfWriter
+from pypdf import PdfReader, PdfWriter
 from werkzeug.datastructures import FileStorage
 
-from jh_digitrack.api import adhoc_approval, adhoc_attachment
+from jh_digitrack.api import adhoc_approval, adhoc_attachment, adhoc_signature
 
 REQUESTER, FIRST, SECOND, THIRD = (f"adhoc.test{i}@example.com" for i in range(4))
 CODES = {user: f"ADHOCT{i}" for i, user in enumerate((REQUESTER, FIRST, SECOND, THIRD))}
@@ -76,9 +76,9 @@ class TestJHAdhocRequest(FrappeTestCase):
 		frappe.set_user(user)
 		return frappe._dict(adhoc_approval.act(name, action, **kwargs))
 
-	def sign_as(self, user, name, file):
+	def sign_as(self, user, name, file, **kwargs):
 		place = [{"file": file, "page": 0, "x": 0.5, "y": 0.5, "w": 0.3, "h": 0.1}]
-		return self.act_as(user, name, signature=signature(), placements=json.dumps(place))
+		return self.act_as(user, name, signature=signature(), placements=json.dumps(place), **kwargs)
 
 	def statuses(self, detail) -> list[str]:
 		return [r["status"] for r in detail["approvers"]]
@@ -139,9 +139,9 @@ class TestJHAdhocRequest(FrappeTestCase):
 		self.assertEqual(self.sign_as(FIRST, name, file).current_level, 2)
 
 	def test_signing_request_needs_a_pdf_and_is_not_announced_without_it(self):
-		self.assertRaisesRegex(frappe.ValidationError, "attach a PDF", self.send, signers=[FIRST])
+		self.assertRaisesRegex(frappe.ValidationError, "none that opens", self.send, signers=[FIRST])
 		word = self.draft("terms.docx", b"PK\x03\x04 not a pdf")
-		self.assertRaisesRegex(frappe.ValidationError, "attach a PDF", self.send, signers=[FIRST], files=[word])
+		self.assertRaisesRegex(frappe.ValidationError, "none that opens", self.send, signers=[FIRST], files=[word])
 		self.mail.assert_not_called()
 
 	def test_added_approver_can_be_asked_to_sign(self):
@@ -151,7 +151,7 @@ class TestJHAdhocRequest(FrappeTestCase):
 
 	def test_added_signer_needs_a_pdf(self):
 		name = self.send().name
-		self.assertRaisesRegex(frappe.ValidationError, "attach a PDF", adhoc_approval.add_approvers,
+		self.assertRaisesRegex(frappe.ValidationError, "none that opens", adhoc_approval.add_approvers,
 			name, [CODES[THIRD]], signers=[CODES[THIRD]])
 
 	def test_last_pdf_to_sign_cannot_be_removed(self):
@@ -276,3 +276,24 @@ class TestJHAdhocRequest(FrappeTestCase):
 		name = self.send().name
 		for user in (REQUESTER, SECOND):
 			self.assertRaises(frappe.PermissionError, self.reassign, user, name, THIRD)
+
+	# Comments and the signed copy
+
+	def test_signed_copy_shows_who_signed_and_comments_but_no_hash(self):
+		file = self.draft(content=pdf(width=400))
+		name = self.send(signers=[FIRST], files=[file]).name
+		note = [{"file": file, "page": 0, "x": 0.1, "y": 0.1, "w": 0.5, "text": "Check clause 4"}]
+		self.sign_as(FIRST, name, file, comments=json.dumps(note))
+		adhoc_signature.download_signed_copy(name, file)
+		pages = [p.extract_text() for p in PdfReader(io.BytesIO(frappe.response.filecontent)).pages]
+		for text in (CODES[FIRST], f"Emp ID: {CODES[FIRST]}", "Check clause 4"):
+			self.assertIn(text, pages[0])
+		self.assertIn("Check clause 4", pages[1])
+		self.assertNotIn("SHA", pages[1])
+
+	def test_bad_comments_are_refused(self):
+		file = self.draft()
+		name = self.send(signers=[FIRST], files=[file]).name
+		good = {"file": file, "page": 0, "x": 0.1, "y": 0.1, "w": 0.5, "text": "ok"}
+		for change in ({"text": " "}, {"text": "x" * 501}, {"page": 5}, {"page": "a"}, {"x": 0.9}):
+			self.assertRaises(frappe.ValidationError, self.sign_as, FIRST, name, file, comments=json.dumps([{**good, **change}]))

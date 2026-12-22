@@ -6,7 +6,6 @@
 	body { font-family: "Helvetica", "Arial", sans-serif; font-size: 11px; color: #1f2937; }
 	h1 { font-size: 16px; color: #972e26; margin: 0 0 4px; }
 	.muted { color: #6b7280; }
-	.mono { font-family: "Courier New", monospace; font-size: 9px; }
 	.facts { width: 100%; border-collapse: collapse; margin: 10px 0 16px; }
 	.facts td { padding: 3px 6px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
 	.facts td.k { width: 22%; color: #6b7280; }
@@ -26,7 +25,6 @@
 		<tr><td class="k">Title</td><td>{{ (doc.subject) | e }}</td></tr>
 		<tr><td class="k">Requested By</td><td>{{ (doc.requester_name) | e }} <span class="muted">(Emp ID {{ doc.requester }})</span></td></tr>
 		<tr><td class="k">File</td><td>{{ (file_name) | e }}</td></tr>
-		<tr><td class="k">File SHA-256</td><td class="mono">{{ sha256 }}</td></tr>
 	</table>
 	<table class="sig">
 		<thead>
@@ -39,14 +37,17 @@
 				<td>{{ (row.approver_name) | e }}<br><span class="muted">Emp ID {{ row.approver }}</span>
 					{% if row.acted_for %}<br><span class="muted">Signed by {{ (row.acted_for) | e }}</span>{% endif %}</td>
 				<td><img class="sigimg" src="{{ row.signature }}"></td>
-				<td>{{ row.signed_label }}<br><span class="mono">{{ row.signature_hash[:16] }}…</span></td>
+				<td>{{ row.signed_label }}</td>
 			</tr>
+			{% for c in row.comments %}
+			<tr><td></td><td colspan="3"><span class="muted">Comment on page {{ c.page + 1 }}:</span> {{ (c.text) | e }}</td></tr>
+			{% endfor %}
 		{% endfor %}
 		</tbody>
 	</table>
 	<div class="foot">
-		Each signature was drawn by the approver in DigiTrack and recorded with the time, the
-		approver's login and the SHA-256 of this file. Generated on {{ generated_on }}.
+		Each signature was given by the approver in DigiTrack and recorded with the time and the
+		approver's login. Generated on {{ generated_on }}.
 	</div>
 </body>
 </html>
