@@ -69,6 +69,7 @@ export function SignDialog({ request, open, onOpenChange, initialRemarks, onDone
 
   const submit = async () => {
     if (!confirmed) return toast.error("Tick the box to confirm you reviewed the attachments.");
+    if (!placements.length) return toast.error("Place your signature on at least one PDF.");
     let signature = image;
     if (usingPad) {
       const drawn = padImage;
@@ -131,8 +132,13 @@ export function SignDialog({ request, open, onOpenChange, initialRemarks, onDone
               <input type="checkbox" className="mt-0.5 accent-[#972e26]" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
               I have reviewed this request and its attachments, and I sign and approve it.
             </label>
+            {!placements.length && (
+              <p className="text-xs text-[#972e26]">
+                {pdfs.length ? "Place your signature on at least one PDF to approve." : "There is no PDF to sign. Ask the requester to attach one, or reject the request."}
+              </p>
+            )}
             <Button className="shrink-0 bg-[#972e26] text-white hover:bg-[#972e26]/90" onClick={submit}
-              disabled={busy || !confirmed || (usingPad && !padImage)}>
+              disabled={busy || !confirmed || !placements.length || (usingPad && !padImage)}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Sign and approve
             </Button>
           </aside>
@@ -163,7 +169,7 @@ interface FileListProps {
 
 function FileList({ pdfs, others, current, placements, request, onChoose }: FileListProps) {
   if (!pdfs.length && !others.length) {
-    return <p className="rounded-md border bg-slate-50 p-2 text-xs text-muted-foreground">No attachments. Your signature goes on the request PDF.</p>;
+    return <p className="rounded-md border bg-slate-50 p-2 text-xs text-muted-foreground">No attachments.</p>;
   }
   return (
     <section className="space-y-1">
@@ -268,7 +274,7 @@ function PdfWorkspace({ request, file, page, setPage, image, placements, setPlac
       </div>
       <div ref={area} className="min-h-0 flex-1 overflow-auto p-4">
         {!file ? (
-          <p className="p-6 text-center text-sm text-muted-foreground">There is no PDF attachment. Your signature will appear on the request PDF.</p>
+          <p className="p-6 text-center text-sm text-muted-foreground">There is no PDF to sign.</p>
         ) : loadError || error ? (
           <p className="p-6 text-center text-sm text-[#972e26]">{loadError || error}</p>
         ) : !doc ? (

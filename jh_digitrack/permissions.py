@@ -212,3 +212,27 @@ def adhoc_request_has_permission(doc, ptype=None, user=None):
     if (ptype or "read") not in ("read", "print", "export"):
         return False  # every change goes through jh_digitrack.api.adhoc_approval
     return doc.requester_user == user or any(r.approver_user == user for r in doc.approvers)
+
+
+def adhoc_file_has_permission(doc, ptype=None, user=None):
+    """Files of an ad-hoc request change only through jh_digitrack.api.adhoc_attachment.
+
+    Frappe lets the owner of a File edit or delete it, which would skip the checks that protect
+    signed files. Returning None leaves every other File to Frappe's own rules.
+    """
+    if (ptype or "read") not in ("create", "write", "delete", "share"):
+        return None
+    # The saved link matters too: a caller could clear it on the document in memory.
+    saved = frappe.db.get_value(
+        "File", doc.name, ["attached_to_doctype", "attached_to_name", "is_private", "file_url"], as_dict=True
+    ) if doc.name else None
+    links = {(doc.attached_to_doctype, doc.attached_to_name)}
+    if saved:
+        links.add((saved.attached_to_doctype, saved.attached_to_name))
+        if saved.is_private and not frappe.utils.cint(doc.is_private):
+            # Files with the same content share one file on disk, so making a copy public exposes them all.
+            links |= set(frappe.get_all("File", filters={"file_url": saved.file_url},
+                fields=["attached_to_doctype", "attached_to_name"], as_list=True))
+    if any(dt == "JH Adhoc Request" and name and frappe.db.exists(dt, name) for dt, name in links):
+        return False
+    return None

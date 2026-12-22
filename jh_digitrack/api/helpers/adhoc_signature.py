@@ -16,6 +16,7 @@ from frappe import _
 from frappe.utils import flt, now_datetime
 from PIL import Image, UnidentifiedImageError
 from pypdf import PdfReader
+from pypdf.errors import DependencyError, PyPdfError
 
 REQUEST = "JH Adhoc Request"
 USER_SIGNATURE = "JH User Signature"
@@ -83,18 +84,21 @@ class RowSigner:
 	def __init__(self, doc, row, user: str):
 		self.doc, self.row, self.user = doc, row, user
 
-	def sign(self, signature: str, placements) -> None:
+	def sign(self, signature: str, placements) -> list[dict]:
+		"""Record the signature; returns where it was placed."""
 		image = clean_signature(signature)
 		files = attached_files(self.doc.name)
+		placed = self._placements(placements, files)
 		signed_on = now_datetime()
 		self.row.update({
 			"signature": image,
 			"signed_on": signed_on,
 			"signed_ip": getattr(frappe.local, "request_ip", None) or "",
 			"signed_files": json.dumps([{k: f[k] for k in ("file", "file_name", "sha256")} for f in files]),
-			"signature_placements": json.dumps(self._placements(placements, files)),
+			"signature_placements": json.dumps(placed),
 		})
 		self.row.signature_hash = signature_hash(self.doc.name, self.row, files)
+		return placed
 
 	def _placements(self, placements, files: list[dict]) -> list[dict]:
 		if isinstance(placements, str):
@@ -133,12 +137,26 @@ def attached_files(request: str) -> list[dict]:
 			order_by="creation asc", pluck="name"):
 		file_doc = frappe.get_doc("File", name)
 		content = file_doc.get_content()
+		if isinstance(content, str):
+			content = content.encode()  # Frappe decodes text files such as CSV
 		info = {"file": name, "file_name": file_doc.file_name, "sha256": hashlib.sha256(content).hexdigest(),
 			"is_pdf": file_doc.file_name.lower().endswith(".pdf"), "pages": 0}
 		if info["is_pdf"]:
-			info["pages"] = len(PdfReader(io.BytesIO(content)).pages)
+			info["pages"] = pdf_pages(content)
 		out.append(info)
 	return out
+
+
+def pdf_pages(content: bytes) -> int:
+	"""Pages in a PDF; 0 when it cannot be opened (damaged or password protected)."""
+	try:
+		return len(PdfReader(io.BytesIO(content)).pages)
+	except (PyPdfError, DependencyError):
+		return 0
+
+
+def has_pdf_to_sign(request: str) -> bool:
+	return any(f["pages"] for f in attached_files(request))
 
 
 def signed_rows_for(doc, file: str) -> list:

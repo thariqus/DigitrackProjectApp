@@ -1,9 +1,205 @@
 # Copyright (c) 2026, Bytsolv and Contributors
 # See license.txt
 
-# import frappe
+import base64
+import io
+import json
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import frappe
 from frappe.tests.utils import FrappeTestCase
+from PIL import Image
+from pypdf import PdfWriter
+from werkzeug.datastructures import FileStorage
+
+from jh_digitrack.api import adhoc_approval, adhoc_attachment
+
+REQUESTER, FIRST, SECOND, THIRD = (f"adhoc.test{i}@example.com" for i in range(4))
+CODES = {user: f"ADHOCT{i}" for i, user in enumerate((REQUESTER, FIRST, SECOND, THIRD))}
+
+
+def pdf(password: str | None = None, width: int = 200) -> bytes:
+	writer = PdfWriter()
+	writer.add_blank_page(width, 200)
+	if password:
+		writer.encrypt(password)
+	out = io.BytesIO()
+	writer.write(out)
+	return out.getvalue()
+
+
+def signature() -> str:
+	out = io.BytesIO()
+	Image.new("RGB", (60, 20), "black").save(out, format="PNG")
+	return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+
+
+def upload(method, file_name: str, content: bytes, **kwargs):
+	request = SimpleNamespace(host="", files={"file": FileStorage(io.BytesIO(content), filename=file_name)})
+	with patch.object(frappe.local, "request", request, create=True):
+		return method(**kwargs)
 
 
 class TestJHAdhocRequest(FrappeTestCase):
-	pass
+	def setUp(self):
+		frappe.set_user("Administrator")
+		mail = patch("jh_digitrack.api.helpers.adhoc_notify.send_notification_email")
+		self.mail = mail.start()
+		self.addCleanup(mail.stop)
+		for user, code in CODES.items():
+			self.make_employee(user, code)
+		frappe.set_user(REQUESTER)
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+
+	def make_employee(self, user: str, code: str):
+		frappe.get_doc({
+			"doctype": "User", "email": user, "first_name": code, "send_welcome_email": 0, "user_type": "System User",
+		}).insert(ignore_permissions=True, ignore_if_duplicate=True)
+		employee = frappe.new_doc("JH User Master")
+		employee.update({"employee_code": code, "full_name": code, "email": user, "user": user, "active": 1})
+		employee.name = code
+		employee.db_insert()
+
+	def draft(self, file_name="contract.pdf", content=None) -> str:
+		return upload(adhoc_attachment.upload_draft, file_name, content or pdf())["name"]
+
+	def send(self, approvers=(FIRST, SECOND), signers=(), files=()):
+		return frappe._dict(adhoc_approval.create_request(
+			"Laptop", "Replacement", [CODES[a] for a in approvers],
+			signers=[CODES[s] for s in signers], files=list(files)))
+
+	def act_as(self, user, name, action="approve", **kwargs):
+		frappe.set_user(user)
+		return frappe._dict(adhoc_approval.act(name, action, **kwargs))
+
+	def sign_as(self, user, name, file):
+		place = [{"file": file, "page": 0, "x": 0.5, "y": 0.5, "w": 0.3, "h": 0.1}]
+		return self.act_as(user, name, signature=signature(), placements=json.dumps(place))
+
+	# Files through Frappe's own File API
+
+	def test_requester_cannot_change_request_file_directly(self):
+		file = self.draft()
+		self.send(files=[file])
+		self.assertRaises(frappe.PermissionError, frappe.delete_doc, "File", file)
+		for change in ({"is_private": 0}, {"attached_to_doctype": None, "attached_to_name": None}):
+			doc = frappe.get_doc("File", file)
+			doc.update(change)
+			self.assertRaises(frappe.PermissionError, doc.save)
+
+	def test_making_a_copy_public_does_not_expose_request_file(self):
+		self.send(files=[self.draft()])
+		copy = frappe.get_doc("File", self.draft())
+		copy.is_private = 0
+		self.assertRaises(frappe.PermissionError, copy.save)
+
+	def test_other_user_cannot_attach_to_request(self):
+		name = self.send().name
+		frappe.set_user(THIRD)
+		link = {"attached_to_doctype": "JH Adhoc Request", "attached_to_name": name}
+		new = frappe.get_doc({"doctype": "File", "file_name": "x.pdf", "is_private": 1, "content": pdf(), **link})
+		self.assertRaises(frappe.PermissionError, new.insert)
+		own = frappe.get_doc("File", self.draft())
+		own.update(link)
+		self.assertRaises(frappe.PermissionError, own.save)
+
+	def test_other_files_keep_frappe_rules(self):
+		file = self.draft()
+		frappe.delete_doc("File", file)
+		self.assertFalse(frappe.db.exists("File", file))
+
+	def test_cannot_send_someone_elses_draft(self):
+		file = self.draft()
+		frappe.set_user(THIRD)
+		self.assertRaises(frappe.PermissionError, self.send, files=[file])
+
+	# Signing
+
+	def test_signer_must_place_signature_on_a_pdf(self):
+		file = self.draft()
+		name = self.send(signers=[FIRST], files=[file]).name
+		with self.assertRaisesRegex(frappe.ValidationError, "Place your signature"):
+			self.act_as(FIRST, name, signature=signature(), placements="[]")
+		self.assertEqual(self.sign_as(FIRST, name, file).current_level, 2)
+
+	def test_can_sign_when_a_text_file_is_attached_too(self):
+		file = self.draft()
+		name = self.send(signers=[FIRST], files=[file, self.draft("prices.csv", b"item,price\npen,2\n")]).name
+		self.assertEqual(self.sign_as(FIRST, name, file).current_level, 2)
+
+	def test_signing_request_needs_a_pdf_and_is_not_announced_without_it(self):
+		self.assertRaisesRegex(frappe.ValidationError, "attach a PDF", self.send, signers=[FIRST])
+		word = self.draft("terms.docx", b"PK\x03\x04 not a pdf")
+		self.assertRaisesRegex(frappe.ValidationError, "attach a PDF", self.send, signers=[FIRST], files=[word])
+		self.mail.assert_not_called()
+
+	def test_added_approver_can_be_asked_to_sign(self):
+		name = self.send(files=[self.draft()]).name
+		detail = adhoc_approval.add_approvers(name, [CODES[THIRD]], signers=[CODES[THIRD]])
+		self.assertEqual([r["sign_required"] for r in detail["approvers"]], [0, 0, 1])
+
+	def test_added_signer_needs_a_pdf(self):
+		name = self.send().name
+		self.assertRaisesRegex(frappe.ValidationError, "attach a PDF", adhoc_approval.add_approvers,
+			name, [CODES[THIRD]], signers=[CODES[THIRD]])
+
+	def test_last_pdf_to_sign_cannot_be_removed(self):
+		file, word = self.draft(), self.draft("terms.docx", b"PK\x03\x04 not a pdf")
+		detail = self.send(signers=[FIRST], files=[file, word])
+		self.assertEqual({f.name: f.can_remove for f in detail.attachments}, {file: False, word: True})
+		self.assertRaises(frappe.ValidationError, adhoc_attachment.remove_attachment, detail.name, file)
+		adhoc_attachment.remove_attachment(detail.name, word)
+
+	def test_password_protected_pdf_is_refused(self):
+		self.assertRaisesRegex(frappe.ValidationError, "password", self.draft, content=pdf("secret"))
+
+	# Who may approve, and what they approved
+
+	def test_requester_cannot_approve_through_delegation(self):
+		frappe.get_doc({
+			"doctype": "JH Delegation", "delegator": FIRST, "delegate": REQUESTER,
+			"delegation_type": "Permanent", "status": "Active",
+		}).db_insert()
+		detail = self.send()
+		self.assertFalse(detail.can_act)
+		self.assertNotIn(detail.name, [r.name for r in adhoc_approval.get_participation()])
+		self.assertRaises(frappe.PermissionError, adhoc_approval.act, detail.name, "approve")
+
+	def test_other_delegate_can_still_approve(self):
+		frappe.get_doc({
+			"doctype": "JH Delegation", "delegator": FIRST, "delegate": THIRD,
+			"delegation_type": "Permanent", "status": "Active",
+		}).db_insert()
+		self.assertEqual(self.act_as(THIRD, self.send().name).current_level, 2)
+
+	def test_files_are_fixed_once_someone_approves(self):
+		file = self.draft()
+		name = self.send(files=[file]).name
+		self.assertTrue(adhoc_approval.get_request(name)["can_attach"])
+		self.act_as(FIRST, name)
+		frappe.set_user(REQUESTER)
+		self.assertRaises(frappe.PermissionError, upload, adhoc_attachment.upload_attachment, "b.pdf", pdf(), name=name)
+		self.assertRaises(frappe.PermissionError, adhoc_attachment.remove_attachment, name, file)
+
+	def test_current_approver_can_add_and_remove_own_file(self):
+		name = self.send().name
+		self.act_as(FIRST, name)
+		frappe.set_user(SECOND)
+		files = upload(adhoc_attachment.upload_attachment, "note.pdf", pdf(), name=name)
+		self.assertTrue(files[0].can_remove)
+		self.assertEqual(adhoc_attachment.remove_attachment(name, files[0].name), [])
+
+	def test_resubmit_opens_files_again(self):
+		file = self.draft()
+		name = self.send(files=[file]).name
+		self.act_as(FIRST, name)
+		self.act_as(SECOND, name, "reject", remarks="Wrong file")
+		frappe.set_user(REQUESTER)
+		new = self.draft("fixed.pdf", pdf(width=300))
+		detail = adhoc_approval.resubmit(name, "Laptop", "Fixed", files=[new])
+		self.assertEqual({f.name for f in detail["attachments"]}, {file, new})
+		self.assertEqual(len(adhoc_attachment.remove_attachment(name, file)), 1)

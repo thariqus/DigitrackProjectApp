@@ -27,6 +27,8 @@ interface RequestDetailProps {
 export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps) {
   const { data: request, isLoading, isError, error } = useAdhocRequest(name);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  /** null: follow the request, so a new approver signs when the others do. */
+  const [newMustSign, setNewMustSign] = useState<boolean | null>(null);
   const addApprovers = useAddApprovers();
   const removeApprover = useRemoveApprover();
   const cancel = useCancelRequest();
@@ -35,6 +37,9 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
   if (isError || !request) {
     return <p className="p-4 text-sm text-[#972e26]">{errorMessage(error, "Could not open this request.")}</p>;
   }
+
+  const canAskToSign = request.attachments.some((a) => a.pages > 0);
+  const mustSign = canAskToSign && (newMustSign ?? !!request.signature_required);
 
   const fail = (fallback: string) => (e: unknown) => toast.error(errorMessage(e, fallback));
   const downloadPdf = () => downloadRequestPdf(name).catch(fail("Could not create the PDF."));
@@ -74,6 +79,9 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
           </section>
 
           <AttachmentList name={request.name} attachments={request.attachments} canAttach={request.can_attach} />
+          {request.is_requester && request.status === "Pending" && !request.can_attach && (
+            <p className="text-xs text-muted-foreground">Files are locked because an approver has already approved.</p>
+          )}
 
           {request.can_act && <ActBox request={request} />}
           {!!request.signature_required && !request.can_act && request.status === "Pending" && (
@@ -87,13 +95,19 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
               <h3 className="text-sm font-semibold">Approvers</h3>
               {!!request.sort_by_hierarchy && <span className="text-xs text-muted-foreground">sorted by hierarchy</span>}
               {request.can_add_approvers && (
-                <div className="ml-auto">
+                <div className="ml-auto flex items-center gap-3">
+                  {canAskToSign && (
+                    <label className="flex items-center gap-1.5 text-xs">
+                      <input type="checkbox" className="accent-[#972e26]" checked={mustSign} onChange={(e) => setNewMustSign(e.target.checked)} />
+                      Must sign
+                    </label>
+                  )}
                   <ApproverPicker
                     label="Add level"
                     exclude={request.approvers.map((a) => a.approver)}
                     disabled={addApprovers.isPending}
                     onPick={(e) => addApprovers.mutate(
-                      { name, approvers: [e.name] },
+                      { name, approvers: [e.name], signers: mustSign ? [e.name] : [] },
                       { onSuccess: () => toast.success(`${e.full_name} added.`), onError: fail("Could not add the approver.") },
                     )}
                   />

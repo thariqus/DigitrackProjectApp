@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Send, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -9,7 +9,7 @@ import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/comp
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { uploadAttachments, useCreateRequest, useResubmitRequest } from "@/hooks/adhoc";
+import { uploadDraft, useCreateRequest, useResubmitRequest } from "@/hooks/adhoc";
 import type { AdhocRequest, AdhocTemplate, RequestInput } from "@/types/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
@@ -77,12 +77,12 @@ const toInput = (v: FormValues): RequestInput => ({
   signers: v.signing ? v.approvers.filter((a) => a.sign).map((a) => a.employee) : [],
 });
 
-function problemOf(v: FormValues, fileCount: number) {
+function problemOf(v: FormValues, pdfCount: number) {
   if (!v.subject.trim()) return "Enter a subject.";
   if (!v.description.trim()) return "Describe the request.";
   if (v.hasAmount && !(Number(v.amount) > 0)) return "Enter an amount greater than zero.";
   if (!v.approvers.length) return "Add at least one approver.";
-  if (v.signing && !fileCount) return "Approvers must sign: attach the documents they should sign.";
+  if (v.signing && !pdfCount) return "Approvers must sign: attach a PDF for them to sign.";
   if (v.signing && !v.approvers.some((a) => a.sign)) return "Mark at least one approver with the pen, or turn off Approvers must sign.";
   return null;
 }
@@ -106,7 +106,9 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
       return { ...v, approvers: next.map((a) => (known.has(a.employee) ? a : { ...a, sign: v.signing })) };
     });
   // Files already on a resubmitted request count too.
-  const fileCount = files.length + (request?.attachments.length ?? 0);
+  const pdfCount = files.filter((f) => f.name.toLowerCase().endsWith(".pdf")).length + (request?.attachments.filter((a) => a.pages > 0).length ?? 0);
+  // Uploaded files, so sending again after an error does not upload them twice.
+  const uploaded = useRef(new Map<File, string>());
   // On a resubmit, whoever approved or rejected in the last round stays on the request.
   const actedApprovers = (request?.approvers ?? [])
     .filter((a) => a.status === "Approved" || a.status === "Rejected")
@@ -117,6 +119,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
     if (!open) return;
     setValues(request ? fromRequest(request) : BLANK);
     setFiles([]);
+    uploaded.current.clear();
     setTemplate("");
   }, [open, request]);
 
@@ -128,22 +131,35 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
     }
   };
 
-  const finish = async (saved: AdhocRequest) => {
-    if (files.length) {
-      setUploading(true);
-      const failed = await uploadAttachments(saved.name, files);
+  /** Uploads the files before the request is sent, so it never reaches an approver without them. */
+  const uploadFiles = async () => {
+    setUploading(true);
+    try {
+      for (const file of files) {
+        if (!uploaded.current.has(file)) uploaded.current.set(file, await uploadDraft(file));
+      }
+      return files.map((file) => uploaded.current.get(file)!);
+    } finally {
       setUploading(false);
-      failed.forEach((f) => toast.error(f));
     }
+  };
+
+  const finish = (saved: AdhocRequest) => {
     toast.success(request ? `${saved.name} resubmitted.` : `${saved.name} sent to ${saved.approvers[0]?.approver_name}.`);
     onSaved(saved.name);
     onOpenChange(false);
   };
 
-  const submit = () => {
-    const problem = problemOf(values, fileCount);
+  const submit = async () => {
+    const problem = problemOf(values, pdfCount);
     if (problem) return toast.error(problem);
-    const input = toInput(values);
+    let uploads: string[];
+    try {
+      uploads = await uploadFiles();
+    } catch (e) {
+      return toast.error(`${(e as Error).message} The request was not sent.`);
+    }
+    const input = { ...toInput(values), files: uploads };
     const handlers = { onSuccess: finish, onError: (e: unknown) => toast.error(errorMessage(e, "Could not send the request.")) };
     if (request) resubmit.mutate({ name: request.name, input }, handlers);
     else create.mutate(input, handlers);
@@ -201,10 +217,10 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
                 Approvers must sign
               </label>
               {values.signing && (
-                <p className={cn("text-xs", fileCount ? "text-muted-foreground" : "text-[#972e26]")}>
-                  {fileCount
-                    ? "Approvers marked with the pen review the attachments and sign them to approve."
-                    : "Attach the documents to be signed. The request cannot be sent without them."}
+                <p className={cn("text-xs", pdfCount ? "text-muted-foreground" : "text-[#972e26]")}>
+                  {pdfCount
+                    ? "Approvers marked with the pen review the attachments and sign a PDF to approve."
+                    : "Attach the PDF to be signed. The request cannot be sent without it."}
                 </p>
               )}
             </div>

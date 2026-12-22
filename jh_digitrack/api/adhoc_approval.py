@@ -14,7 +14,7 @@ from frappe.utils import cint, flt
 
 from jh_digitrack.api.adhoc_approval_export import build_workbook
 from jh_digitrack.api.adhoc_approval_pdf import build_pdf
-from jh_digitrack.api.adhoc_attachment import list_attachments
+from jh_digitrack.api.adhoc_attachment import attach_drafts, list_attachments
 from jh_digitrack.api.helpers.adhoc_flow import REQUEST, USER_MASTER, AdhocFlow, employee_of
 from jh_digitrack.api.helpers.adhoc_notify import notify_after_change, snapshot
 from jh_digitrack.api.helpers.org_hierarchy import OrgHierarchy
@@ -85,7 +85,8 @@ def get_request(name: str):
 
 @frappe.whitelist(methods=["POST"])
 def create_request(subject: str, description: str, approvers, has_amount=0, amount=None,
-		currency=None, sort_by_hierarchy=0, signers=None):
+		currency=None, sort_by_hierarchy=0, signers=None, files=None):
+	"""Files are uploaded first (upload_draft) and attached here, so a request never goes out without them."""
 	_require_login()
 	me = employee_of(frappe.session.user)
 	if not me:
@@ -101,6 +102,8 @@ def create_request(subject: str, description: str, approvers, has_amount=0, amou
 	flow = AdhocFlow(doc)
 	flow.start(_ordered(_parse_list(approvers), doc.sort_by_hierarchy), _parse_list(signers) if signers else [])
 	doc.insert(ignore_permissions=True)
+	attach_drafts(flow, _parse_list(files) if files else [])
+	flow.require_pdf_to_sign()
 	notify_after_change(doc, None)
 	return _detail(flow)
 
@@ -116,8 +119,8 @@ def act(name: str, action: str, remarks: str | None = None, signature: str | Non
 
 
 @frappe.whitelist(methods=["POST"])
-def add_approvers(name: str, approvers):
-	return _change(name, lambda flow: flow.add_approvers(_parse_list(approvers)))
+def add_approvers(name: str, approvers, signers=None):
+	return _change(name, lambda flow: flow.add_approvers(_parse_list(approvers), _parse_list(signers) if signers else []))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -127,7 +130,7 @@ def remove_approver(name: str, row_name: str):
 
 @frappe.whitelist(methods=["POST"])
 def resubmit(name: str, subject: str, description: str, has_amount=0, amount=None, currency=None,
-		approvers=None, sort_by_hierarchy=None, signers=None):
+		approvers=None, sort_by_hierarchy=None, signers=None, files=None):
 	def run(flow):
 		changes = _content(subject, description, has_amount, amount, currency)
 		if sort_by_hierarchy is not None:
@@ -135,6 +138,8 @@ def resubmit(name: str, subject: str, description: str, has_amount=0, amount=Non
 		new_list = _parse_list(approvers) if approvers else None
 		flow.resubmit(changes, _ordered(new_list, changes.get("sort_by_hierarchy")) if new_list else None,
 			_parse_list(signers) if signers is not None else None)
+		attach_drafts(flow, _parse_list(files) if files else [])
+		flow.require_pdf_to_sign()
 
 	return _change(name, run)
 
@@ -288,7 +293,9 @@ def _participation_rows(scope: str) -> list:
 		rows += _approver_rows({"approver_user": delegator, "parent": request}, scope)
 	for r in rows:
 		r.on_behalf_of = r.approver_name if r.approver_user != me else ""
-	return rows
+	# A delegation never lets me act on my own request, so it is not waiting for me.
+	mine = set(frappe.get_all(REQUEST, filters={"requester_user": me, "name": ["in", [r.parent for r in rows] or [""]]}, pluck="name"))
+	return [r for r in rows if r.parent not in mine]
 
 
 def _approver_rows(filters: dict, scope: str) -> list:
@@ -370,9 +377,9 @@ def _parse_list(value) -> list[str]:
 		try:
 			value = json.loads(value)
 		except ValueError:
-			frappe.throw(_("Approvers must be a list."))
+			frappe.throw(_("The value must be a list."))
 	if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
-		frappe.throw(_("Approvers must be a list of employee codes."))
+		frappe.throw(_("The value must be a list of names."))
 	return value
 
 

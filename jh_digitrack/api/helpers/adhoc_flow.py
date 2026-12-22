@@ -10,7 +10,11 @@ Rules
   request is Pending. The requester can remove an approver who has not acted yet.
 - With "sort by hierarchy", approvers who have not acted yet are ordered by the reporting
   hierarchy: most junior first, most senior last.
-- Someone who holds an active JH Delegation from the approver can act for them.
+- Someone who holds an active JH Delegation from the approver can act for them, except the
+  requester: nobody approves their own request.
+- Files are fixed once someone approves. Only the approver whose turn it is can still add one;
+  to change the rest, the request is rejected and resubmitted.
+- An approver who must sign places their signature on at least one attached PDF.
 """
 
 import frappe
@@ -18,7 +22,7 @@ from frappe import _
 from frappe.utils import now_datetime
 
 from jh_digitrack.api.helpers.delegation import resolve_effective_user
-from jh_digitrack.api.helpers.adhoc_signature import RowSigner
+from jh_digitrack.api.helpers.adhoc_signature import RowSigner, has_pdf_to_sign
 from jh_digitrack.api.helpers.org_hierarchy import OrgHierarchy
 
 REQUEST = "JH Adhoc Request"
@@ -52,12 +56,13 @@ class AdhocFlow:
 		row = self._require_turn()
 		if row.sign_required and not signature:
 			frappe.throw(_("You must sign this request to approve it."))
-		if row.sign_required and not frappe.db.exists(
-				"File", {"attached_to_doctype": self.doc.doctype, "attached_to_name": self.doc.name}):
-			frappe.throw(_("There is no document to sign. Ask the requester to attach it."))
+		if row.sign_required and not has_pdf_to_sign(self.doc.name):
+			frappe.throw(_("There is no PDF to sign. Ask the requester to attach one, or reject the request so they can add it."))
 		self._close_row(row, "Approved", remarks)
 		if signature:
-			RowSigner(self.doc, row, self.user).sign(signature, placements)
+			placed = RowSigner(self.doc, row, self.user).sign(signature, placements)
+			if row.sign_required and not placed:
+				frappe.throw(_("Place your signature on at least one PDF to approve."))
 		self._log("Approved", row.level, remarks, on_behalf_of=row)
 		next_row = self._next_waiting(row.level)
 		if next_row:
@@ -79,12 +84,16 @@ class AdhocFlow:
 		self.doc.current_level = 0
 		self._save()
 
-	def add_approvers(self, approvers: list[str]):
+	def add_approvers(self, approvers: list[str], signers: list[str] | None = None):
 		if self.doc.status != "Pending":
 			frappe.throw(_("Approvers can be added only while the request is pending."))
 		if not (self.is_requester() or self._my_turn_row()):
 			frappe.throw(_("Only the requester or the approver whose turn it is can add approvers."), frappe.PermissionError)
-		for row in self._append_approvers(approvers):
+		added = self._append_approvers(approvers)
+		self._mark_signers(added, signers or [])
+		if signers:
+			self.require_pdf_to_sign()
+		for row in added:
 			self._log("Approver Added", row.level, row.approver_name)
 		self._resort_open_rows()
 		self._save()
@@ -136,6 +145,10 @@ class AdhocFlow:
 		self._open_level(1)
 		self._save()
 
+	def require_pdf_to_sign(self):
+		if self.has_signers_left() and not has_pdf_to_sign(self.doc.name):
+			frappe.throw(_("Approvers must sign: attach a PDF for them to sign."))
+
 	def record_attachment(self, action: str, file_name: str):
 		"""Log an attachment change in the history; the File itself is saved by the caller."""
 		self._log(action, self.doc.current_level or 0, file_name)
@@ -172,15 +185,24 @@ class AdhocFlow:
 		return self.doc.status == "Pending" and bool(self._my_turn_row())
 
 	def can_attach(self) -> bool:
-		"""The requester while the request is open or rejected; the approver whose turn it is."""
+		"""The requester until someone approves, or after a rejection; the approver whose turn it is."""
 		if self.doc.status == "Rejected":
 			return self.is_requester()
-		return self.doc.status == "Pending" and (self.is_requester() or bool(self._my_turn_row()))
+		if self.doc.status != "Pending":
+			return False
+		if self.is_requester():
+			return not any(r.status == "Approved" for r in self.doc.approvers)
+		return bool(self._my_turn_row())
+
+	def has_signers_left(self) -> bool:
+		return any(r.sign_required and r.status in OPEN_ROW for r in self.doc.approvers)
 
 	def _my_turn_row(self):
 		return next((r for r in self.doc.approvers if r.status == "Pending" and self._acts_for(r)), None)
 
 	def _acts_for(self, row) -> bool:
+		if self.is_requester():
+			return False  # a delegation must not let someone approve their own request
 		if row.approver_user == self.user:
 			return True
 		return resolve_effective_user(self.user, row.approver_user, self.doc)
@@ -224,11 +246,13 @@ class AdhocFlow:
 		return added
 
 	def _set_signers(self, signers: list[str]):
-		"""Mark who must sign; anyone else approves without a signature."""
-		unknown = set(signers) - {r.approver for r in self.doc.approvers}
-		if unknown:
+		self._mark_signers(self.doc.approvers, signers)
+
+	def _mark_signers(self, rows: list, signers: list[str]):
+		"""Mark who of these must sign; the others approve without a signature."""
+		if set(signers) - {r.approver for r in rows}:
 			frappe.throw(_("Only approvers on the request can be asked to sign."))
-		for row in self.doc.approvers:
+		for row in rows:
 			row.sign_required = int(row.approver in signers)
 
 	def _require_acted_kept(self, approvers: list[str]):

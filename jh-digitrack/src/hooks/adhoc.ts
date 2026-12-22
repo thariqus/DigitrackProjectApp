@@ -13,6 +13,7 @@ import type {
   OrderedApprover,
   ParticipationScope,
   RequestInput,
+  RequestSubmission,
 } from "@/types/adhoc";
 
 const API = "jh_digitrack.api.adhoc_approval";
@@ -86,6 +87,8 @@ const toPayload = (input: RequestInput) => ({
   signers: JSON.stringify(input.signers),
 });
 
+const toSubmission = ({ files, ...input }: RequestSubmission) => ({ ...toPayload(input), files: JSON.stringify(files) });
+
 /** Every change returns the fresh request; store it and refresh the lists and counts. */
 function useRequestMutation<V>(run: (vars: V) => Promise<AdhocRequest>) {
   const queryClient = useQueryClient();
@@ -99,11 +102,11 @@ function useRequestMutation<V>(run: (vars: V) => Promise<AdhocRequest>) {
 }
 
 export const useCreateRequest = () =>
-  useRequestMutation((input: RequestInput) => post("create_request", toPayload(input)));
+  useRequestMutation((input: RequestSubmission) => post("create_request", toSubmission(input)));
 
 export const useResubmitRequest = () =>
-  useRequestMutation(({ name, input }: { name: string; input: RequestInput }) =>
-    post("resubmit", { name, ...toPayload(input) }),
+  useRequestMutation(({ name, input }: { name: string; input: RequestSubmission }) =>
+    post("resubmit", { name, ...toSubmission(input) }),
   );
 
 interface ActVars {
@@ -126,8 +129,8 @@ export const useActOnRequest = () =>
   );
 
 export const useAddApprovers = () =>
-  useRequestMutation(({ name, approvers }: { name: string; approvers: string[] }) =>
-    post("add_approvers", { name, approvers: JSON.stringify(approvers) }),
+  useRequestMutation(({ name, approvers, signers }: { name: string; approvers: string[]; signers: string[] }) =>
+    post("add_approvers", { name, approvers: JSON.stringify(approvers), signers: JSON.stringify(signers) }),
   );
 
 export const useRemoveApprover = () =>
@@ -165,13 +168,13 @@ export function attachmentProblem(file: File): string | null {
   return null;
 }
 
-/** Uploads one file to a request; the server runs the type, content and size checks. */
-export async function uploadAttachment(name: string, file: File) {
+/** Uploads one file; the server runs the type, content and size checks. */
+async function uploadFile<T>(method: string, file: File, params: Record<string, string> = {}) {
   const body = new FormData();
-  body.append("name", name);
+  Object.entries(params).forEach(([key, value]) => body.append(key, value));
   body.append("file", file, file.name);
   const csrf = (window as unknown as { csrf_token?: string }).csrf_token;
-  const res = await fetch(`/api/method/${FILES_API}.upload_attachment`, {
+  const res = await fetch(`/api/method/${FILES_API}.${method}`, {
     method: "POST",
     body,
     credentials: "include",
@@ -179,8 +182,14 @@ export async function uploadAttachment(name: string, file: File) {
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(serverMessage(data) || `Could not attach ${file.name}.`);
-  return data.message as AdhocAttachment[];
+  return data.message as T;
 }
+
+export const uploadAttachment = (name: string, file: File) =>
+  uploadFile<AdhocAttachment[]>("upload_attachment", file, { name });
+
+/** Uploads a file for a request that is not sent yet; returns the File name to send with it. */
+export const uploadDraft = async (file: File) => (await uploadFile<{ name: string }>("upload_draft", file)).name;
 
 /** Uploads each file in turn; returns the names that failed with their reasons. */
 export async function uploadAttachments(name: string, files: File[]) {

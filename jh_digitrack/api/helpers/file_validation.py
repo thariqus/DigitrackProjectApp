@@ -254,7 +254,7 @@ def validate_uploaded_file(file_doc):
             )
 
     if file_doc.attached_to_doctype == "JH Adhoc Request":
-        _validate_adhoc_attachment(file_doc, filename)
+        validate_adhoc_attachment(file_doc, filename)
 
     # Check if extension is allowed
     is_allowed, ext = is_extension_allowed(filename)
@@ -359,7 +359,7 @@ def validate_attachment_field(file_url, filename=None):
             )
 
 
-def _validate_adhoc_attachment(file_doc, filename):
+def validate_adhoc_attachment(file_doc, filename):
     if get_file_extension(filename) not in ADHOC_REQUEST_EXTENSIONS:
         frappe.throw(
             _("Attachments must be PDF, Word, Excel, CSV, PowerPoint, PNG or JPEG files."),

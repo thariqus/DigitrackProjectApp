@@ -96,6 +96,11 @@ export interface RequestInput {
   signers: string[];
 }
 
+/** A request to send, with its files already uploaded (File names). */
+export interface RequestSubmission extends RequestInput {
+  files: string[];
+}
+
 export type ParticipationScope = "pending" | "all";
 
 export interface AdhocAttachment {
