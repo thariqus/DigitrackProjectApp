@@ -14,6 +14,9 @@ export function SignatureCaption({ lines }: { lines: string[] }) {
   );
 }
 
+/** Who wrote a comment: its first line, on screen and on the signed copy. */
+export const CommentAuthor = ({ name }: { name: string }) => <div className="break-words font-semibold text-[#972e26]">{name}</div>;
+
 export const captionOf = (name: string, employee: string, signedOn: string) => [name, `Emp ID: ${employee}`, signedOn];
 
 const boxes = <T extends { file: string; page: number }>(value: string | null, file: string, page: number): T[] =>
@@ -30,9 +33,10 @@ export function PageStamps({ approvers, file, page }: { approvers: AdhocApprover
         </div>
       ))}
       {boxes<PageComment>(a.signature_comments, file, page).map((c, i) => (
-        <div key={i} title={`Comment by ${a.approver_name}`}
+        <div key={i}
           className={`absolute whitespace-pre-wrap break-words border border-amber-300 bg-amber-50 p-[0.75cqmin] text-slate-900 ${COMMENT_TEXT}`}
           style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%` }}>
+          <CommentAuthor name={a.approver_name} />
           {c.text}
         </div>
       ))}

@@ -4,19 +4,33 @@
 import base64
 import io
 import json
+import zipfile
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
+from openpyxl import Workbook
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 from werkzeug.datastructures import FileStorage
 
-from jh_digitrack.api import adhoc_approval, adhoc_attachment, adhoc_signature
+from jh_digitrack.api import adhoc_approval, adhoc_attachment, adhoc_signature, adhoc_template
+from jh_digitrack.patches import adhoc_parallel_to_levels
 
-REQUESTER, FIRST, SECOND, THIRD = (f"adhoc.test{i}@example.com" for i in range(4))
-CODES = {user: f"ADHOCT{i}" for i, user in enumerate((REQUESTER, FIRST, SECOND, THIRD))}
+REQUESTER, FIRST, SECOND, THIRD, FOURTH = USERS = [f"adhoc.test{i}@example.com" for i in range(5)]
+CODES = {user: f"ADHOCT{i}" for i, user in enumerate(USERS)}
+ONE_BY_ONE = ((FIRST,), (SECOND,))
+TOGETHER = ((FIRST, SECOND),)
+# Level 1 = A and B, level 2 = C, level 3 = D.
+MIXED = ((FIRST, SECOND), (THIRD,), (FOURTH,))
+
+
+def as_levels(groups, signers=(), names=()) -> list[dict]:
+	return [
+		{"name": names[i] if i < len(names) else "", "approvers": [{"employee": CODES[u], "sign": u in signers} for u in group]}
+		for i, group in enumerate(groups)
+	]
 
 
 def pdf(password: str | None = None, width: int = 200) -> bytes:
@@ -26,6 +40,33 @@ def pdf(password: str | None = None, width: int = 200) -> bytes:
 		writer.encrypt(password)
 	out = io.BytesIO()
 	writer.write(out)
+	return out.getvalue()
+
+
+def docx(text: str) -> bytes:
+	"""A minimal Word file with one paragraph."""
+	parts = {
+		"[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+			'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+			'<Default Extension="xml" ContentType="application/xml"/>'
+			'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+		"_rels/.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+			'<Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+		"word/document.xml": '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+			f'<w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>',
+	}
+	out = io.BytesIO()
+	with zipfile.ZipFile(out, "w") as z:
+		for name, xml in parts.items():
+			z.writestr(name, xml)
+	return out.getvalue()
+
+
+def xlsx(text: str) -> bytes:
+	book = Workbook()
+	book.active["A1"] = text
+	out = io.BytesIO()
+	book.save(out)
 	return out.getvalue()
 
 
@@ -67,10 +108,9 @@ class TestJHAdhocRequest(FrappeTestCase):
 	def draft(self, file_name="contract.pdf", content=None) -> str:
 		return upload(adhoc_attachment.upload_draft, file_name, content or pdf())["name"]
 
-	def send(self, approvers=(FIRST, SECOND), signers=(), files=(), mode="Sequential"):
+	def send(self, levels=ONE_BY_ONE, signers=(), files=(), names=()):
 		return frappe._dict(adhoc_approval.create_request(
-			"Laptop", "Replacement", [CODES[a] for a in approvers],
-			signers=[CODES[s] for s in signers], files=list(files), approval_mode=mode))
+			"Laptop", "Replacement", as_levels(levels, signers, names), files=list(files)))
 
 	def act_as(self, user, name, action="approve", **kwargs):
 		frappe.set_user(user)
@@ -154,6 +194,32 @@ class TestJHAdhocRequest(FrappeTestCase):
 		self.assertRaisesRegex(frappe.ValidationError, "none that opens", adhoc_approval.add_approvers,
 			name, [CODES[THIRD]], signers=[CODES[THIRD]])
 
+	def set_must_sign(self, detail, index: int, must_sign: int):
+		return adhoc_approval.set_must_sign(detail["name"], detail["approvers"][index]["name"], must_sign)
+
+	def test_requester_can_change_who_must_sign(self):
+		detail = self.send(signers=[FIRST], files=[self.draft()])
+		self.set_must_sign(detail, 1, 1)
+		changed = self.set_must_sign(detail, 0, 0)
+		self.assertEqual([r["sign_required"] for r in changed["approvers"]], [0, 1])
+		self.assertEqual([r["action"] for r in changed["logs"]][-2:], ["Signature Requested", "Signature Waived"])
+		self.assertEqual(self.act_as(FIRST, detail.name).current_level, 2)
+		self.assertRaisesRegex(frappe.ValidationError, "must sign", self.act_as, SECOND, detail.name)
+
+	def test_approver_cannot_change_who_must_sign(self):
+		detail = self.send(signers=[FIRST], files=[self.draft()])
+		frappe.set_user(FIRST)
+		self.assertRaises(frappe.PermissionError, self.set_must_sign, detail, 0, 0)
+
+	def test_must_sign_is_fixed_once_the_approver_acted(self):
+		detail = self.send(files=[self.draft()])
+		self.act_as(FIRST, detail.name)
+		frappe.set_user(REQUESTER)
+		self.assertRaisesRegex(frappe.ValidationError, "already approved", self.set_must_sign, detail, 0, 1)
+
+	def test_asking_to_sign_later_needs_a_pdf(self):
+		self.assertRaisesRegex(frappe.ValidationError, "none that opens", self.set_must_sign, self.send(), 0, 1)
+
 	def test_last_pdf_to_sign_cannot_be_removed(self):
 		file, word = self.draft(), self.draft("terms.docx", b"PK\x03\x04 not a pdf")
 		detail = self.send(signers=[FIRST], files=[file, word])
@@ -211,10 +277,10 @@ class TestJHAdhocRequest(FrappeTestCase):
 		self.assertEqual({f.name for f in detail["attachments"]}, {file, new})
 		self.assertEqual(len(adhoc_attachment.remove_attachment(name, file)), 1)
 
-	# Parallel approval
+	# Levels
 
 	def test_parallel_asks_everyone_at_once_and_needs_all(self):
-		detail = self.send(mode="Parallel")
+		detail = self.send(TOGETHER)
 		self.assertEqual(self.statuses(detail), ["Pending", "Pending"])
 		self.assertEqual(self.mailed(), [{FIRST, SECOND}])
 		detail = self.act_as(SECOND, detail.name)
@@ -229,25 +295,115 @@ class TestJHAdhocRequest(FrappeTestCase):
 		self.assertEqual(self.mailed(), [{FIRST}, {SECOND}])
 
 	def test_one_rejection_closes_a_parallel_round(self):
-		name = self.send(mode="Parallel").name
+		name = self.send(TOGETHER).name
 		detail = self.act_as(SECOND, name, "reject", remarks="No budget")
 		self.assertEqual((detail.status, self.statuses(detail)), ("Rejected", ["Waiting", "Rejected"]))
 		frappe.set_user(FIRST)
 		self.assertEqual(adhoc_approval.get_participation(), [])
 		self.assertRaises(frappe.ValidationError, adhoc_approval.act, name, "approve")
 		frappe.set_user(REQUESTER)
-		again = adhoc_approval.resubmit(name, "Laptop", "Cheaper", approvers=[CODES[FIRST], CODES[SECOND]])
+		again = adhoc_approval.resubmit(name, "Laptop", "Cheaper", levels=as_levels(TOGETHER))
 		self.assertEqual(self.statuses(again), ["Pending", "Pending"])
 
 	def test_parallel_added_and_removed_approvers(self):
-		name = self.send(mode="Parallel").name
-		detail = adhoc_approval.add_approvers(name, [CODES[THIRD]])
+		name = self.send(TOGETHER).name
+		detail = adhoc_approval.add_approvers(name, [CODES[THIRD]], level=1)
 		self.assertEqual(self.statuses(detail), ["Pending"] * 3)
 		detail = adhoc_approval.remove_approver(name, detail["approvers"][0]["name"])
 		self.assertEqual(self.statuses(detail), ["Pending"] * 2)
 
-	def test_unknown_mode_is_refused(self):
-		self.assertRaises(frappe.ValidationError, self.send, mode="Random")
+	def levels(self, detail) -> list[int]:
+		return [r["level"] for r in detail["approvers"]]
+
+	def requester_mail(self) -> list[str]:
+		return [c.args[2].split(":")[0] for c in self.mail.call_args_list if c.args[1] == REQUESTER]
+
+	def test_next_level_waits_for_everyone_in_the_level(self):
+		detail = self.send(MIXED)
+		self.assertEqual((self.levels(detail), self.statuses(detail)), ([1, 1, 2, 3], ["Pending", "Pending", "Waiting", "Waiting"]))
+		detail = self.act_as(FIRST, detail.name)
+		self.assertEqual((detail.current_level, self.statuses(detail)), (1, ["Approved", "Pending", "Waiting", "Waiting"]))
+		self.assertEqual((self.mailed(), self.requester_mail()), ([{FIRST, SECOND}], []))
+		detail = self.act_as(SECOND, detail.name)
+		self.assertEqual((detail.current_level, self.statuses(detail)), (2, ["Approved", "Approved", "Pending", "Waiting"]))
+		self.assertEqual((self.mailed()[-1], self.requester_mail()), ({THIRD}, ["Level 1 approved"]))
+		self.act_as(THIRD, detail.name)
+		self.assertEqual(self.act_as(FOURTH, detail.name).status, "Approved")
+
+	def test_later_level_cannot_see_the_request_yet(self):
+		name = self.send(MIXED).name
+		frappe.set_user(THIRD)
+		self.assertEqual(adhoc_approval.get_participation("all"), [])
+		self.assertRaises(frappe.PermissionError, adhoc_approval.get_request, name)
+		self.assertRaises(frappe.PermissionError, adhoc_approval.act, name, "approve")
+		self.assertFalse(frappe.has_permission("JH Adhoc Request", "read", name))
+		self.act_as(FIRST, name)
+		self.act_as(SECOND, name)
+		frappe.set_user(THIRD)
+		self.assertEqual([r.name for r in adhoc_approval.get_participation("all")], [name])
+		self.assertTrue(adhoc_approval.get_request(name)["can_act"])
+
+	def test_rejection_in_a_level_rejects_and_can_be_resubmitted(self):
+		name = self.send(MIXED).name
+		self.act_as(FIRST, name)
+		self.assertEqual(self.act_as(SECOND, name, "reject", remarks="No").status, "Rejected")
+		frappe.set_user(REQUESTER)
+		again = adhoc_approval.resubmit(name, "Laptop", "Cheaper", levels=as_levels(((FIRST,), (SECOND, THIRD))))
+		self.assertEqual((self.levels(again), self.statuses(again)), ([1, 2, 2], ["Pending", "Waiting", "Waiting"]))
+
+	def test_removing_the_last_one_to_act_in_a_level_opens_the_next(self):
+		name = self.send(MIXED).name
+		detail = self.act_as(FIRST, name)
+		frappe.set_user(REQUESTER)
+		detail = adhoc_approval.remove_approver(name, detail["approvers"][1]["name"])
+		self.assertEqual((self.levels(detail), self.statuses(detail)), ([1, 2, 3], ["Approved", "Pending", "Waiting"]))
+		self.assertEqual(self.mailed()[-1], {THIRD})
+
+	def test_add_to_a_level_or_as_a_new_one(self):
+		name = self.send(ONE_BY_ONE).name
+		detail = adhoc_approval.add_approvers(name, [CODES[THIRD]], level=2)
+		self.assertEqual(self.levels(detail), [1, 2, 2])
+		detail = adhoc_approval.add_approvers(name, [CODES[FOURTH]], level_name="Legal")
+		self.assertEqual((self.levels(detail), detail["approvers"][3]["level_name"]), ([1, 2, 2, 3], "Legal"))
+		self.act_as(FIRST, name)
+		frappe.set_user(SECOND)
+		self.assertRaisesRegex(frappe.ValidationError, "finished", adhoc_approval.add_approvers, name, [CODES[FIRST]], level=1)
+
+	def test_remove_a_level(self):
+		name = self.send(MIXED).name
+		detail = adhoc_approval.remove_level(name, 2)
+		self.assertEqual(self.levels(detail), [1, 1, 2])
+		self.act_as(FIRST, name)
+		frappe.set_user(REQUESTER)
+		self.assertRaisesRegex(frappe.ValidationError, "already acted", adhoc_approval.remove_level, name, 1)
+
+	def test_level_names_and_signing_for_a_whole_level(self):
+		detail = self.send(MIXED, files=[self.draft()], names=("Finance", "Legal"))
+		self.assertEqual([r["level_name"] for r in detail.approvers], ["Finance", "Finance", "Legal", ""])
+		detail = adhoc_approval.set_must_sign(detail.name, must_sign=1, level=1)
+		self.assertEqual([r["sign_required"] for r in detail["approvers"]], [1, 1, 0, 0])
+		detail = adhoc_approval.rename_level(detail["name"], 1, "Accounts")
+		self.assertEqual([r["level_name"] for r in detail["approvers"]][:2], ["Accounts", "Accounts"])
+		frappe.set_user(FIRST)
+		self.assertRaises(frappe.PermissionError, adhoc_approval.rename_level, detail["name"], 1, "Mine")
+
+	def test_bad_levels_are_refused(self):
+		person = {"employee": CODES[FIRST]}
+		for levels in ([], "x", [{"approvers": []}], [{"approvers": ["x"]}], [{"name": "n" * 61, "approvers": [person]}],
+			[{"approvers": [person]}, {"approvers": [person]}]):
+			self.assertRaises(frappe.ValidationError, adhoc_approval.create_request, "Laptop", "New", levels)
+
+	def test_template_keeps_the_levels(self):
+		saved = adhoc_template.save_template("Test levels", as_levels(MIXED, (THIRD,), ("Finance",)))
+		self.assertEqual([(l["name"], [a["employee"] for a in l["approvers"]]) for l in saved["levels"]],
+			[("Finance", [CODES[FIRST], CODES[SECOND]]), ("", [CODES[THIRD]]), ("", [CODES[FOURTH]])])
+		self.assertTrue(saved["levels"][1]["approvers"][0]["sign"])
+
+	def test_old_all_together_requests_become_one_level(self):
+		name = self.send(ONE_BY_ONE).name
+		frappe.db.set_value("JH Adhoc Request", name, "approval_mode", "Parallel")
+		adhoc_parallel_to_levels.execute()
+		self.assertEqual(self.levels(adhoc_approval.get_request(name)), [1, 1])
 
 	# Reassign
 
@@ -297,3 +453,24 @@ class TestJHAdhocRequest(FrappeTestCase):
 		good = {"file": file, "page": 0, "x": 0.1, "y": 0.1, "w": 0.5, "text": "ok"}
 		for change in ({"text": " "}, {"text": "x" * 501}, {"page": 5}, {"page": "a"}, {"x": 0.9}):
 			self.assertRaises(frappe.ValidationError, self.sign_as, FIRST, name, file, comments=json.dumps([{**good, **change}]))
+
+	# Word and Excel files
+
+	def test_word_file_can_be_signed_and_has_a_signed_pdf(self):
+		file = self.draft("terms.docx", docx("Payment within thirty days"))
+		detail = self.send(signers=[FIRST], files=[file])
+		self.assertEqual(detail.attachments[0].pages, 1)
+		self.sign_as(FIRST, detail.name, file)
+		adhoc_signature.download_signed_copy(detail.name, file)
+		self.assertEqual(frappe.response.filename, "terms - signed.pdf")
+		first_page = PdfReader(io.BytesIO(frappe.response.filecontent)).pages[0].extract_text()
+		self.assertIn("Payment within thirty days", first_page)
+		self.assertIn(f"Emp ID: {CODES[FIRST]}", first_page)
+
+	def test_excel_file_shows_as_pdf_and_is_converted_once(self):
+		file = self.draft("budget.xlsx", xlsx("Budget 2027"))
+		name = self.send(signers=[FIRST], files=[file]).name
+		with patch("jh_digitrack.api.helpers.pdf_view.subprocess.run") as run:
+			adhoc_attachment.view_pdf(name, file)
+			run.assert_not_called()
+		self.assertIn("Budget 2027", PdfReader(io.BytesIO(frappe.response.filecontent)).pages[0].extract_text())

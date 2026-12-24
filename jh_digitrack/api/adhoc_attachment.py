@@ -15,6 +15,7 @@ from pypdf.errors import PyPdfError
 from jh_digitrack.api.helpers.adhoc_flow import REQUEST, AdhocFlow, employee_of
 from jh_digitrack.api.helpers.adhoc_signature import is_file_signed, pdf_pages, signed_rows_for
 from jh_digitrack.api.helpers.file_validation import ADHOC_REQUEST_MAX_FILE_SIZE_MB, validate_adhoc_attachment
+from jh_digitrack.api.helpers.pdf_view import pdf_of
 
 MAX_FILES_PER_REQUEST = 10
 FILE_FIELDS = ["name", "file_name", "file_size", "owner", "creation"]
@@ -26,6 +27,7 @@ def upload_draft():
 	if frappe.session.user == "Guest":
 		frappe.throw(_("Please log in."), frappe.PermissionError)
 	file_doc = _store_upload()
+	pdf_of(file_doc)  # convert a Word or Excel file now, so the request opens fast
 	return {"name": file_doc.name, "file_name": file_doc.file_name}
 
 
@@ -36,8 +38,22 @@ def upload_attachment(name: str):
 		frappe.throw(_("You cannot add attachments to this request now."), frappe.PermissionError)
 	_check_file_count(flow, adding=1)
 	file_doc = _store_upload({"attached_to_doctype": REQUEST, "attached_to_name": name})
+	pdf_of(file_doc)  # convert a Word or Excel file now, so the request opens fast
 	flow.record_attachment("Attachment Added", file_doc.file_name)
 	return list_attachments(flow)
+
+
+@frappe.whitelist(methods=["GET"])
+def view_pdf(name: str, file: str):
+	"""The attachment as a PDF, for the preview and for signing: Word and Excel files are converted."""
+	_flow(name)
+	file_doc = _attached_file(name, file)
+	pdf = pdf_of(file_doc)
+	if not pdf:
+		frappe.throw(_("{0} cannot be shown as a PDF. Download it to open it.").format(file_doc.file_name))
+	frappe.response.filename = file_doc.file_name.rsplit(".", 1)[0] + ".pdf"
+	frappe.response.filecontent = pdf
+	frappe.response.type = "download"
 
 
 def attach_drafts(flow: AdhocFlow, files: list[str]):
@@ -66,7 +82,7 @@ def remove_attachment(name: str, file: str):
 	if _approved_with(flow.doc, file_doc):
 		frappe.throw(_("{0} was there when an approver approved, so it cannot be removed.").format(file_doc.file_name))
 	if _is_last_pdf_to_sign(flow, list_attachments(flow), file):
-		frappe.throw(_("Approvers still have to sign this request, so its last PDF cannot be removed. Attach another PDF first."))
+		frappe.throw(_("Approvers still have to sign this request, so its last document to sign cannot be removed. Attach another one first."))
 	file_name = file_doc.file_name
 	file_doc.delete(ignore_permissions=True)
 	flow.record_attachment("Attachment Removed", file_name)
@@ -95,7 +111,8 @@ def list_attachments(flow: AdhocFlow) -> list[dict]:
 		emp = employee_of(f.owner)
 		f.uploaded_by = emp.full_name if emp else f.owner
 		f.is_pdf = f.file_name.lower().endswith(".pdf")
-		f.pages = pdf_pages(frappe.get_doc("File", f.name).get_content()) if f.is_pdf else 0
+		pdf = pdf_of(frappe.get_doc("File", f.name))
+		f.pages = pdf_pages(pdf) if pdf else 0  # pages it can be previewed and signed on
 		f.signed_by = [r.approver_name for r in signed_rows_for(flow.doc, f.name)]
 		f.can_remove = can_change and f.owner == flow.user and not f.signed_by and not _approved_with(flow.doc, f)
 	for f in files:
@@ -157,5 +174,5 @@ def _approved_with(doc, file) -> bool:
 
 
 def _is_last_pdf_to_sign(flow: AdhocFlow, files: list[dict], file: str) -> bool:
-	"""An approver who must sign needs a PDF; keep at least one while anyone is still to sign."""
+	"""An approver who must sign needs a document to sign; keep at least one while anyone is still to sign."""
 	return flow.has_signers_left() and [f.name for f in files if f.pages] == [file]

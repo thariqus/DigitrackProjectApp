@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, FileText, Loader2, MessageSquarePlus, PenLine, ShieldCheck } from "lucide-react";
+import { Check, Download, FileText, Loader2, MessageSquarePlus, PenLine, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -36,13 +36,30 @@ const NO_MARKS: PageMarks = { placements: [], comments: [] };
 // Where a new signature or comment starts: the lower part of the page, near the pen that adds it.
 const DEFAULT_BOX = { x: 0.6, y: 0.82, w: 0.3, h: 0.08 };
 const DEFAULT_COMMENT = { x: 0.1, y: 0.82, w: 0.35 };
+// Comments grow with their text and signatures have a caption below, so leave this much room for each.
+const COMMENT_ROOM = 0.08;
+const CAPTION_ROOM = 0.05;
 let lastId = 0;
 const newId = () => `m${++lastId}`;
 
+interface Area { x: number; y: number; w: number; h: number }
+const signatureArea = ({ x, y, w, h }: Area): Area => ({ x, y, w, h: h + CAPTION_ROOM });
+const commentArea = ({ x, y, w }: Omit<Area, "h">): Area => ({ x, y, w, h: COMMENT_ROOM });
+const overlaps = (a: Area, b: Area) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Moves a new box up the page until it covers nothing that is already there; a full page keeps the start. */
+function freeY(area: Area, taken: Area[]) {
+  for (let y = area.y; y >= 0.02; y -= 0.02) {
+    if (!taken.some((t) => overlaps({ ...area, y }, t))) return y;
+  }
+  return area.y;
+}
+
 /** Review the attachments, place my signature on the PDFs, and approve. */
 export function SignDialog({ request, open, onOpenChange, initialRemarks, onDone }: SignDialogProps) {
-  const pdfs = request.attachments.filter((a) => a.is_pdf && a.pages > 0);
-  const others = request.attachments.filter((a) => !(a.is_pdf && a.pages > 0));
+  // PDF, Word and Excel files are signed on their pages; the rest are there to review.
+  const pdfs = request.attachments.filter((a) => a.pages > 0);
+  const others = request.attachments.filter((a) => !a.pages);
   const { data: savedSignature, isLoading: loadingSignature } = useMySignature();
   const saveSignature = useSaveMySignature();
   const act = useActOnRequest();
@@ -71,6 +88,20 @@ export function SignDialog({ request, open, onOpenChange, initialRemarks, onDone
   const busy = act.isPending || saveSignature.isPending;
 
   const { placements, comments } = marks;
+  // The requester can stop asking for my signature while I am in here; my work stays, and I choose.
+  const waived = !request.approvers.find((a) => a.name === request.my_turn)?.sign_required;
+
+  const approveUnsigned = () => act.mutate(
+    { name: request.name, action: "approve", remarks: remarks.trim() },
+    {
+      onSuccess: () => {
+        toast.success("Approved.");
+        onOpenChange(false);
+        onDone();
+      },
+      onError: (e) => toast.error(errorMessage(e, "Could not save your decision.")),
+    },
+  );
 
   const submit = async () => {
     if (!confirmed) return toast.error("Tick the box to confirm you reviewed the attachments.");
@@ -105,12 +136,20 @@ export function SignDialog({ request, open, onOpenChange, initialRemarks, onDone
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2"><PenLine className="h-5 w-5 text-[#972e26]" /> Review and sign {request.name}</DialogTitle>
           <DialogDescription>
-            Scroll through each PDF and click Sign at the end of a page to put your signature on it. Drag it where it belongs, add comments if needed, then approve.
+            Scroll through each document and click Sign at the end of a page to put your signature on it. Drag it where it belongs, add comments if needed, then approve.
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
           <aside className="flex min-h-0 shrink-0 flex-col gap-3 overflow-y-auto lg:w-80">
+            {waived && (
+              <div role="status" className="shrink-0 space-y-2 rounded-md border bg-slate-50 p-3 text-xs">
+                <p>The requester no longer needs your signature. Approve without it, or sign anyway.</p>
+                <Button variant="outline" size="sm" className="w-full bg-white" onClick={approveUnsigned} disabled={busy}>
+                  <Check className="h-4 w-4" /> Approve without signing
+                </Button>
+              </div>
+            )}
             <FileList pdfs={pdfs} others={others} current={fileName} placements={placements} request={request} onChoose={(f) => setFileName(f.name)} />
             <section className="space-y-2">
               <div className="flex items-center justify-between">
@@ -140,7 +179,7 @@ export function SignDialog({ request, open, onOpenChange, initialRemarks, onDone
             </label>
             {!placements.length && (
               <p className="text-xs text-[#972e26]">
-                {pdfs.length ? "Click Sign at the end of a page to place your signature." : "There is no PDF to sign. Ask the requester to attach one, or reject the request."}
+                {pdfs.length ? "Click Sign at the end of a page to place your signature." : "There is no document to sign. Ask the requester to attach one, or reject the request."}
               </p>
             )}
             <Button className="shrink-0 bg-[#972e26] text-white hover:bg-[#972e26]/90" onClick={submit}
@@ -211,9 +250,9 @@ interface PdfWorkspaceProps {
 
 /** The chosen PDF as one scrolling document. The pen at the end of each page puts my signature on it. */
 function PdfWorkspace({ request, file, image, marks, setMarks }: PdfWorkspaceProps) {
-  const { data: bytes, error } = useAttachmentBytes(request.name, file?.name ?? "", !!file);
+  const { data: bytes, error } = useAttachmentBytes(request.name, file?.name ?? "", { enabled: !!file, asPdf: true });
   const { data: me } = useCurrentJhUser();
-  if (!file) return <p className="flex-1 rounded-md border p-6 text-center text-sm text-muted-foreground">There is no PDF to sign.</p>;
+  if (!file) return <p className="flex-1 rounded-md border p-6 text-center text-sm text-muted-foreground">There is no document to sign.</p>;
 
   const mine = request.approvers.find((a) => a.name === request.my_turn);
   const actsForSomeone = !!me && !!mine && me.name !== mine.approver;
@@ -224,12 +263,25 @@ function PdfWorkspace({ request, file, image, marks, setMarks }: PdfWorkspacePro
     setMarks((m) => ({ ...m, [key]: m[key].map((i) => (i.id === next.id ? next : i)) }));
   const remove = (key: keyof PageMarks, id: string) => setMarks((m) => ({ ...m, [key]: m[key].filter((i) => i.id !== id) }));
 
+  /** Everything on the page so far: what earlier approvers left, and mine. */
+  const takenOn = (page: number): Area[] => {
+    const earlier = request.approvers.filter((a) => a.signature);
+    const saved = <T,>(value: string | null) => JSON.parse(value || "[]") as T[];
+    return [
+      ...onPage([...earlier.flatMap((a) => saved<SignaturePlacement>(a.signature_placements)), ...marks.placements], page).map(signatureArea),
+      ...onPage([...earlier.flatMap((a) => saved<PageComment>(a.signature_comments)), ...marks.comments], page).map(commentArea),
+    ];
+  };
+
   const sign = (page: number) => {
     if (!image) return toast.error("Draw or type your signature first.");
-    setMarks((m) => ({ ...m, placements: [...m.placements, { id: newId(), file: file.name, page, ...DEFAULT_BOX }] }));
+    const y = freeY(signatureArea(DEFAULT_BOX), takenOn(page));
+    setMarks((m) => ({ ...m, placements: [...m.placements, { id: newId(), file: file.name, page, ...DEFAULT_BOX, y }] }));
   };
-  const comment = (page: number, at = DEFAULT_COMMENT) =>
-    setMarks((m) => ({ ...m, comments: [...m.comments, { id: newId(), file: file.name, page, text: "", ...at }] }));
+  const comment = (page: number, at = DEFAULT_COMMENT) => {
+    const y = freeY(commentArea(at), takenOn(page));
+    setMarks((m) => ({ ...m, comments: [...m.comments, { id: newId(), file: file.name, page, text: "", ...at, y }] }));
+  };
   /** A comment added from a signature starts just above it. */
   const commentOn = (p: SignaturePlacement) =>
     comment(p.page, { x: Math.min(p.x, 1 - DEFAULT_COMMENT.w), y: Math.max(0.02, p.y - 0.08), w: DEFAULT_COMMENT.w });
@@ -253,7 +305,7 @@ function PdfWorkspace({ request, file, image, marks, setMarks }: PdfWorkspacePro
                   onRemove={() => remove("placements", p.id)} onComment={() => commentOn(p)} />
               ))}
               {onPage(marks.comments, page).map((c) => (
-                <CommentBox key={c.id} comment={c} onChange={(next) => change("comments", next)} onRemove={() => remove("comments", c.id)} />
+                <CommentBox key={c.id} comment={c} author={caption[0]} onChange={(next) => change("comments", next)} onRemove={() => remove("comments", c.id)} />
               ))}
             </>
           )}

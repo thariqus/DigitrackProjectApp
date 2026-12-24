@@ -3,16 +3,19 @@ import { GripHorizontal, X } from "lucide-react";
 
 import type { PageComment } from "@/types/adhoc";
 
+import { CommentAuthor } from "./PageStamps";
 import { useDragBox } from "./useDragBox";
 
 interface CommentBoxProps {
   comment: PageComment;
+  /** Printed above the text, as everyone else will see it. */
+  author: string;
   onChange: (next: PageComment) => void;
   onRemove: () => void;
 }
 
 /** My comment on a PDF page: type in it, drag its top bar to move it, drag the corner for its width. */
-export function CommentBox({ comment, onChange, onRemove }: CommentBoxProps) {
+export function CommentBox({ comment, author, onChange, onRemove }: CommentBoxProps) {
   const box = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLTextAreaElement>(null);
   const { track, nudge } = useDragBox(box, comment, onChange, { w: 0.12 });
@@ -35,9 +38,10 @@ export function CommentBox({ comment, onChange, onRemove }: CommentBoxProps) {
         className="absolute -right-2 -top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-white shadow">
         <X className="h-3 w-3" />
       </button>
+      <div className="px-[0.75cqmin] pt-[0.75cqmin] text-[1.5cqmin] leading-tight"><CommentAuthor name={author} /></div>
       <textarea ref={text} autoFocus rows={1} maxLength={500} value={comment.text} placeholder="Write a comment" aria-label="Comment"
         onChange={(e) => onChange({ ...comment, text: e.target.value })}
-        className="block w-full resize-none overflow-hidden bg-transparent p-[0.75cqmin] text-[1.5cqmin] leading-tight text-slate-900 outline-none" />
+        className="block w-full resize-none overflow-hidden bg-transparent px-[0.75cqmin] pb-[0.75cqmin] text-[1.5cqmin] leading-tight text-slate-900 outline-none" />
       <span aria-hidden onPointerDown={track("resize")}
         className="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-ew-resize touch-none rounded-sm border-2 border-white bg-amber-500" />
     </div>

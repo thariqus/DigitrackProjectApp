@@ -10,11 +10,12 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { uploadDraft, useCreateRequest, useResubmitRequest } from "@/hooks/adhoc";
-import type { AdhocRequest, AdhocTemplate, ApprovalMode, RequestInput } from "@/types/adhoc";
+import type { AdhocRequest, AdhocTemplate, RequestInput } from "@/types/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
-import { ApproverChainEditor, type PickedApprover } from "./ApproverChainEditor";
 import { AttachmentChooser } from "./Attachments";
+import { LevelEditor } from "./LevelEditor";
+import { everyone, groupByLevel, newLevel, toLevelInput, type DraftLevel } from "./levels";
 import { SaveTemplateButton, TemplatePicker } from "./TemplateControls";
 
 interface RequestFormProps {
@@ -27,52 +28,36 @@ interface RequestFormProps {
 
 const DEFAULT_CURRENCY = "AED";
 
-const MODES: { id: ApprovalMode; label: string; hint: string }[] = [
-  { id: "Sequential", label: "One by one", hint: "Each approver is asked after the one before approves." },
-  { id: "Parallel", label: "All together", hint: "Everyone is asked at once and acts in any order. All must approve." },
-];
-
 interface FormValues {
-  mode: ApprovalMode;
   subject: string;
   description: string;
   hasAmount: boolean;
   amount: string;
   currency: string;
-  approvers: PickedApprover[];
-  sortByHierarchy: boolean;
-  /** "Approvers must sign": the pens show, and new approvers are marked to sign. */
-  signing: boolean;
+  levels: DraftLevel[];
 }
 
-const BLANK: FormValues = {
-  mode: "Sequential",
-  subject: "", description: "", hasAmount: false, amount: "", currency: DEFAULT_CURRENCY, approvers: [], sortByHierarchy: false,
-  signing: false,
-};
+const blank = (): FormValues => ({
+  subject: "", description: "", hasAmount: false, amount: "", currency: DEFAULT_CURRENCY, levels: [newLevel()],
+});
 
 const fromRequest = (r: AdhocRequest): FormValues => ({
-  mode: r.approval_mode || "Sequential",
   subject: r.subject,
   description: r.description,
   hasAmount: !!r.has_amount,
   amount: r.has_amount ? String(r.amount) : "",
   currency: r.currency || DEFAULT_CURRENCY,
-  approvers: r.approvers.map((a) => ({ employee: a.approver, full_name: a.approver_name, sign: !!a.sign_required })),
-  sortByHierarchy: !!r.sort_by_hierarchy,
-  signing: r.approvers.some((a) => a.sign_required),
+  levels: groupByLevel(r.approvers).map((l) =>
+    newLevel(l.rows.map((a) => ({ employee: a.approver, full_name: a.approver_name, sign: !!a.sign_required })), l.name)),
 });
 
 const fromTemplate = (t: AdhocTemplate): FormValues => ({
-  mode: t.approval_mode,
   subject: t.subject,
   description: t.description,
   hasAmount: !!t.has_amount,
   amount: t.has_amount && t.amount ? String(t.amount) : "",
   currency: t.currency || DEFAULT_CURRENCY,
-  approvers: t.approvers,
-  sortByHierarchy: !!t.sort_by_hierarchy,
-  signing: t.approvers.some((a) => a.sign),
+  levels: t.levels.length ? t.levels.map((l) => newLevel(l.approvers, l.name)) : [newLevel()],
 });
 
 const toInput = (v: FormValues): RequestInput => ({
@@ -81,32 +66,33 @@ const toInput = (v: FormValues): RequestInput => ({
   has_amount: v.hasAmount,
   amount: v.hasAmount ? Number(v.amount) : null,
   currency: v.currency.trim().toUpperCase() || DEFAULT_CURRENCY,
-  approvers: v.approvers.map((a) => a.employee),
-  sort_by_hierarchy: v.mode === "Sequential" && v.sortByHierarchy,
-  approval_mode: v.mode,
-  signers: v.signing ? v.approvers.filter((a) => a.sign).map((a) => a.employee) : [],
+  levels: toLevelInput(v.levels),
 });
 
-/** Why signing cannot start: signatures go on PDFs only, so other files do not count. */
+/** Why signing cannot start: other files (images, CSV, PowerPoint) do not count. */
 function signingProblem(pdfCount: number, others: string[]) {
   if (pdfCount) return null;
-  if (!others.length) return "Approvers must sign: attach the PDF they should sign.";
-  return `Approvers sign on a PDF, and ${others.join(", ")} ${others.length > 1 ? "are not PDFs" : "is not a PDF"}. Attach a PDF, or turn off Approvers must sign.`;
+  if (!others.length) return "You asked for signatures: attach the PDF, Word or Excel file to sign.";
+  return `Approvers sign on a PDF, Word or Excel file, and ${others.join(", ")} cannot be signed. Attach one of those, or do not ask anyone to sign.`;
 }
+
+/** Files approvers can sign on; Word and Excel files are shown to them as PDF pages. */
+const SIGNABLE = /\.(pdf|docx?|xlsx?)$/i;
 
 function problemOf(v: FormValues, pdfCount: number, others: string[]) {
   if (!v.subject.trim()) return "Enter a subject.";
   if (!v.description.trim()) return "Describe the request.";
   if (v.hasAmount && !(Number(v.amount) > 0)) return "Enter an amount greater than zero.";
-  if (!v.approvers.length) return "Add at least one approver.";
-  if (v.signing && !pdfCount) return signingProblem(pdfCount, others);
-  if (v.signing && !v.approvers.some((a) => a.sign)) return "Mark at least one approver with the pen, or turn off Approvers must sign.";
+  if (!everyone(v.levels).length) return "Add at least one approver.";
+  const empty = v.levels.findIndex((l) => !l.approvers.length);
+  if (empty >= 0) return `Level ${empty + 1} has no approvers. Add someone, or remove the level.`;
+  if (everyone(v.levels).some((a) => a.sign)) return signingProblem(pdfCount, others);
   return null;
 }
 
 /** New request (optionally from a template), or resubmit a rejected one (starts again at level 1). */
 export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFormProps) {
-  const [values, setValues] = useState<FormValues>(BLANK);
+  const [values, setValues] = useState<FormValues>(blank);
   const [files, setFiles] = useState<File[]>([]);
   const [template, setTemplate] = useState<string>("");
   const [uploading, setUploading] = useState(false);
@@ -114,19 +100,12 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   const resubmit = useResubmitRequest();
   const saving = create.isPending || resubmit.isPending || uploading;
   const set = (patch: Partial<FormValues>) => setValues((v) => ({ ...v, ...patch }));
-  // With signing on, every approver starts marked to sign; the requester can unmark some.
-  const toggleSigning = (signing: boolean) =>
-    setValues((v) => ({ ...v, signing, approvers: v.approvers.map((a) => ({ ...a, sign: signing })) }));
-  const setApprovers = (next: PickedApprover[]) =>
-    setValues((v) => {
-      const known = new Set(v.approvers.map((a) => a.employee));
-      return { ...v, approvers: next.map((a) => (known.has(a.employee) ? a : { ...a, sign: v.signing })) };
-    });
+  const signing = everyone(values.levels).some((a) => a.sign);
   // Files already on a resubmitted request count too.
-  const pdfCount = files.filter((f) => f.name.toLowerCase().endsWith(".pdf")).length + (request?.attachments.filter((a) => a.pages > 0).length ?? 0);
-  // Files that cannot carry a signature: chosen files that are not PDFs, and attached ones that do not open as a PDF.
+  const pdfCount = files.filter((f) => SIGNABLE.test(f.name)).length + (request?.attachments.filter((a) => a.pages > 0).length ?? 0);
+  // Files that cannot carry a signature: chosen files of other types, and attached ones that do not open.
   const otherFiles = [
-    ...files.filter((f) => !f.name.toLowerCase().endsWith(".pdf")).map((f) => f.name),
+    ...files.filter((f) => !SIGNABLE.test(f.name)).map((f) => f.name),
     ...(request?.attachments.filter((a) => !a.pages).map((a) => a.file_name) ?? []),
   ];
   // Uploaded files, so sending again after an error does not upload them twice.
@@ -139,7 +118,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   // Fill the form each time it opens: blank for new, the request's values for resubmit.
   useEffect(() => {
     if (!open) return;
-    setValues(request ? fromRequest(request) : BLANK);
+    setValues(request ? fromRequest(request) : blank());
     setFiles([]);
     uploaded.current.clear();
     setTemplate("");
@@ -167,7 +146,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   };
 
   const finish = (saved: AdhocRequest) => {
-    toast.success(request ? `${saved.name} resubmitted.` : `${saved.name} sent to ${saved.approval_mode === "Parallel" ? `${saved.approvers.length} approvers` : saved.approvers[0]?.approver_name}.`);
+    toast.success(request ? `${saved.name} resubmitted.` : `${saved.name} sent to ${saved.approvers.filter((a) => a.status === "Pending").map((a) => a.approver_name).join(", ")}.`);
     onSaved(saved.name);
     onOpenChange(false);
   };
@@ -196,7 +175,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
             <p className="text-sm text-muted-foreground">
               {request
                 ? "Change what was asked if needed. Approval starts again for everyone."
-                : "Start from a template or fill it in, then choose who approves it, one by one or all together."}
+                : "Start from a template or fill it in, then build the approval levels."}
             </p>
           </div>
           <SheetClose asChild>
@@ -233,35 +212,19 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
               )}
             </div>
             <AttachmentChooser files={files} onChange={setFiles} />
-            <div className="space-y-1">
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <Switch checked={values.signing} onCheckedChange={toggleSigning} />
-                Approvers must sign
-              </label>
-              {values.signing && (
-                <p className={cn("text-xs", pdfCount ? "text-muted-foreground" : "text-[#972e26]")}>
-                  {signingProblem(pdfCount, otherFiles) ?? "Approvers marked with the pen review the attachments and sign a PDF to approve."}
-                </p>
-              )}
-            </div>
+            {signing && (
+              <p className={cn("text-xs", pdfCount ? "text-muted-foreground" : "text-[#972e26]")}>
+                {signingProblem(pdfCount, otherFiles) ?? "Approvers marked with the pen sign one of these files to approve."}
+              </p>
+            )}
           </div>
 
           <section className="flex min-h-80 flex-col gap-2 lg:min-h-0 lg:border-l lg:pl-6">
-            <h3 className="shrink-0 text-sm font-semibold">Approvers</h3>
-            <div className="shrink-0 space-y-1">
-              <div role="radiogroup" aria-label="Approval order" className="inline-flex rounded-md border p-0.5">
-                {MODES.map((m) => (
-                  <button key={m.id} type="button" role="radio" aria-checked={values.mode === m.id} onClick={() => set({ mode: m.id })}
-                    className={cn("rounded px-3 py-1 text-sm", values.mode === m.id ? "bg-[#972e26] text-white" : "text-slate-600 hover:text-slate-900")}>
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">{MODES.find((m) => m.id === values.mode)!.hint}</p>
+            <div className="shrink-0">
+              <h3 className="text-sm font-semibold">Approval levels</h3>
+              <p className="text-xs text-muted-foreground">People in a level are asked at the same time. The next level is asked once all of them approve.</p>
             </div>
-            <ApproverChainEditor value={values.approvers} onChange={setApprovers} locked={actedApprovers}
-              parallel={values.mode === "Parallel"} sortByHierarchy={values.mode === "Sequential" && values.sortByHierarchy} onSortByHierarchyChange={(sortByHierarchy) => set({ sortByHierarchy })}
-              showSign={values.signing} />
+            <LevelEditor value={values.levels} onChange={(levels) => set({ levels })} locked={actedApprovers} />
           </section>
         </div>
 
