@@ -1,5 +1,5 @@
 import { Fragment, useState, type DragEvent } from "react";
-import { ArrowDown, ArrowUp, Eraser, GitBranch, GripVertical, Loader2, Lock, MoveVertical, Network, PenLine, Plus, Send, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Eraser, GitBranch, GripVertical, Loader2, MoveVertical, Network, PenLine, Plus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -15,15 +15,13 @@ import { MAX_LEVEL_NAME, SignToggle } from "./LevelParts";
 interface LevelEditorProps {
   value: DraftLevel[];
   onChange: (next: DraftLevel[]) => void;
-  /** Approvers who already acted (on a resubmit); they can move to another level but not leave. */
-  locked?: string[];
 }
 
 /**
  * The approval flow as nodes from top to bottom. Everyone in a level is asked at the same time;
  * the next level is asked once all of them approve.
  */
-export function LevelEditor({ value: levels, onChange, locked = [] }: LevelEditorProps) {
+export function LevelEditor({ value: levels, onChange }: LevelEditorProps) {
   const [dragged, setDragged] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
   const [loading, setLoading] = useState<"line" | "order" | null>(null);
@@ -118,7 +116,6 @@ export function LevelEditor({ value: levels, onChange, locked = [] }: LevelEdito
         <ol>
           {levels.map((level, index) => {
             const number = index + 1;
-            const removable = level.approvers.filter((a) => !locked.includes(a.employee));
             const allSign = level.approvers.length > 0 && level.approvers.every((a) => a.sign);
             return (
               <Fragment key={level.id}>
@@ -132,7 +129,7 @@ export function LevelEditor({ value: levels, onChange, locked = [] }: LevelEdito
                       className="min-w-0 flex-1 border-b border-transparent bg-transparent py-0.5 text-sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground hover:border-brand-200 focus:border-brand-600" />
                     <IconButton label={`Move level ${number} up`} disabled={!index} onClick={() => swap(index, index - 1)}><ArrowUp /></IconButton>
                     <IconButton label={`Move level ${number} down`} disabled={index === levels.length - 1} onClick={() => swap(index, index + 1)}><ArrowDown /></IconButton>
-                    <IconButton label={`Remove level ${number}`} disabled={levels.length === 1 || removable.length < level.approvers.length}
+                    <IconButton label={`Remove level ${number}`} disabled={levels.length === 1}
                       onClick={() => onChange(levels.filter((l) => l !== level))}><Trash2 /></IconButton>
                   </div>
 
@@ -141,9 +138,9 @@ export function LevelEditor({ value: levels, onChange, locked = [] }: LevelEdito
                       <span>{level.approvers.length > 1 ? `${level.approvers.length} people, asked at the same time` : "1 person"}</span>
                       <span className="ml-auto flex items-center gap-1.5">
                         <SignToggle on={allSign} label={`Everyone in level ${number} must sign`} text="All must sign" onChange={(sign) => setSign(level, sign)} />
-                        <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs hover:text-brand-600" disabled={!removable.length}
+                        <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs hover:text-brand-600"
                           aria-label={`Clear everyone in level ${number}`} title="Remove all people from this level"
-                          onClick={() => patch(level.id, { approvers: level.approvers.filter((a) => locked.includes(a.employee)) })}>
+                          onClick={() => patch(level.id, { approvers: [] })}>
                           <Eraser className="h-3.5 w-3.5" /> Clear all
                         </Button>
                       </span>
@@ -179,11 +176,7 @@ export function LevelEditor({ value: levels, onChange, locked = [] }: LevelEdito
                             <DropdownMenuItem onSelect={() => move(person.employee, null)}><Plus className="h-4 w-4" /> New level</DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
-                        {locked.includes(person.employee) ? (
-                          <span className="flex h-7 w-7 items-center justify-center text-muted-foreground" title="Already acted on this request; cannot be removed"><Lock className="h-3.5 w-3.5" /></span>
-                        ) : (
-                          <IconButton label={`Remove ${person.full_name}`} onClick={() => patch(level.id, { approvers: level.approvers.filter((a) => a !== person) })}><X /></IconButton>
-                        )}
+                        <IconButton label={`Remove ${person.full_name}`} onClick={() => patch(level.id, { approvers: level.approvers.filter((a) => a !== person) })}><X /></IconButton>
                       </li>
                     ))}
                     <li>

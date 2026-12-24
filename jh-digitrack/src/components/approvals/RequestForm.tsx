@@ -110,10 +110,6 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   ];
   // Uploaded files, so sending again after an error does not upload them twice.
   const uploaded = useRef(new Map<File, string>());
-  // On a resubmit, whoever approved or rejected in the last round stays on the request.
-  const actedApprovers = (request?.approvers ?? [])
-    .filter((a) => a.status === "Approved" || a.status === "Rejected")
-    .map((a) => a.approver);
 
   // Fill the form each time it opens: blank for new, the request's values for resubmit.
   useEffect(() => {
@@ -174,7 +170,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
             <SheetTitle className="truncate text-xl font-semibold">{request ? `Resubmit ${request.name}` : "New request"}</SheetTitle>
             <p className="text-sm text-muted-foreground">
               {request
-                ? "Change what was asked if needed. Approval starts again for everyone."
+                ? "Change what was asked if needed. Approval starts again from level 1 for everyone."
                 : "Start from a template or fill it in, then build the approval levels."}
             </p>
           </div>
@@ -224,7 +220,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
               <h3 className="text-sm font-semibold">Approval levels</h3>
               <p className="text-xs text-muted-foreground">People in a level are asked at the same time. The next level is asked once all of them approve.</p>
             </div>
-            <LevelEditor value={values.levels} onChange={(levels) => set({ levels })} locked={actedApprovers} />
+            <LevelEditor value={values.levels} onChange={(levels) => set({ levels })} />
           </section>
         </div>
 

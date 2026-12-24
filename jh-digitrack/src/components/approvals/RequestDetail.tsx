@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Ban, Download, FileSpreadsheet, FileText, History, RotateCcw, Users, X, type LucideIcon } from "lucide-react";
+import { Ban, Download, FileSpreadsheet, FileText, History, RotateCcw, Users, X, XCircle, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import ConfirmationDialog from "@/components/ConfirmationDialog";
@@ -17,7 +17,7 @@ import { ApproverTracker } from "./ApproverTracker";
 import { InlinePreview, PreviewDialog } from "./AttachmentPreview";
 import { AttachmentList } from "./Attachments";
 import { DecisionBar } from "./DecisionBar";
-import { groupByLevel } from "./levels";
+import { groupByLevel, levelTitle } from "./levels";
 import { formatAmount, formatDateTime, progressLabel, StatusBadge } from "./shared";
 
 interface RequestDetailProps {
@@ -90,6 +90,7 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
       <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_440px] lg:overflow-hidden">
         <div className="flex flex-col lg:min-h-0">
           <div className="flex flex-1 flex-col gap-5 p-4 lg:min-h-0 lg:overflow-y-auto [&>*]:shrink-0">
+            {request.status === "Rejected" && <RejectedNote request={request} />}
             <RequestFacts request={request} />
             <section className="space-y-1.5">
               <h3 className="text-sm font-semibold">Description</h3>
@@ -174,6 +175,24 @@ function SidePanel({ title, note, onClose, children }: { title: string; note?: s
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+    </section>
+  );
+}
+
+/** Who rejected it, where and why, and what the requester can do next. */
+function RejectedNote({ request }: { request: AdhocRequest }) {
+  const row = request.approvers.find((a) => a.status === "Rejected");
+  if (!row) return null;
+  return (
+    <section aria-label="Rejected" className="flex gap-2 rounded-md border border-brand-300 bg-brand-50 p-3 text-sm">
+      <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+      <div className="min-w-0 space-y-1">
+        <p className="font-medium text-brand-700">Rejected by {row.approver_name} at {levelTitle(row.level, row.level_name)}</p>
+        {row.remarks && <p className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words">{row.remarks}</p>}
+        {request.can_resubmit && (
+          <p className="text-xs text-muted-foreground">Edit and resubmit to start again from level 1, or cancel the request.</p>
+        )}
+      </div>
     </section>
   );
 }

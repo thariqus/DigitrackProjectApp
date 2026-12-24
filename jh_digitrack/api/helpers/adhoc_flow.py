@@ -4,8 +4,8 @@ Rules
 - Approvers sit in levels. Everyone in the current level is Pending at once and acts in any order.
 - The next level opens only when everyone in the current level has approved; until then its
   approvers cannot open the request. The last approval closes it as Approved and submits it.
-- Reject closes the round as Rejected. The requester can then resubmit (a new round that
-  starts again at level 1) or cancel.
+- One rejection at any level closes the round as Rejected. The requester can then edit and
+  resubmit (a new round that starts again at level 1, with any approvers) or cancel.
 - While the request is Pending, the requester, or the approver whose turn it is, can add approvers
   to an unfinished level or as a new last level. The requester can also rename a level, remove
   approvers who have not acted yet, and change whether they must sign.
@@ -187,7 +187,7 @@ class AdhocFlow:
 		self.doc.round = (self.doc.round or 1) + 1
 		self.doc.status = "Pending"
 		if levels is not None:
-			self._require_acted_kept([m["employee"] for level in levels for m in level["approvers"]])
+			self._log_left_out({m["employee"] for level in levels for m in level["approvers"]})
 			self.doc.set("approvers", [])
 			self._append_levels(levels)
 		else:
@@ -317,12 +317,11 @@ class AdhocFlow:
 			frappe.throw(_("Level {0} is finished or not on the request.").format(level))
 		return rows
 
-	def _require_acted_kept(self, approvers: list[str]):
-		"""Who approved or rejected in the last round stays on the request when it is resubmitted."""
-		dropped = [r.approver_name for r in self.doc.approvers
-			if r.status in ("Approved", "Rejected") and r.approver not in approvers]
-		if dropped:
-			frappe.throw(_("{0} already acted on this request and cannot be removed.").format(", ".join(dropped)))
+	def _log_left_out(self, approvers: set[str]):
+		"""The requester may drop anyone when editing a rejected request, but the history shows who."""
+		for row in self.doc.approvers:
+			if row.approver not in approvers:
+				self._log("Approver Removed", row.level, row.approver_name)
 
 	def _sort_rows(self):
 		"""Keep levels 1..n with no gaps, and the table in level order."""

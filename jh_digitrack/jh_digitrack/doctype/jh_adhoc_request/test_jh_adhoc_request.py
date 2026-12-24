@@ -351,6 +351,30 @@ class TestJHAdhocRequest(FrappeTestCase):
 		again = adhoc_approval.resubmit(name, "Laptop", "Cheaper", levels=as_levels(((FIRST,), (SECOND, THIRD))))
 		self.assertEqual((self.levels(again), self.statuses(again)), ([1, 2, 2], ["Pending", "Waiting", "Waiting"]))
 
+	def test_every_rejection_starts_again_at_level_1(self):
+		name = self.send(MIXED).name
+		for user in (FIRST, SECOND):
+			self.act_as(user, name)
+		self.assertEqual(self.act_as(THIRD, name, "reject", remarks="No").status, "Rejected")
+		for round_no in (2, 3):
+			frappe.set_user(REQUESTER)
+			again = adhoc_approval.resubmit(name, "Laptop", "Cheaper", levels=as_levels(MIXED))
+			self.assertEqual((again["round"], again["current_level"], self.statuses(again)), (round_no, 1, ["Pending", "Pending", "Waiting", "Waiting"]))
+			self.act_as(FIRST, name, "reject", remarks="Still no")
+		frappe.set_user(REQUESTER)
+		self.assertEqual(adhoc_approval.cancel(name)["status"], "Cancelled")
+		self.assertRaises(frappe.ValidationError, adhoc_approval.resubmit, name, "Laptop", "Again")
+
+	def test_resubmit_can_leave_out_who_acted_and_history_shows_it(self):
+		name = self.send(ONE_BY_ONE).name
+		self.act_as(FIRST, name, "reject", remarks="No")
+		frappe.set_user(REQUESTER)
+		again = adhoc_approval.resubmit(name, "Laptop", "Cheaper", levels=as_levels(((SECOND,),)))
+		self.assertEqual([r["approver"] for r in again["approvers"]], [CODES[SECOND]])
+		removed = [log["remarks"] for log in again["logs"] if log["action"] == "Approver Removed"]
+		self.assertEqual(removed, [frappe.db.get_value("JH User Master", CODES[FIRST], "full_name")])
+		self.assertRaises(frappe.PermissionError, self.act_as, FIRST, name)
+
 	def test_removing_the_last_one_to_act_in_a_level_opens_the_next(self):
 		name = self.send(MIXED).name
 		detail = self.act_as(FIRST, name)
