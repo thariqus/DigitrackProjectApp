@@ -50,12 +50,13 @@ export function ApproverPicker({ exclude, blocked = {}, onPick, label = "Add app
           {label}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-80 p-0" align="start">
-        <Command shouldFilter={false}>
+      {/* Never taller than the room beside the button: only the names scroll, so the search stays in view. */}
+      <PopoverContent className="flex max-h-[min(340px,var(--radix-popover-content-available-height))] w-80 flex-col p-0" align="start" collisionPadding={8}>
+        <Command shouldFilter={false} className="min-h-0 [&_[data-slot=command-input-wrapper]]:shrink-0">
           <CommandInput placeholder="Search name, Emp ID or email..." value={search} onValueChange={setSearch} />
-          <CommandList>
+          <CommandList className="max-h-none min-h-0 flex-1">
             <CommandEmpty>{isFetching ? "Searching..." : "No employee found."}</CommandEmpty>
-            <CommandGroup className="max-h-72 overflow-auto">
+            <CommandGroup>
               {visible.map((option) => (
                 <CommandItem
                   key={option.name}
