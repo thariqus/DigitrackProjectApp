@@ -18,6 +18,8 @@ export const ConfirmationDialog = ({
   onConfirm,
   title,
   message,
+  confirmLabel = "Confirm",
+  dismissLabel = "Cancel",
 }: ConfirmationProps) => (
   <AlertDialog open={open} onOpenChange={onOpenChange}>
     <AlertDialogContent>
@@ -32,13 +34,13 @@ export const ConfirmationDialog = ({
             "hover:text-white"
           )}
         >
-          Cancel
+          {dismissLabel}
         </AlertDialogCancel>
         <AlertDialogAction
           className={cn(buttonVariants({ variant: "outline" }), "text-black")}
           onClick={onConfirm}
         >
-          Confirm
+          {confirmLabel}
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>

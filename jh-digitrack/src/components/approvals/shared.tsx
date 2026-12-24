@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import type { ApprovalMode, ApproverStatus, RequestStatus } from "@/types/adhoc";
+import type { ApproverStatus, RequestStatus } from "@/types/adhoc";
 
 // Toned to the maroon theme; one colour per state across the list, chain and history.
 type Status = RequestStatus | ApproverStatus | "Reassigned";
@@ -12,12 +12,12 @@ const STATUS_STYLE: Record<Status, string> = {
   Reassigned: "bg-slate-100 text-slate-600 ring-slate-300",
 };
 
-export const STATUS_DOT: Record<RequestStatus | ApproverStatus, string> = {
-  Pending: "bg-amber-500",
-  Waiting: "bg-slate-300",
-  Approved: "bg-emerald-600",
-  Rejected: "bg-[#972e26]",
-  Cancelled: "bg-slate-400",
+// One maroon scale: solid once approved, outlined while it is their turn, pale while waiting, darkest when rejected.
+export const APPROVER_TONE: Record<ApproverStatus, { dot: string; badge: string }> = {
+  Approved: { dot: "bg-brand-600 text-white", badge: "bg-brand-600 text-white ring-brand-600" },
+  Pending: { dot: "bg-white text-brand-600 ring-2 ring-inset ring-brand-600", badge: "bg-brand-100 text-brand-700 ring-brand-300" },
+  Waiting: { dot: "bg-brand-100 text-brand-700", badge: "bg-white text-brand-500 ring-brand-200" },
+  Rejected: { dot: "bg-brand-900 text-white", badge: "bg-brand-900 text-white ring-brand-900" },
 };
 
 export function StatusBadge({ status, className }: { status: Status; className?: string }) {
@@ -51,21 +51,15 @@ export function formatDate(value: string | null | undefined) {
 
 interface Progress {
   status: RequestStatus;
-  mode: ApprovalMode | null;
   current: number;
-  approved: number;
   total: number;
+  /** People in the current level, and how many of them approved. */
+  size: number;
+  approved: number;
 }
 
-/** "Level 2 of 4" (sequential) or "1 of 4 approved" (parallel); the number of approvers once it is closed. */
-export function progressLabel({ status, mode, current, approved, total }: Progress) {
-  if (mode === "Parallel") return status === "Pending" ? `${approved} of ${total} approved` : `${total} approver${total === 1 ? "" : "s"}`;
-  if (status === "Pending") return `Level ${current} of ${total}`;
-  return `${total} level${total === 1 ? "" : "s"}`;
-}
-
-/** The hierarchy position in words: 0 is the top of the chain. */
-export function rankLabel(rank: number | null) {
-  if (rank === null) return "Not in hierarchy";
-  return rank === 0 ? "Top of chain" : `Tier ${rank}`;
+/** "Level 1 of 3 (1 of 2 approved)"; the number of levels once it is closed. */
+export function progressLabel({ status, current, total, size, approved }: Progress) {
+  if (status !== "Pending") return `${total} level${total === 1 ? "" : "s"}`;
+  return `Level ${current} of ${total}${size > 1 ? ` (${approved} of ${size} approved)` : ""}`;
 }

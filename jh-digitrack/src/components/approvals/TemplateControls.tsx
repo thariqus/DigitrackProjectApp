@@ -36,7 +36,7 @@ export function TemplatePicker({ onPick, selected }: { onPick: (t: AdhocTemplate
                 <button type="button" className="min-w-0 flex-1 px-2 py-1.5 text-left" onClick={() => { onPick(t); setOpen(false); }}>
                   <div className="truncate text-sm font-medium">{t.template_name}</div>
                   <div className="truncate text-xs text-muted-foreground">
-                    {t.approvers.map((a) => a.full_name).join(t.approval_mode === "Parallel" ? ", " : " → ") || "No active approvers"}
+                    {t.levels.map((l) => l.approvers.map((a) => a.full_name).join(", ")).join(" → ") || "No active approvers"}
                   </div>
                 </button>
                 <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label={`Delete template ${t.template_name}`}
@@ -63,7 +63,7 @@ interface SaveTemplateButtonProps {
   onSaved: (t: AdhocTemplate) => void;
 }
 
-/** Saves everything in the form (approvers and their order included) under a name. */
+/** Saves everything in the form (levels and their people included) under a name. */
 export function SaveTemplateButton({ input, defaultName = "", onSaved }: SaveTemplateButtonProps) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(defaultName);
@@ -71,7 +71,7 @@ export function SaveTemplateButton({ input, defaultName = "", onSaved }: SaveTem
 
   const submit = () => {
     if (!name.trim()) return toast.error("Give the template a name.");
-    if (!input.approvers.length) return toast.error("Add at least one approver before saving a template.");
+    if (input.levels.some((l) => !l.approvers.length)) return toast.error("Add someone to every level before saving a template.");
     save.mutate({ templateName: name.trim(), input }, {
       onSuccess: (t) => {
         toast.success(name.trim() === defaultName ? `Template ${t.template_name} updated.` : `Template ${t.template_name} saved.`);
@@ -94,7 +94,7 @@ export function SaveTemplateButton({ input, defaultName = "", onSaved }: SaveTem
         <Input autoFocus value={name} maxLength={140} onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit()} placeholder="e.g. Laptop purchase" />
         <p className="text-xs text-muted-foreground">
-          Saves the subject, description, amount and approvers in this order.
+          Saves the subject, description, amount and the levels with their people.
           {defaultName && " Keep the same name to update it."}
         </p>
         <div className="flex justify-end">

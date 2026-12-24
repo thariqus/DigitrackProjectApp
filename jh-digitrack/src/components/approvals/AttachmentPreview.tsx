@@ -13,7 +13,8 @@ import { PdfScroller } from "./PdfScroller";
 
 const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
 const extension = (name: string) => name.split(".").pop()!.toLowerCase();
-const isPdf = (file: AdhocAttachment) => file.is_pdf && file.pages > 0;
+/** PDF, Word and Excel files show as PDF pages. */
+const isPdf = (file: AdhocAttachment) => file.pages > 0;
 const canPreview = (file: AdhocAttachment) => isPdf(file) || extension(file.file_name) in IMAGE_TYPES || extension(file.file_name) === "csv";
 
 interface PreviewProps {
@@ -21,9 +22,9 @@ interface PreviewProps {
   file: AdhocAttachment;
 }
 
-/** The attachment itself: PDF with the signatures so far, image or CSV. Other types can only be downloaded. */
+/** The attachment itself: PDF, Word or Excel pages with the signatures so far, image or CSV. Other types can only be downloaded. */
 function FileContent({ request, file, onExpand }: PreviewProps & { onExpand?: () => void }) {
-  const { data: bytes, error } = useAttachmentBytes(request.name, file.name, canPreview(file));
+  const { data: bytes, error } = useAttachmentBytes(request.name, file.name, { enabled: canPreview(file), asPdf: isPdf(file) });
 
   if (!canPreview(file)) {
     return (
@@ -70,10 +71,10 @@ const Notice = ({ children }: { children: ReactNode }) => (
   <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 bg-slate-50 p-6 text-center text-sm text-muted-foreground">{children}</div>
 );
 
-/** The preview under the request, using the space left in the panel. */
+/** The preview beside the request; it fills the right side. */
 export function InlinePreview({ onExpand, ...props }: PreviewProps & { onExpand: () => void }) {
   return (
-    <section aria-label={`Preview of ${props.file.file_name}`} className="flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-md border">
+    <section aria-label={`Preview of ${props.file.file_name}`} className="flex min-h-[60dvh] flex-1 flex-col overflow-hidden lg:min-h-0">
       <FileContent key={props.file.name} {...props} onExpand={onExpand} />
     </section>
   );

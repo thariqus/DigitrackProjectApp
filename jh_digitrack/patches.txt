@@ -23,3 +23,4 @@ jh_digitrack.patches.close_planning_during_yearly_appraisal
 jh_digitrack.patches.lsp_sell_out_ptt
 jh_digitrack.patches.lsp_display_outlet_spend_pct
 jh_digitrack.patches.lsp_incentive_sales_team_count
+jh_digitrack.patches.adhoc_parallel_to_levels

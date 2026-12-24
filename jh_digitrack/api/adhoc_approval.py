@@ -7,7 +7,7 @@ Rules live in helpers/adhoc_flow.py; the Excel export in adhoc_approval_export.p
 """
 
 import json
-from collections import Counter
+from collections import defaultdict
 
 import frappe
 from frappe import _
@@ -16,13 +16,14 @@ from frappe.utils import cint, flt
 from jh_digitrack.api.adhoc_approval_export import build_workbook
 from jh_digitrack.api.adhoc_approval_pdf import build_pdf
 from jh_digitrack.api.adhoc_attachment import attach_drafts, list_attachments
-from jh_digitrack.api.helpers.adhoc_flow import MODES, REQUEST, USER_MASTER, AdhocFlow, employee_of
+from jh_digitrack.api.helpers.adhoc_flow import REQUEST, USER_MASTER, AdhocFlow, employee_of
+from jh_digitrack.api.helpers.adhoc_levels import clean_level_name, in_order, parse_levels
 from jh_digitrack.api.helpers.adhoc_notify import notify_after_change, snapshot
 from jh_digitrack.api.helpers.org_hierarchy import OrgHierarchy
 
 LIST_FIELDS = [
 	"name", "subject", "status", "requester", "requester_name", "requested_on",
-	"has_amount", "amount", "currency", "current_level", "round", "modified", "approval_mode",
+	"has_amount", "amount", "currency", "current_level", "round", "modified",
 ]
 PARTICIPATION_SCOPES = ("pending", "all")
 
@@ -85,9 +86,10 @@ def get_request(name: str):
 
 
 @frappe.whitelist(methods=["POST"])
-def create_request(subject: str, description: str, approvers, has_amount=0, amount=None,
-		currency=None, sort_by_hierarchy=0, signers=None, files=None, approval_mode="Sequential"):
-	"""Files are uploaded first (upload_draft) and attached here, so a request never goes out without them."""
+def create_request(subject: str, description: str, levels, has_amount=0, amount=None, currency=None, files=None):
+	"""levels: [{name, approvers: [{employee, sign}]}], first level first.
+
+	Files are uploaded first (upload_draft) and attached here, so a request never goes out without them."""
 	_require_login()
 	me = employee_of(frappe.session.user)
 	if not me:
@@ -97,11 +99,10 @@ def create_request(subject: str, description: str, approvers, has_amount=0, amou
 		"requester": me.name,
 		"requester_name": me.full_name,
 		"requester_user": frappe.session.user,
-		**_order(approval_mode, sort_by_hierarchy),
 		**_content(subject, description, has_amount, amount, currency),
 	})
 	flow = AdhocFlow(doc)
-	flow.start(_ordered(_parse_list(approvers), doc.sort_by_hierarchy), _parse_list(signers) if signers else [])
+	flow.start(parse_levels(levels))
 	doc.insert(ignore_permissions=True)
 	attach_drafts(flow, _parse_list(files) if files else [])
 	flow.require_pdf_to_sign()
@@ -120,8 +121,15 @@ def act(name: str, action: str, remarks: str | None = None, signature: str | Non
 
 
 @frappe.whitelist(methods=["POST"])
-def add_approvers(name: str, approvers, signers=None):
-	return _change(name, lambda flow: flow.add_approvers(_parse_list(approvers), _parse_list(signers) if signers else []))
+def add_approvers(name: str, approvers, signers=None, level=None, level_name: str = ""):
+	"""Add people to an unfinished level, or as a new last level when none is given."""
+	return _change(name, lambda flow: flow.add_approvers(
+		_parse_list(approvers), _parse_list(signers) if signers else [], cint(level), clean_level_name(level_name)))
+
+
+@frappe.whitelist(methods=["POST"])
+def rename_level(name: str, level, level_name: str = ""):
+	return _change(name, lambda flow: flow.rename_level(cint(level), level_name))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -132,19 +140,27 @@ def reassign(name: str, employee: str, remarks: str | None = None):
 
 @frappe.whitelist(methods=["POST"])
 def remove_approver(name: str, row_name: str):
-	return _change(name, lambda flow: flow.remove_approver(row_name))
+	return _change(name, lambda flow: flow.remove_approvers(row_name=row_name))
 
 
 @frappe.whitelist(methods=["POST"])
-def resubmit(name: str, subject: str, description: str, has_amount=0, amount=None, currency=None,
-		approvers=None, sort_by_hierarchy=None, signers=None, files=None, approval_mode=None):
+def remove_level(name: str, level):
+	"""Remove everyone in a level where nobody has acted yet."""
+	return _change(name, lambda flow: flow.remove_approvers(level=_level_number(level)))
+
+
+@frappe.whitelist(methods=["POST"])
+def set_must_sign(name: str, row_name: str | None = None, must_sign=0, level=None):
+	"""Requester only: whether one approver, or everyone still to act in a level, must sign to approve."""
+	level = _level_number(level) if level else None
+	return _change(name, lambda flow: flow.set_must_sign(bool(cint(must_sign)), row_name, level))
+
+
+@frappe.whitelist(methods=["POST"])
+def resubmit(name: str, subject: str, description: str, has_amount=0, amount=None, currency=None, levels=None, files=None):
+	"""Without levels, the same approvers are asked again."""
 	def run(flow):
-		changes = _content(subject, description, has_amount, amount, currency)
-		if approval_mode or sort_by_hierarchy is not None:
-			changes.update(_order(approval_mode or flow.doc.approval_mode, sort_by_hierarchy))
-		new_list = _parse_list(approvers) if approvers else None
-		flow.resubmit(changes, _ordered(new_list, changes.get("sort_by_hierarchy")) if new_list else None,
-			_parse_list(signers) if signers is not None else None)
+		flow.resubmit(_content(subject, description, has_amount, amount, currency), parse_levels(levels) if levels else None)
 		attach_drafts(flow, _parse_list(files) if files else [])
 		flow.require_pdf_to_sign()
 
@@ -264,17 +280,12 @@ def _flow_for_view(name: str, for_update: bool = False) -> AdhocFlow:
 
 def _detail(flow: AdhocFlow) -> dict:
 	doc = flow.doc
-	org = OrgHierarchy()
 	# The IP address stays in the record only; everyone on the request sees the rest.
-	approvers = [
-		{**r.as_dict(), "rank": org.rank(r.approver), "signed_ip": None}
-		for r in sorted(doc.approvers, key=lambda r: r.level)
-	]
+	approvers = [{**r.as_dict(), "signed_ip": None} for r in in_order(doc.approvers)]
 	is_open = doc.status == "Pending"
 	return {
 		**{f: doc.get(f) for f in LIST_FIELDS},
 		"description": doc.description,
-		"sort_by_hierarchy": doc.sort_by_hierarchy,
 		"signature_required": doc.signature_required,
 		"approvers": approvers,
 		"logs": [r.as_dict() for r in doc.logs],
@@ -285,6 +296,7 @@ def _detail(flow: AdhocFlow) -> dict:
 		"my_turn": flow.my_turn(),
 		"can_add_approvers": is_open and (flow.is_requester() or flow.can_act()),
 		"can_remove_approvers": is_open and flow.is_requester(),
+		"can_set_must_sign": is_open and flow.is_requester(),
 		"can_resubmit": doc.status == "Rejected" and flow.is_requester(),
 		"can_cancel": doc.status in ("Pending", "Rejected") and flow.is_requester(),
 	}
@@ -298,6 +310,7 @@ def _participation_rows(scope: str) -> list:
 	for delegator, request in per_request:
 		rows += _approver_rows({"approver_user": delegator, "parent": request}, scope)
 	if scope == "all":
+		rows = _reached(rows)
 		rows += _reassigned_rows(me, {r.parent for r in rows})
 	for r in rows:
 		r.on_behalf_of = r.approver_name if r.approver_user != me else ""
@@ -312,8 +325,17 @@ def _approver_rows(filters: dict, scope: str) -> list:
 		filters["status"] = "Pending"
 	return frappe.get_all(
 		"JH Adhoc Request Approver", filters=filters,
-		fields=["parent", "level", "status", "approver_user", "approver_name"],
+		fields=["parent", "level", "status", "approver_user", "approver_name", "received_on"],
 	)
+
+
+def _reached(rows: list) -> list:
+	"""Leave out requests still at an earlier level, unless I acted on them in an earlier round."""
+	waiting = [r.parent for r in rows if not r.received_on]
+	acted = set(frappe.get_all(
+		"JH Adhoc Request Log", filters={"parenttype": REQUEST, "actor": frappe.session.user, "parent": ["in", waiting]}, pluck="parent",
+	)) if waiting else set()
+	return [r for r in rows if r.received_on or r.parent in acted]
 
 
 def _reassigned_rows(me: str, known: set) -> list:
@@ -356,17 +378,21 @@ def _download_names(scope: str, status: str | None) -> list[str]:
 
 
 def _with_level_counts(rows: list) -> list:
-	"""Add the counts the list needs to show 'level 2 of 4' or '1 of 4 approved'."""
+	"""Add the counts the list needs to show 'Level 1 of 3 (1 of 2 approved)'."""
 	if not rows:
 		return rows
-	approvers = frappe.get_all(
+	approvers = defaultdict(list)
+	for a in frappe.get_all(
 		"JH Adhoc Request Approver",
-		filters={"parenttype": REQUEST, "parent": ["in", [r.name for r in rows]]}, fields=["parent", "status"],
-	)
-	totals = Counter(a.parent for a in approvers)
-	approved = Counter(a.parent for a in approvers if a.status == "Approved")
+		filters={"parenttype": REQUEST, "parent": ["in", [r.name for r in rows]]}, fields=["parent", "level", "status"],
+	):
+		approvers[a.parent].append(a)
 	for r in rows:
-		r.update({"total_levels": totals[r.name], "approved_levels": approved[r.name]})
+		current = [a.status for a in approvers[r.name] if a.level == r.current_level]
+		r.update({
+			"total_levels": len({a.level for a in approvers[r.name]}),
+			"level_size": len(current), "level_approved": current.count("Approved"),
+		})
 	return rows
 
 
@@ -381,15 +407,11 @@ def _content(subject, description, has_amount, amount, currency) -> dict:
 	}
 
 
-def _order(approval_mode: str, sort_by_hierarchy) -> dict:
-	if approval_mode not in MODES:
-		frappe.throw(_("Approval mode must be one of {0}.").format(", ".join(MODES)))
-	# Everyone acts at once in parallel, so there is no order to sort.
-	return {"approval_mode": approval_mode, "sort_by_hierarchy": cint(sort_by_hierarchy) if approval_mode == "Sequential" else 0}
-
-
-def _ordered(employees: list[str], by_hierarchy) -> list[str]:
-	return OrgHierarchy().sort_junior_first(employees) if cint(by_hierarchy) else employees
+def _level_number(level) -> int:
+	number = cint(level)
+	if number < 1:
+		frappe.throw(_("Choose a level."))
+	return number
 
 
 def _names(employees: set[str]) -> dict:

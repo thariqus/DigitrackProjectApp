@@ -14,11 +14,15 @@ interface ApproverPickerProps {
   blocked?: Record<string, string>;
   onPick: (employee: EmployeeOption) => void;
   label?: string;
+  /** Added to the label for screen readers, e.g. "to level 2". */
+  describe?: string;
+  /** Stay open after a pick, to add several people. */
+  keepOpen?: boolean;
   disabled?: boolean;
 }
 
 /** Searches active employees on the server (name, employee code or email) and adds one. */
-export function ApproverPicker({ exclude, blocked = {}, onPick, label = "Add approver", disabled }: ApproverPickerProps) {
+export function ApproverPicker({ exclude, blocked = {}, onPick, label = "Add approver", describe, keepOpen, disabled }: ApproverPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -41,17 +45,18 @@ export function ApproverPicker({ exclude, blocked = {}, onPick, label = "Add app
       modal
     >
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm" disabled={disabled}>
+        <Button type="button" variant="outline" size="sm" disabled={disabled} aria-label={describe && `${label} ${describe}`}>
           <UserPlus className="h-4 w-4" />
           {label}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-80 p-0" align="start">
-        <Command shouldFilter={false}>
+      {/* Never taller than the room beside the button: only the names scroll, so the search stays in view. */}
+      <PopoverContent className="flex max-h-[min(340px,var(--radix-popover-content-available-height))] w-80 flex-col p-0" align="start" collisionPadding={8}>
+        <Command shouldFilter={false} className="min-h-0 [&_[data-slot=command-input-wrapper]]:shrink-0">
           <CommandInput placeholder="Search name, Emp ID or email..." value={search} onValueChange={setSearch} />
-          <CommandList>
+          <CommandList className="max-h-none min-h-0 flex-1">
             <CommandEmpty>{isFetching ? "Searching..." : "No employee found."}</CommandEmpty>
-            <CommandGroup className="max-h-72 overflow-auto">
+            <CommandGroup>
               {visible.map((option) => (
                 <CommandItem
                   key={option.name}
@@ -59,7 +64,7 @@ export function ApproverPicker({ exclude, blocked = {}, onPick, label = "Add app
                   disabled={option.name in blocked}
                   onSelect={() => {
                     onPick(option);
-                    setOpen(false);
+                    if (!keepOpen) setOpen(false);
                     setSearch("");
                   }}
                 >

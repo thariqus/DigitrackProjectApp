@@ -15,6 +15,8 @@ import frappe
 from frappe import _
 from frappe.utils import flt, now_datetime
 from PIL import Image, UnidentifiedImageError
+
+from jh_digitrack.api.helpers.pdf_view import file_bytes, pdf_of
 from pypdf import PdfReader
 from pypdf.errors import DependencyError, PyPdfError
 
@@ -104,11 +106,11 @@ class RowSigner:
 		return placed
 
 	def _placements(self, placements, files: list[dict]) -> list[dict]:
-		pdfs = {f["file"]: f for f in files if f["is_pdf"]}
+		pdfs = {f["file"]: f for f in files if f["pages"]}
 		return [self._placement(p, pdfs) for p in _parse_boxes(placements)]
 
 	def _comments(self, comments, files: list[dict]) -> list[dict]:
-		pdfs = {f["file"]: f for f in files if f["is_pdf"]}
+		pdfs = {f["file"]: f for f in files if f["pages"]}
 		return [self._comment(c, pdfs) for c in _parse_boxes(comments)]
 
 	def _comment(self, c, pdfs: dict) -> dict:
@@ -126,7 +128,7 @@ class RowSigner:
 	def _page(self, p, pdfs: dict) -> int:
 		"""The page of a signature or comment box, checked against the PDF it is on."""
 		if not isinstance(p, dict) or p.get("file") not in pdfs:
-			frappe.throw(_("A signature can be placed only on a PDF attached to this request."))
+			frappe.throw(_("A signature can be placed only on a PDF, Word or Excel file attached to this request."))
 		page = p.get("page")
 		if not isinstance(page, int) or not 0 <= page < pdfs[p["file"]]["pages"]:
 			frappe.throw(_("That page does not exist in {0}.").format(pdfs[p["file"]]["file_name"]))
@@ -164,19 +166,16 @@ def signature_hash(request: str, row, files: list[dict]) -> str:
 
 
 def attached_files(request: str) -> list[dict]:
-	"""Every file on the request with its SHA-256; PDFs also with their page count."""
+	"""Every file on the request with its SHA-256, and the pages it can be signed on (0: none)."""
 	out = []
 	for name in frappe.get_all("File", filters={"attached_to_doctype": REQUEST, "attached_to_name": request},
 			order_by="creation asc", pluck="name"):
 		file_doc = frappe.get_doc("File", name)
-		content = file_doc.get_content()
-		if isinstance(content, str):
-			content = content.encode()  # Frappe decodes text files such as CSV
-		info = {"file": name, "file_name": file_doc.file_name, "sha256": hashlib.sha256(content).hexdigest(),
-			"is_pdf": file_doc.file_name.lower().endswith(".pdf"), "pages": 0}
-		if info["is_pdf"]:
-			info["pages"] = pdf_pages(content)
-		out.append(info)
+		pdf = pdf_of(file_doc)
+		out.append({
+			"file": name, "file_name": file_doc.file_name, "sha256": hashlib.sha256(file_bytes(file_doc)).hexdigest(),
+			"pages": pdf_pages(pdf) if pdf else 0,
+		})
 	return out
 
 
