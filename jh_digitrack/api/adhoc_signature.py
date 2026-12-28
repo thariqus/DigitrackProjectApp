@@ -7,6 +7,7 @@ from frappe import _
 from frappe.utils import format_datetime, now_datetime
 
 from jh_digitrack.api.adhoc_attachment import _attached_file, _flow
+from jh_digitrack.api.helpers.adhoc_access import require_digisign_access
 from jh_digitrack.api.helpers.adhoc_flow import employee_of
 from jh_digitrack.api.helpers.adhoc_signature import USER_SIGNATURE, clean_signature, saved_signature, signed_rows_for
 from jh_digitrack.api.helpers.pdf_stamp import SignedCopy
@@ -18,14 +19,14 @@ SIGNATURE_PAGE = "jh_digitrack/templates/adhoc_signature_page.html"
 
 @frappe.whitelist(methods=["GET"])
 def get_my_signature():
-	_require_login()
+	require_digisign_access()
 	return {"signature": saved_signature(frappe.session.user)}
 
 
 @frappe.whitelist(methods=["POST"])
 def save_my_signature(signature: str):
 	"""Save (or replace) my signature. Past approvals keep the image they were signed with."""
-	_require_login()
+	require_digisign_access()
 	image = clean_signature(signature)
 	user = frappe.session.user
 	doc = frappe.get_doc(USER_SIGNATURE, user) if frappe.db.exists(USER_SIGNATURE, user) else frappe.new_doc(USER_SIGNATURE)
@@ -40,7 +41,8 @@ def download_signed_copy(name: str, file: str):
 	"""The attached file as a PDF with every signature and comment placed on it, and a signature page at the end."""
 	flow = _flow(name)
 	file_doc = _attached_file(name, file)
-	rows = signed_rows_for(flow.doc, file)
+	hidden = flow.hidden_signers()
+	rows = [r for r in signed_rows_for(flow.doc, file) if r.name not in hidden]
 	if not rows:
 		frappe.throw(_("No one has signed {0} yet.").format(file_doc.file_name))
 	original = pdf_of(file_doc)  # Word and Excel files are signed as PDF pages
@@ -86,8 +88,3 @@ def _signed_by_delegate(row) -> str:
 	if not row.action_by or row.action_by == row.approver_user:
 		return ""
 	return frappe.db.get_value("User", row.action_by, "full_name") or row.action_by
-
-
-def _require_login():
-	if frappe.session.user == "Guest":
-		frappe.throw(_("Please log in."), frappe.PermissionError)

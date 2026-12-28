@@ -39,7 +39,7 @@ export interface AdhocApprover {
   action_on: string | null;
   action_by: string | null;
   remarks: string | null;
-  /** PNG data URL of the signature given when approving, if the request asked for one. */
+  /** PNG data URL of the signature given when approving; null too while someone else in my level may not be seen yet. */
   signature: string | null;
   signed_on: string | null;
   /** JSON: SignaturePlacement[] and PageComment[]. */
@@ -47,6 +47,8 @@ export interface AdhocApprover {
   signature_comments: string | null;
   /** Who had this step before it was reassigned. */
   reassigned_from: string | null;
+  /** The requester, or the approver who added this person and has not decided yet. */
+  can_remove: boolean;
 }
 
 export interface AdhocLog {
@@ -73,7 +75,6 @@ export interface AdhocRequest extends Omit<AdhocListRow, "total_levels" | "level
   /** The approver row I would act on now. */
   my_turn: string | null;
   can_add_approvers: boolean;
-  can_remove_approvers: boolean;
   can_set_must_sign: boolean;
   can_resubmit: boolean;
   can_cancel: boolean;

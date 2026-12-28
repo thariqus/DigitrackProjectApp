@@ -72,7 +72,7 @@ const toInput = (v: FormValues): RequestInput => ({
 /** Why signing cannot start: other files (images, CSV, PowerPoint) do not count. */
 function signingProblem(pdfCount: number, others: string[]) {
   if (pdfCount) return null;
-  if (!others.length) return "You asked for signatures: attach the PDF, Word or Excel file to sign.";
+  if (!others.length) return "Approvers sign by default: attach the PDF, Word or Excel file to sign, or switch off signing with the pen.";
   return `Approvers sign on a PDF, Word or Excel file, and ${others.join(", ")} cannot be signed. Attach one of those, or do not ask anyone to sign.`;
 }
 
@@ -187,10 +187,10 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
               <Input id="adhoc-subject" value={values.subject} maxLength={140} onChange={(e) => set({ subject: e.target.value })}
                 placeholder="e.g. Purchase of a replacement laptop" />
             </div>
-            <div className="flex min-h-48 flex-1 flex-col gap-1.5">
+            <div className="grid gap-1.5">
               <Label htmlFor="adhoc-description">Description</Label>
               <Textarea id="adhoc-description" value={values.description} onChange={(e) => set({ description: e.target.value })}
-                className="min-h-40 flex-1 resize-none overflow-y-auto [field-sizing:fixed]" placeholder="What do you need, and why?" />
+                className="h-24 min-h-0 resize-none overflow-y-auto [field-sizing:fixed]" placeholder="What do you need, and why?" />
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <label className="flex items-center gap-2 text-sm font-medium">

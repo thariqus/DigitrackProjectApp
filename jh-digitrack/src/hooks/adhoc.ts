@@ -134,8 +134,8 @@ export const useActOnRequest = () =>
   );
 
 export const useAddApprovers = () =>
-  useRequestMutation(({ name, approvers, level }: { name: string; approvers: string[]; /** Left out: a new last level. */ level?: number }) =>
-    post("add_approvers", { name, approvers: JSON.stringify(approvers), ...(level ? { level } : {}) }),
+  useRequestMutation(({ name, approvers, sign, level }: { name: string; approvers: string[]; sign: boolean; /** Left out: a new last level. */ level?: number }) =>
+    post("add_approvers", { name, approvers: JSON.stringify(approvers), ...(sign ? { signers: JSON.stringify(approvers) } : {}), ...(level ? { level } : {}) }),
   );
 
 export const useReassign = () =>
@@ -150,11 +150,6 @@ export const useRemoveApprover = () =>
 
 export const useRemoveLevel = () =>
   useRequestMutation(({ name, level }: { name: string; level: number }) => post("remove_level", { name, level }));
-
-export const useRenameLevel = () =>
-  useRequestMutation(({ name, level, levelName }: { name: string; level: number; levelName: string }) =>
-    post("rename_level", { name, level, level_name: levelName }),
-  );
 
 /** For one approver (rowName) or everyone still to act in a level. */
 export const useSetMustSign = () =>

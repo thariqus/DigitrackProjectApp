@@ -1,22 +1,21 @@
-import { useState, type ReactNode } from "react";
-import { Check, PenLine, Pencil, Send, ShieldCheck, Trash2, X } from "lucide-react";
+import { type ReactNode } from "react";
+import { Check, PenLine, Send, ShieldCheck, Trash2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { AdhocApprover, AdhocRequest } from "@/types/adhoc";
 
-import { MAX_LEVEL_NAME, SignToggle } from "./LevelParts";
+import { SignToggle } from "./LevelParts";
 import { groupByLevel, isOpenRow, type RequestLevel } from "./levels";
 import { APPROVER_TONE, formatDateTime } from "./shared";
 
-/** What the requester may change; each is left out when it is not allowed. */
+/** What I may change; each is left out when it is not allowed. Removing also follows each person's can_remove. */
 export interface ChainActions {
   busy?: boolean;
-  onRemove?: (row: AdhocApprover) => void;
-  onRemoveLevel?: (level: RequestLevel) => void;
+  onRemove: (row: AdhocApprover) => void;
+  onRemoveLevel: (level: RequestLevel) => void;
   onSetMustSign?: (row: AdhocApprover, mustSign: boolean) => void;
   onSetLevelSign?: (level: RequestLevel, mustSign: boolean) => void;
-  onRename?: (level: RequestLevel, name: string) => void;
   /** Adds someone to a level that is not finished. */
   addTo?: (level: RequestLevel) => ReactNode;
 }
@@ -63,20 +62,20 @@ function LevelNode({ level, reached, current, hasFileToSign, stillOpen, actions 
   const allSign = open.length > 0 && open.every((r) => r.sign_required);
   // Same rules as the server: at least one approver must stay to act, and whoever acted stays.
   const canRemoveOne = stillOpen > 1;
-  const canRemoveLevel = open.length === rows.length && stillOpen > rows.length;
+  const canRemoveLevel = rows.every((r) => r.can_remove) && stillOpen > rows.length;
 
   return (
     <li aria-label={`Level ${number}`} aria-current={current ? "step" : undefined}>
       <span className={cn("mx-auto block h-4 w-0.5", reached ? "bg-brand-600" : "bg-brand-200")} />
       <div className={cn("rounded-lg border border-brand-200 bg-white", current && "border-brand-500 ring-1 ring-brand-300")}>
-        <div className={cn("flex items-center gap-2 rounded-t-lg border-b border-brand-100 px-3 py-2", current ? "bg-brand-100" : "bg-brand-50")}>
+        <div className={cn("flex items-center gap-2 rounded-t-lg border-b border-brand-100 px-3 py-1.5", current ? "bg-brand-100" : "bg-brand-50")}>
           <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold", approved === rows.length || current ? "bg-brand-600 text-white" : "bg-brand-100 text-brand-700")}>
             Level {number}
           </span>
-          <LevelName key={level.name} level={level} disabled={actions.busy} onRename={actions.onRename} />
+          {level.name && <span className="min-w-0 truncate text-sm font-medium" title={level.name}>{level.name}</span>}
           <span className="ml-auto shrink-0 text-xs text-brand-700">{approved} of {rows.length} approved</span>
-          {actions.onRemoveLevel && canRemoveLevel && (
-            <SmallButton label={`Remove level ${number}`} disabled={actions.busy} onClick={() => actions.onRemoveLevel!(level)}><Trash2 className="h-3.5 w-3.5" /></SmallButton>
+          {canRemoveLevel && (
+            <SmallButton label={`Remove level ${number}`} disabled={actions.busy} onClick={() => actions.onRemoveLevel(level)}><Trash2 className="h-3.5 w-3.5" /></SmallButton>
           )}
         </div>
         {actions.onSetLevelSign && open.length > 1 && (hasFileToSign || allSign) && (
@@ -88,41 +87,13 @@ function LevelNode({ level, reached, current, hasFileToSign, stillOpen, actions 
         <ul className="divide-y divide-brand-100 px-3">
           {rows.map((row) => (
             <Person key={row.name} row={row} busy={actions.busy}
-              onRemove={actions.onRemove && canRemoveOne && isOpenRow(row) ? () => actions.onRemove!(row) : undefined}
+              onRemove={canRemoveOne && row.can_remove ? () => actions.onRemove(row) : undefined}
               onSetMustSign={actions.onSetMustSign && isOpenRow(row) && (hasFileToSign || row.sign_required) ? (on) => actions.onSetMustSign!(row, on) : undefined} />
           ))}
         </ul>
-        {actions.addTo && open.length > 0 && <div className="border-t border-brand-100 px-3 py-2">{actions.addTo(level)}</div>}
+        {actions.addTo && open.length > 0 && <div className="border-t border-brand-100 px-2 py-1">{actions.addTo(level)}</div>}
       </div>
     </li>
-  );
-}
-
-/** The optional name of the level; the requester can change it in place. */
-function LevelName({ level, disabled, onRename }: { level: RequestLevel; disabled?: boolean; onRename?: (level: RequestLevel, name: string) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  if (draft !== null && onRename) {
-    const save = () => {
-      setDraft(null);
-      if (draft.trim() !== level.name) onRename(level, draft.trim());
-    };
-    return (
-      <input autoFocus value={draft} maxLength={MAX_LEVEL_NAME} aria-label={`Name of level ${level.number}`} placeholder="e.g. Finance"
-        onChange={(e) => setDraft(e.target.value)} onBlur={save}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-          if (e.key === "Escape") { e.stopPropagation(); setDraft(null); }
-        }}
-        className="min-w-0 flex-1 border-b border-brand-600 bg-transparent text-sm font-medium outline-none" />
-    );
-  }
-  return (
-    <>
-      {level.name && <span className="min-w-0 truncate text-sm font-medium" title={level.name}>{level.name}</span>}
-      {onRename && (
-        <SmallButton label={`${level.name ? "Rename" : "Name"} level ${level.number}`} disabled={disabled} onClick={() => setDraft(level.name)}><Pencil className="h-3 w-3" /></SmallButton>
-      )}
-    </>
   );
 }
 
@@ -182,6 +153,8 @@ function Signing({ row, onChange, disabled }: { row: AdhocApprover; onChange?: (
     const on = !!row.sign_required;
     return <div className="mt-1.5"><SignToggle on={on} label={`${row.approver_name} must sign`} text={on ? "Must sign" : "Ask to sign"} disabled={disabled} onChange={onChange} /></div>;
   }
+  // Signed, but by someone in my own level: their signature shows once the level is finished.
+  if (row.signed_on) return <span className="mt-1.5 inline-flex items-center gap-1 text-xs text-brand-700"><ShieldCheck className="h-3 w-3" /> Signed</span>;
   if (!row.sign_required) return null;
   return <span className="mt-1.5 inline-flex items-center gap-1 text-xs text-brand-600"><PenLine className="h-3 w-3" /> Must sign</span>;
 }

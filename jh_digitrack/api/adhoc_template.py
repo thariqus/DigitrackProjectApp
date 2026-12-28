@@ -6,6 +6,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt
 
+from jh_digitrack.api.helpers.adhoc_access import require_digisign_access
 from jh_digitrack.api.helpers.adhoc_flow import approver_info
 from jh_digitrack.api.helpers.adhoc_levels import by_level, parse_levels
 
@@ -14,7 +15,7 @@ TEMPLATE = "JH Adhoc Request Template"
 
 @frappe.whitelist(methods=["GET"])
 def list_templates():
-	_require_login()
+	require_digisign_access()
 	names = frappe.get_all(TEMPLATE, filters={"owner_user": frappe.session.user}, order_by="template_name asc", pluck="name")
 	return [_as_dict(frappe.get_doc(TEMPLATE, n)) for n in names]
 
@@ -23,7 +24,7 @@ def list_templates():
 def save_template(template_name: str, levels, subject: str = "", description: str = "",
 		has_amount=0, amount=None, currency=None):
 	"""Create a template, or overwrite my template with the same name."""
-	_require_login()
+	require_digisign_access()
 	template_name = (template_name or "").strip()
 	if not template_name:
 		frappe.throw(_("Give the template a name."))
@@ -53,7 +54,7 @@ def save_template(template_name: str, levels, subject: str = "", description: st
 
 @frappe.whitelist(methods=["POST"])
 def delete_template(name: str):
-	_require_login()
+	require_digisign_access()
 	if frappe.db.get_value(TEMPLATE, name, "owner_user") != frappe.session.user:
 		frappe.throw(_("You can delete only your own templates."), frappe.PermissionError)
 	frappe.delete_doc(TEMPLATE, name, ignore_permissions=True)
@@ -84,8 +85,3 @@ def _level_dict(rows: list, active: set) -> dict:
 			{"employee": r.approver, "full_name": r.approver_name, "sign": bool(r.sign_required)} for r in rows if r.approver in active
 		],
 	}
-
-
-def _require_login():
-	if frappe.session.user == "Guest":
-		frappe.throw(_("Please log in."), frappe.PermissionError)

@@ -75,6 +75,22 @@ export const useHasCustomerRegistrationRole = () => {
   });
 };
 
+export const useHasDigiSignRole = () => {
+  return useQuery({
+    queryKey: ["digisign-role"],
+    queryFn: async () => {
+      const res = await frappe.api.get<{
+        message: { message: { has_access: boolean } };
+      }>("jh_digitrack.api.user_details.has_digisign_role");
+
+      return { message: res.message.message };
+    },
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
+};
+
 export const useHasLspPortalRole = () => {
   return useQuery({
     queryKey: ["lsp-portal-role"],

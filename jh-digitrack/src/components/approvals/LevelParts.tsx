@@ -2,9 +2,6 @@ import { PenLine } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-/** Same limit as MAX_LEVEL_NAME in helpers/adhoc_levels.py. */
-export const MAX_LEVEL_NAME = 60;
-
 interface SignToggleProps {
   on: boolean;
   /** What the switch is for, read by screen readers. */

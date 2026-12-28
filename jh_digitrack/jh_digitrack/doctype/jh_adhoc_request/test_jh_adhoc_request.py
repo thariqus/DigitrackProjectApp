@@ -16,6 +16,7 @@ from pypdf import PdfReader, PdfWriter
 from werkzeug.datastructures import FileStorage
 
 from jh_digitrack.api import adhoc_approval, adhoc_attachment, adhoc_signature, adhoc_template
+from jh_digitrack.api.helpers.adhoc_access import DIGISIGN_ROLE
 from jh_digitrack.patches import adhoc_parallel_to_levels
 
 REQUESTER, FIRST, SECOND, THIRD, FOURTH = USERS = [f"adhoc.test{i}@example.com" for i in range(5)]
@@ -96,9 +97,10 @@ class TestJHAdhocRequest(FrappeTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
 
-	def make_employee(self, user: str, code: str):
+	def make_employee(self, user: str, code: str, roles=(DIGISIGN_ROLE,)):
 		frappe.get_doc({
 			"doctype": "User", "email": user, "first_name": code, "send_welcome_email": 0, "user_type": "System User",
+			"roles": [{"role": role} for role in roles],
 		}).insert(ignore_permissions=True, ignore_if_duplicate=True)
 		employee = frappe.new_doc("JH User Master")
 		employee.update({"employee_code": code, "full_name": code, "email": user, "user": user, "active": 1})
@@ -126,6 +128,26 @@ class TestJHAdhocRequest(FrappeTestCase):
 	def mailed(self) -> list:
 		"""Recipients of the "Approval needed" emails so far."""
 		return [set(c.args[1]) for c in self.mail.call_args_list if c.args[2].startswith("Approval needed")]
+
+	# Access
+
+	def test_only_the_digisign_role_opens_digisign(self):
+		outsider = "adhoc.outsider@example.com"
+		frappe.set_user("Administrator")
+		self.make_employee(outsider, "ADHOCX", roles=("JH Digitrack Member",))
+		frappe.set_user(REQUESTER)
+		self.assertNotIn("ADHOCX", [e.name for e in adhoc_approval.search_approvers("ADHOC")])
+		self.assertIn(CODES[FIRST], [e.name for e in adhoc_approval.search_approvers("ADHOC")])
+		levels = [{"name": "", "approvers": [{"employee": "ADHOCX", "sign": 0}]}]
+		self.assertRaisesRegex(frappe.ValidationError, "no access to DigiSign", adhoc_approval.create_request, "a", "b", levels)
+		name = self.send().name
+		frappe.set_user(outsider)
+		for method, args in (
+			(adhoc_approval.get_counts, ()), (adhoc_approval.get_my_requests, ()), (adhoc_approval.get_request, (name,)),
+			(adhoc_attachment.upload_draft, ()), (adhoc_attachment.view_pdf, (name, "x")),
+			(adhoc_signature.get_my_signature, ()), (adhoc_template.list_templates, ()),
+		):
+			self.assertRaisesRegex(frappe.PermissionError, "no access to DigiSign", method, *args)
 
 	# Files through Frappe's own File API
 
@@ -401,6 +423,49 @@ class TestJHAdhocRequest(FrappeTestCase):
 		frappe.set_user(REQUESTER)
 		self.assertRaisesRegex(frappe.ValidationError, "already acted", adhoc_approval.remove_level, name, 1)
 
+	def test_approver_can_remove_only_whom_they_added(self):
+		name = self.send().name
+		frappe.set_user(FIRST)
+		detail = adhoc_approval.add_approvers(name, json.dumps([CODES[THIRD]]))
+		self.assertEqual([r["can_remove"] for r in detail["approvers"]], [False, False, True])
+		self.assertRaises(frappe.PermissionError, adhoc_approval.remove_approver, name, detail["approvers"][1]["name"])
+		self.assertEqual(len(adhoc_approval.remove_level(name, 3)["approvers"]), 2)
+
+	def test_approver_cannot_remove_after_deciding(self):
+		name = self.send().name
+		frappe.set_user(FIRST)
+		added = adhoc_approval.add_approvers(name, json.dumps([CODES[THIRD]]))["approvers"][2]["name"]
+		self.assertFalse(any(r["can_remove"] for r in self.act_as(FIRST, name).approvers))
+		self.assertRaises(frappe.PermissionError, adhoc_approval.remove_approver, name, added)
+
+	def test_same_level_does_not_see_signatures_until_the_level_is_done(self):
+		file = self.draft()
+		name = self.send(MIXED, signers=(FIRST, SECOND), files=[file]).name
+		note = json.dumps([{"file": file, "page": 0, "x": 0.1, "y": 0.1, "w": 0.3, "text": "Private note"}])
+		self.sign_as(FIRST, name, file, comments=note)
+
+		def seen_by(user):
+			frappe.set_user(user)
+			detail = adhoc_approval.get_request(name)
+			return detail["approvers"][0], detail["attachments"][0]["signed_by"]
+
+		row, signed_by = seen_by(SECOND)
+		self.assertIsNone(row["signature"])
+		self.assertNotIn("Private note", row["signature_comments"])
+		self.assertTrue(json.loads(row["signature_placements"]))  # kept, so nobody signs on top of it
+		self.assertEqual(signed_by, [])
+		self.assertRaises(frappe.ValidationError, adhoc_signature.download_signed_copy, name, file)
+		for user in (FIRST, REQUESTER):
+			row, signed_by = seen_by(user)
+			self.assertTrue(row["signature"])
+			self.assertEqual(signed_by, [CODES[FIRST]])
+
+		self.sign_as(SECOND, name, file)
+		row, signed_by = seen_by(THIRD)
+		self.assertTrue(row["signature"])
+		self.assertIn("Private note", row["signature_comments"])
+		self.assertEqual(signed_by, [CODES[FIRST], CODES[SECOND]])
+
 	def test_level_names_and_signing_for_a_whole_level(self):
 		detail = self.send(MIXED, files=[self.draft()], names=("Finance", "Legal"))
 		self.assertEqual([r["level_name"] for r in detail.approvers], ["Finance", "Finance", "Legal", ""])
@@ -451,6 +516,13 @@ class TestJHAdhocRequest(FrappeTestCase):
 		self.assertRaisesRegex(frappe.ValidationError, "raised this request", self.reassign, FIRST, name, REQUESTER)
 		self.act_as(FIRST, name)
 		self.assertRaisesRegex(frappe.ValidationError, "already approved", self.reassign, SECOND, name, FIRST)
+
+	def test_reassigning_needs_a_reason(self):
+		name = self.send().name
+		frappe.set_user(FIRST)
+		self.assertRaises(frappe.ValidationError, adhoc_approval.reassign, name, CODES[THIRD], "  ")
+		log = adhoc_approval.reassign(name, CODES[THIRD], "On leave")["logs"][-1]
+		self.assertIn("On leave", log["remarks"])
 
 	def test_only_the_approver_in_turn_can_reassign(self):
 		name = self.send().name

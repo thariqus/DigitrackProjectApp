@@ -53,7 +53,7 @@ def _cached_conversion(content: bytes, extension: str) -> bytes | None:
 def _convert(content: bytes, extension: str) -> bytes | None:
 	soffice = shutil.which("soffice")
 	if not soffice:
-		frappe.log_error("Dynamic Workflow: LibreOffice missing", "Install LibreOffice so Word and Excel files can be signed.")
+		frappe.log_error("DigiSign: LibreOffice missing", "Install LibreOffice so Word and Excel files can be signed.")
 		return None
 	with tempfile.TemporaryDirectory() as work:
 		source = os.path.join(work, f"document.{extension}")
@@ -67,5 +67,5 @@ def _convert(content: bytes, extension: str) -> bytes | None:
 			with open(os.path.join(work, "document.pdf"), "rb") as f:
 				return f.read()
 		except (subprocess.SubprocessError, OSError):
-			frappe.log_error("Dynamic Workflow: conversion to PDF failed", frappe.get_traceback())
+			frappe.log_error("DigiSign: conversion to PDF failed", frappe.get_traceback())
 			return None

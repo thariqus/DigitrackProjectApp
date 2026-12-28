@@ -12,6 +12,7 @@ from frappe import _
 from frappe.utils import get_datetime
 from pypdf.errors import PyPdfError
 
+from jh_digitrack.api.helpers.adhoc_access import require_digisign_access
 from jh_digitrack.api.helpers.adhoc_flow import REQUEST, AdhocFlow, employee_of
 from jh_digitrack.api.helpers.adhoc_signature import is_file_signed, pdf_pages, signed_rows_for
 from jh_digitrack.api.helpers.file_validation import ADHOC_REQUEST_MAX_FILE_SIZE_MB, validate_adhoc_attachment
@@ -24,8 +25,7 @@ FILE_FIELDS = ["name", "file_name", "file_size", "owner", "creation"]
 @frappe.whitelist(methods=["POST"])
 def upload_draft():
 	"""Upload a file for a request that is not sent yet; attach_drafts links it when it is."""
-	if frappe.session.user == "Guest":
-		frappe.throw(_("Please log in."), frappe.PermissionError)
+	require_digisign_access()
 	file_doc = _store_upload()
 	pdf_of(file_doc)  # convert a Word or Excel file now, so the request opens fast
 	return {"name": file_doc.name, "file_name": file_doc.file_name}
@@ -107,14 +107,16 @@ def list_attachments(flow: AdhocFlow) -> list[dict]:
 		order_by="creation asc",
 	)
 	can_change = flow.can_attach()
+	hidden = flow.hidden_signers()
 	for f in files:
 		emp = employee_of(f.owner)
 		f.uploaded_by = emp.full_name if emp else f.owner
 		f.is_pdf = f.file_name.lower().endswith(".pdf")
 		pdf = pdf_of(frappe.get_doc("File", f.name))
 		f.pages = pdf_pages(pdf) if pdf else 0  # pages it can be previewed and signed on
-		f.signed_by = [r.approver_name for r in signed_rows_for(flow.doc, f.name)]
-		f.can_remove = can_change and f.owner == flow.user and not f.signed_by and not _approved_with(flow.doc, f)
+		signed = signed_rows_for(flow.doc, f.name)
+		f.signed_by = [r.approver_name for r in signed if r.name not in hidden]
+		f.can_remove = can_change and f.owner == flow.user and not signed and not _approved_with(flow.doc, f)
 	for f in files:
 		f.can_remove = f.can_remove and not _is_last_pdf_to_sign(flow, files, f.name)
 	return files
@@ -150,8 +152,7 @@ def _check_file_count(flow: AdhocFlow, adding: int):
 
 
 def _flow(name: str, for_update: bool = False) -> AdhocFlow:
-	if frappe.session.user == "Guest":
-		frappe.throw(_("Please log in."), frappe.PermissionError)
+	require_digisign_access()
 	if not frappe.db.exists(REQUEST, name):
 		frappe.throw(_("Request {0} was not found.").format(name), frappe.DoesNotExistError)
 	# Locked for a change: a file must not change while someone is approving.

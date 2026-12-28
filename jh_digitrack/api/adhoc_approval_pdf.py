@@ -12,12 +12,13 @@ TEMPLATE = "jh_digitrack/templates/adhoc_request_pdf.html"
 LOGO = ("public", "images", "jaleel holdings 1.png")
 
 
-def build_pdf(doc, attachments: list[str]) -> bytes:
+def build_pdf(doc, attachments: list[str], hidden_signers=frozenset()) -> bytes:
+	"""hidden_signers: approver rows whose signature the reader may not see yet."""
 	html = frappe.render_template(TEMPLATE, {
 		"doc": doc,
 		# Currency code, not symbol: "AED 4,200.00" reads the same for everyone.
 		"amount": f"{doc.currency or ''} {fmt_money(doc.amount, precision=2)}".strip() if doc.has_amount else "",
-		"approvers": _approver_rows(doc),
+		"approvers": _approver_rows(doc, hidden_signers),
 		"show_signatures": doc.signature_required or any(r.signature for r in doc.approvers),
 		"attachments": attachments,
 		"logs": doc.logs,
@@ -30,14 +31,15 @@ def build_pdf(doc, attachments: list[str]) -> bytes:
 		"margin-left": "12mm", "margin-right": "12mm"})
 
 
-def _approver_rows(doc) -> list[dict]:
+def _approver_rows(doc, hidden_signers) -> list[dict]:
 	"""Approvers in level order; a delegate who acted is named next to the approver."""
 	rows = []
 	for row in sorted(doc.approvers, key=lambda r: r.level):
 		acted_for = ""
 		if row.action_by and row.action_by != row.approver_user:
 			acted_for = frappe.db.get_value("User", row.action_by, "full_name") or row.action_by
-		rows.append({**row.as_dict(), "acted_for": acted_for})
+		signature = None if row.name in hidden_signers else row.signature
+		rows.append({**row.as_dict(), "acted_for": acted_for, "signature": signature})
 	return rows
 
 

@@ -23,7 +23,7 @@ interface PreviewProps {
 }
 
 /** The attachment itself: PDF, Word or Excel pages with the signatures so far, image or CSV. Other types can only be downloaded. */
-function FileContent({ request, file, onExpand }: PreviewProps & { onExpand?: () => void }) {
+export function FileContent({ request, file, onExpand }: PreviewProps & { onExpand?: () => void }) {
   const { data: bytes, error } = useAttachmentBytes(request.name, file.name, { enabled: canPreview(file), asPdf: isPdf(file) });
 
   if (!canPreview(file)) {
