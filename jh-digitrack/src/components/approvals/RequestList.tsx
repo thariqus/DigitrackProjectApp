@@ -74,7 +74,7 @@ const amountCell = (row: AdhocListRow) =>
 export const MY_REQUEST_COLUMNS: Column[] = [
   { key: "subject", label: "Request", className: "w-1/4", render: subjectCell },
   { key: "amount", label: "Amount", render: amountCell },
-  { key: "progress", label: "Progress", render: (r) => progressLabel({ status: r.status, mode: r.approval_mode, current: r.current_level, approved: r.approved_levels, total: r.total_levels }) },
+  { key: "progress", label: "Progress", render: (r) => progressLabel({ status: r.status, current: r.current_level, total: r.total_levels, size: r.level_size, approved: r.level_approved }) },
   { key: "status", label: "Status", render: (r) => <StatusBadge status={r.status} /> },
   { key: "requested_on", label: "Requested On", render: (r) => formatDate(r.requested_on) },
 ];
@@ -97,7 +97,7 @@ export const PARTICIPATION_COLUMNS: Column[] = [
     label: "My Level",
     render: (r) => (
       <div className="min-w-0">
-        <div>{r.approval_mode === "Parallel" ? "All together" : `Level ${r.my_level} of ${r.total_levels}`}</div>
+        <div>Level {r.my_level} of {r.total_levels}</div>
         {r.on_behalf_of && <div className="truncate text-xs text-muted-foreground">for {r.on_behalf_of}</div>}
       </div>
     ),

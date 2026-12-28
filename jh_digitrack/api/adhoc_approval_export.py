@@ -38,7 +38,7 @@ def build_workbook(docs: list) -> bytes:
 
 def _summary_row(doc) -> list:
 	chain = " → ".join(
-		f"L{r.level} {r.approver_name} ({r.status}"
+		f"L{r.level}{f' {r.level_name}' if r.level_name else ''}: {r.approver_name} ({r.status}"
 		+ (f" {format_datetime(r.action_on, 'dd-MM-yyyy HH:mm')}" if r.action_on else "") + ")"
 		for r in sorted(doc.approvers, key=lambda r: r.level)
 	)

@@ -202,7 +202,9 @@ def adhoc_request_query(user=None):
     user = frappe.db.escape(user)
     return f"""(`tabJH Adhoc Request`.requester_user = {user} OR `tabJH Adhoc Request`.name in (
         select parent from `tabJH Adhoc Request Approver`
-        where parenttype = 'JH Adhoc Request' and approver_user = {user}))"""
+        where parenttype = 'JH Adhoc Request' and approver_user = {user} and received_on is not null)
+        OR `tabJH Adhoc Request`.name in (
+        select parent from `tabJH Adhoc Request Log` where parenttype = 'JH Adhoc Request' and actor = {user}))"""
 
 
 def adhoc_request_has_permission(doc, ptype=None, user=None):
@@ -211,7 +213,9 @@ def adhoc_request_has_permission(doc, ptype=None, user=None):
         return True
     if (ptype or "read") not in ("read", "print", "export"):
         return False  # every change goes through jh_digitrack.api.adhoc_approval
-    return doc.requester_user == user or any(r.approver_user == user for r in doc.approvers)
+    # An approver at a later level sees the request only when it reaches them.
+    return (doc.requester_user == user or any(r.approver_user == user and r.received_on for r in doc.approvers)
+        or any(log.actor == user for log in doc.logs))
 
 
 def adhoc_file_has_permission(doc, ptype=None, user=None):

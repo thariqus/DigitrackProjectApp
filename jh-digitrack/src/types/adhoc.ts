@@ -1,9 +1,6 @@
 export type RequestStatus = "Pending" | "Approved" | "Rejected" | "Cancelled";
 export type ApproverStatus = "Waiting" | "Pending" | "Approved" | "Rejected";
 
-/** Sequential: one approver after another. Parallel: everyone at once. */
-export type ApprovalMode = "Sequential" | "Parallel";
-
 export interface AdhocListRow {
   name: string;
   subject: string;
@@ -16,8 +13,9 @@ export interface AdhocListRow {
   currency: string | null;
   current_level: number;
   total_levels: number;
-  approved_levels: number;
-  approval_mode: ApprovalMode | null;
+  /** People in the current level, and how many of them approved. */
+  level_size: number;
+  level_approved: number;
   round: number;
   // Participation rows only: my place in the chain.
   my_level?: number;
@@ -29,6 +27,8 @@ export interface AdhocListRow {
 export interface AdhocApprover {
   name: string;
   level: number;
+  /** Optional, the same for everyone in the level. */
+  level_name: string | null;
   approver: string;
   approver_name: string;
   status: ApproverStatus;
@@ -39,8 +39,6 @@ export interface AdhocApprover {
   action_on: string | null;
   action_by: string | null;
   remarks: string | null;
-  /** Hops to the top of the reporting chain (0 = top); null when not in the hierarchy. */
-  rank: number | null;
   /** PNG data URL of the signature given when approving, if the request asked for one. */
   signature: string | null;
   signed_on: string | null;
@@ -63,9 +61,8 @@ export interface AdhocLog {
   remarks: string | null;
 }
 
-export interface AdhocRequest extends Omit<AdhocListRow, "total_levels" | "approved_levels"> {
+export interface AdhocRequest extends Omit<AdhocListRow, "total_levels" | "level_size" | "level_approved"> {
   description: string;
-  sort_by_hierarchy: 0 | 1;
   signature_required: 0 | 1;
   approvers: AdhocApprover[];
   logs: AdhocLog[];
@@ -77,6 +74,7 @@ export interface AdhocRequest extends Omit<AdhocListRow, "total_levels" | "appro
   my_turn: string | null;
   can_add_approvers: boolean;
   can_remove_approvers: boolean;
+  can_set_must_sign: boolean;
   can_resubmit: boolean;
   can_cancel: boolean;
 }
@@ -102,11 +100,13 @@ export interface RequestInput {
   has_amount: boolean;
   amount: number | null;
   currency: string;
-  approvers: string[];
-  sort_by_hierarchy: boolean;
-  approval_mode: ApprovalMode;
-  /** Employee codes of the approvers who must sign. */
-  signers: string[];
+  levels: LevelInput[];
+}
+
+/** People asked at the same time; levels run one after another. */
+export interface LevelInput {
+  name: string;
+  approvers: { employee: string; sign: boolean }[];
 }
 
 /** A request to send, with its files already uploaded (File names). */
@@ -124,7 +124,7 @@ export interface AdhocAttachment {
   creation: string;
   can_remove: boolean;
   is_pdf: boolean;
-  /** PDF page count (0 for other files). */
+  /** Pages it can be previewed and signed on: PDF, Word and Excel files (0 for other files). */
   pages: number;
   /** Approvers who signed this file, in level order. */
   signed_by: string[];
@@ -160,10 +160,8 @@ export interface AdhocTemplate {
   has_amount: 0 | 1;
   amount: number;
   currency: string | null;
-  sort_by_hierarchy: 0 | 1;
-  approval_mode: ApprovalMode;
   signature_required: 0 | 1;
-  approvers: { employee: string; full_name: string; sign: boolean }[];
+  levels: { name: string; approvers: { employee: string; full_name: string; sign: boolean }[] }[];
   /** Approvers who left; dropped from the template when it is used. */
   inactive_approvers: string[];
 }

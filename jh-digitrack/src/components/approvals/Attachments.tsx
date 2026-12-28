@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Download, Eye, FileCheck2, FileText, Loader2, Paperclip, X } from "lucide-react";
+import { Download, FileCheck2, FileText, Loader2, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -77,14 +77,13 @@ interface AttachmentListProps {
   name: string;
   attachments: AdhocAttachment[];
   canAttach: boolean;
-  /** The file shown in the preview below. */
+  /** The file shown in the preview. */
   selected?: string;
   onSelect: (file: AdhocAttachment) => void;
-  onView: (file: AdhocAttachment) => void;
 }
 
 /** Files on a saved request: preview and download for everyone on it, add and remove while it is open. */
-export function AttachmentList({ name, attachments, canAttach, selected, onSelect, onView }: AttachmentListProps) {
+export function AttachmentList({ name, attachments, canAttach, selected, onSelect }: AttachmentListProps) {
   const upload = useUploadAttachments();
   const remove = useRemoveAttachment();
 
@@ -121,15 +120,12 @@ export function AttachmentList({ name, attachments, canAttach, selected, onSelec
                   <div className="truncate text-emerald-700">Signed by {file.signed_by.join(", ")}</div>
                 )}
               </button>
-              {file.is_pdf && file.signed_by.length > 0 && (
+              {file.pages > 0 && file.signed_by.length > 0 && (
                 <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-xs"
                   onClick={() => downloadSignedCopy(name, file).catch((e) => toast.error(errorMessage(e, "Could not create the signed copy.")))}>
                   <FileCheck2 className="h-3.5 w-3.5" /> Signed copy
                 </Button>
               )}
-              <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={`View ${file.file_name}`} title="Open full screen" onClick={() => onView(file)}>
-                <Eye className="h-3.5 w-3.5" />
-              </Button>
               <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={`Download ${file.file_name}`} title="Download"
                 onClick={() => downloadAttachment(name, file).catch((e) => toast.error(errorMessage(e, (e as Error).message)))}>
                 <Download className="h-3.5 w-3.5" />

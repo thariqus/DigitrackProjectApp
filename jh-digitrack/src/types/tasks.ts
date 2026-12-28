@@ -115,4 +115,6 @@ export interface ConfirmationProps {
   onConfirm: () => void;
   title: string;
   message: string;
+  confirmLabel?: string;
+  dismissLabel?: string;
 }

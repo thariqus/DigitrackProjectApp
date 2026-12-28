@@ -10,6 +10,7 @@ from jh_digitrack.api.adhoc_attachment import _attached_file, _flow
 from jh_digitrack.api.helpers.adhoc_flow import employee_of
 from jh_digitrack.api.helpers.adhoc_signature import USER_SIGNATURE, clean_signature, saved_signature, signed_rows_for
 from jh_digitrack.api.helpers.pdf_stamp import SignedCopy
+from jh_digitrack.api.helpers.pdf_view import pdf_of
 
 SIGNED_FORMAT = "dd MMM yyyy, hh:mm a"
 SIGNATURE_PAGE = "jh_digitrack/templates/adhoc_signature_page.html"
@@ -36,15 +37,15 @@ def save_my_signature(signature: str):
 
 @frappe.whitelist(methods=["GET"])
 def download_signed_copy(name: str, file: str):
-	"""The attached PDF with every signature placed on it, and a signature page at the end."""
+	"""The attached file as a PDF with every signature and comment placed on it, and a signature page at the end."""
 	flow = _flow(name)
 	file_doc = _attached_file(name, file)
 	rows = signed_rows_for(flow.doc, file)
 	if not rows:
 		frappe.throw(_("No one has signed {0} yet.").format(file_doc.file_name))
-	if not file_doc.file_name.lower().endswith(".pdf"):
-		frappe.throw(_("Only PDF files have a signed copy."))
-	original = file_doc.get_content()
+	original = pdf_of(file_doc)  # Word and Excel files are signed as PDF pages
+	if not original:
+		frappe.throw(_("{0} cannot be shown as a PDF, so it has no signed copy.").format(file_doc.file_name))
 	page = _signature_page(flow.doc, file_doc, rows)
 	base = file_doc.file_name.rsplit(".", 1)[0]
 	frappe.response.filename = f"{base} - signed.pdf"

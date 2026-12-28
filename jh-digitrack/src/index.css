@@ -75,6 +75,20 @@
   --sidebar-ring: oklch(0.442 0.017 285.786);
 }
 
+/* Jaleel maroon #942d26 (600): lower numbers are tints (mixed with white), higher are shades (with black). */
+@theme {
+  --color-brand-50: #f9f2f2;
+  --color-brand-100: #f2e6e5;
+  --color-brand-200: #e4cbc9;
+  --color-brand-300: #d4aba8;
+  --color-brand-400: #bf817d;
+  --color-brand-500: #a95751;
+  --color-brand-600: #942d26;
+  --color-brand-700: #76241e;
+  --color-brand-800: #591b17;
+  --color-brand-900: #3b120f;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

@@ -28,12 +28,12 @@
 	</table>
 	<table class="sig">
 		<thead>
-			<tr><th style="width:8%">Level</th><th style="width:30%">Approver</th><th style="width:30%">Signature</th><th>Signed On</th></tr>
+			<tr><th style="width:14%">Level</th><th style="width:27%">Approver</th><th style="width:30%">Signature</th><th>Signed On</th></tr>
 		</thead>
 		<tbody>
 		{% for row in rows %}
 			<tr>
-				<td>{{ row.level }}</td>
+				<td>{{ row.level }}{% if row.level_name %}<br><span class="muted">{{ (row.level_name) | e }}</span>{% endif %}</td>
 				<td>{{ (row.approver_name) | e }}<br><span class="muted">Emp ID {{ row.approver }}</span>
 					{% if row.acted_for %}<br><span class="muted">Signed by {{ (row.acted_for) | e }}</span>{% endif %}</td>
 				<td><img class="sigimg" src="{{ row.signature }}"></td>

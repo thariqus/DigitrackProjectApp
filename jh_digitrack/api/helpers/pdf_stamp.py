@@ -1,5 +1,5 @@
 """Signed copy of an attached PDF: each approver's signature stamped where they placed it, with
-their name, employee ID and time below it, and their comments; plus a signature page at the end. The original file is never changed; the copy is built on
+their name, employee ID and time below it, and their comments under their name; plus a signature page at the end. The original file is never changed; the copy is built on
 each download from the stored signatures, so it always shows everyone who has signed so far.
 
 Positions come from the browser as fractions of the page as it is shown (top-left origin,
@@ -94,7 +94,8 @@ class SignedCopy:
 		font_size = min(size) * COMMENT_SIZE
 		pad, step = font_size * 0.5, font_size * LINE
 		w = note["w"] * width
-		lines = simpleSplit(note["text"], self.font, font_size, w - 2 * pad)
+		author = simpleSplit(self.captions[row.name][0], self.font, font_size, w - 2 * pad)
+		lines = author + simpleSplit(note["text"], self.font, font_size, w - 2 * pad)
 		box_height = len(lines) * step + 2 * pad
 		x, y = note["x"] * width, max(height - note["y"] * height - box_height, 0)
 		c.setFillColorRGB(1, 0.98, 0.88)
@@ -102,8 +103,11 @@ class SignedCopy:
 		c.setLineWidth(0.5)
 		c.rect(x, y, w, box_height, fill=1)
 		c.setFont(self.font, font_size)
-		c.setFillGray(0.1)
 		for i, line in enumerate(lines):
+			if i < len(author):
+				c.setFillColorRGB(0.59, 0.18, 0.15)
+			else:
+				c.setFillGray(0.1)
 			c.drawString(x + pad, y + box_height - pad - font_size - i * step, line)
 
 

@@ -21,6 +21,7 @@ const API = "jh_digitrack.api.adhoc_approval";
 const FILES_API = "jh_digitrack.api.adhoc_attachment";
 const TEMPLATE_API = "jh_digitrack.api.adhoc_template";
 const ROOT = "adhoc";
+const OPEN_REQUEST_REFRESH_MS = 10_000;
 
 async function get<T>(method: string, params?: Record<string, unknown>, api = API) {
   const res = await frappe.api.get<{ message: T }>(`${api}.${method}`, params);
@@ -57,6 +58,8 @@ export const useAdhocRequest = (name: string | null) =>
     queryKey: [ROOT, "request", name],
     queryFn: () => get<AdhocRequest>("get_request", { name }),
     enabled: !!name,
+    // Others change an open request too (who must sign, whose turn it is), so keep it fresh.
+    refetchInterval: (query) => (query.state.data?.status === "Pending" ? OPEN_REQUEST_REFRESH_MS : false),
   });
 
 export const useApproverSearch = (search: string) =>
@@ -67,13 +70,9 @@ export const useApproverSearch = (search: string) =>
     staleTime: 60_000,
   });
 
-export const useHierarchyOrder = (employees: string[], enabled: boolean) =>
-  useQuery({
-    queryKey: [ROOT, "order", employees],
-    queryFn: () => get<OrderedApprover[]>("preview_order", { approvers: JSON.stringify(employees) }),
-    enabled: enabled && employees.length > 0,
-    placeholderData: keepPreviousData,
-  });
+/** The people ordered by the reporting chain, most junior first. */
+export const fetchHierarchyOrder = (employees: string[]) =>
+  get<OrderedApprover[]>("preview_order", { approvers: JSON.stringify(employees) });
 
 export const fetchReportingLine = () => get<{ employee: string; full_name: string }[]>("my_reporting_line");
 
@@ -83,10 +82,7 @@ const toPayload = (input: RequestInput) => ({
   has_amount: input.has_amount ? 1 : 0,
   amount: input.has_amount ? input.amount : null,
   currency: input.currency,
-  approvers: JSON.stringify(input.approvers),
-  sort_by_hierarchy: input.sort_by_hierarchy ? 1 : 0,
-  approval_mode: input.approval_mode,
-  signers: JSON.stringify(input.signers),
+  levels: JSON.stringify(input.levels),
 });
 
 const toSubmission = ({ files, ...input }: RequestSubmission) => ({ ...toPayload(input), files: JSON.stringify(files) });
@@ -100,6 +96,8 @@ function useRequestMutation<V>(run: (vars: V) => Promise<AdhocRequest>) {
       queryClient.setQueryData([ROOT, "request", data.name], data);
       queryClient.invalidateQueries({ queryKey: [ROOT], predicate: (q) => q.queryKey[1] !== "request" });
     },
+    // A refused action usually means someone changed the request meanwhile: show how it is now.
+    onError: () => queryClient.invalidateQueries({ queryKey: [ROOT, "request"] }),
   });
 }
 
@@ -136,8 +134,8 @@ export const useActOnRequest = () =>
   );
 
 export const useAddApprovers = () =>
-  useRequestMutation(({ name, approvers, signers }: { name: string; approvers: string[]; signers: string[] }) =>
-    post("add_approvers", { name, approvers: JSON.stringify(approvers), signers: JSON.stringify(signers) }),
+  useRequestMutation(({ name, approvers, level }: { name: string; approvers: string[]; /** Left out: a new last level. */ level?: number }) =>
+    post("add_approvers", { name, approvers: JSON.stringify(approvers), ...(level ? { level } : {}) }),
   );
 
 export const useReassign = () =>
@@ -148,6 +146,20 @@ export const useReassign = () =>
 export const useRemoveApprover = () =>
   useRequestMutation(({ name, rowName }: { name: string; rowName: string }) =>
     post("remove_approver", { name, row_name: rowName }),
+  );
+
+export const useRemoveLevel = () =>
+  useRequestMutation(({ name, level }: { name: string; level: number }) => post("remove_level", { name, level }));
+
+export const useRenameLevel = () =>
+  useRequestMutation(({ name, level, levelName }: { name: string; level: number; levelName: string }) =>
+    post("rename_level", { name, level, level_name: levelName }),
+  );
+
+/** For one approver (rowName) or everyone still to act in a level. */
+export const useSetMustSign = () =>
+  useRequestMutation(({ name, rowName, level, mustSign }: { name: string; rowName?: string; level?: number; mustSign: boolean }) =>
+    post("set_must_sign", { name, ...(level ? { level } : { row_name: rowName }), must_sign: mustSign ? 1 : 0 }),
   );
 
 export const useCancelRequest = () =>
@@ -289,8 +301,9 @@ export const useSaveMySignature = () => {
 };
 
 /** The attachment's bytes, for the in-page PDF viewer. */
-async function fetchAttachmentBytes(name: string, file: string) {
-  const res = await fetch(`/api/method/${FILES_API}.download_attachment?${new URLSearchParams({ name, file })}`, {
+/** The attachment's bytes, or (view_pdf) a Word or Excel file converted to PDF. */
+async function fetchAttachmentBytes(name: string, file: string, method: "download_attachment" | "view_pdf") {
+  const res = await fetch(`/api/method/${FILES_API}.${method}?${new URLSearchParams({ name, file })}`, {
     credentials: "include",
   });
   if (!res.ok) {
@@ -301,10 +314,10 @@ async function fetchAttachmentBytes(name: string, file: string) {
 }
 
 /** Kept outside ROOT: a file never changes, so changes to the request must not fetch it again. */
-export const useAttachmentBytes = (name: string, file: string, enabled = true) =>
+export const useAttachmentBytes = (name: string, file: string, { enabled = true, asPdf = false } = {}) =>
   useQuery({
-    queryKey: ["adhoc-file", name, file],
-    queryFn: () => fetchAttachmentBytes(name, file),
+    queryKey: ["adhoc-file", name, file, asPdf],
+    queryFn: () => fetchAttachmentBytes(name, file, asPdf ? "view_pdf" : "download_attachment"),
     enabled,
     staleTime: Infinity,
     retry: false,
@@ -313,6 +326,6 @@ export const useAttachmentBytes = (name: string, file: string, enabled = true) =
 export const downloadSignedCopy = (name: string, file: AdhocAttachment) =>
   downloadFile(
     `/api/method/${SIGNATURE_API}.download_signed_copy?${new URLSearchParams({ name, file: file.name })}`,
-    file.file_name.replace(/\.pdf$/i, " - signed.pdf"),
+    file.file_name.replace(/\.[^.]+$/, "") + " - signed.pdf",
     "Could not create the signed copy.",
   );
