@@ -1,5 +1,6 @@
 import frappe
 from frappe import _
+from jh_digitrack.api.helpers.adhoc_access import has_digisign_access
 import requests
 import json
 import csv
@@ -212,6 +213,11 @@ def has_customer_registration_role():
     user_roles = set(frappe.get_roles(frappe.session.user))
     has_access = "Customer Registration" in user_roles or "System Manager" in user_roles
     return {"message": {"has_access": has_access}}
+
+
+@frappe.whitelist(methods=["GET"])
+def has_digisign_role():
+    return {"message": {"has_access": has_digisign_access(frappe.session.user)}}
 
 
 @frappe.whitelist(methods=["GET"])

@@ -92,10 +92,10 @@ const Approvals = lazy(
   () => import("./components/approvals")
 );
 
-/** Old /approvals links (emails sent before the rename) open Dynamic Workflow. */
+/** Old /approvals and /dynamic-workflow links (emails sent before the renames) open DigiSign. */
 function LegacyApprovalsRedirect() {
   const { search } = useLocation();
-  return <Navigate to={`/jh-digitrack/dynamic-workflow${search}`} replace />;
+  return <Navigate to={`/jh-digitrack/digisign${search}`} replace />;
 }
 
 
@@ -269,7 +269,8 @@ function AppWrapper() {
                 <Route path="jrc-permission" element={<JRCPermission />} />
                 <Route path="email" element={<EmailDashboard />} />
                 <Route path="timesheet" element={<Timesheet />} />
-                <Route path="dynamic-workflow" element={<Approvals />} />
+                <Route path="digisign" element={<Approvals />} />
+                <Route path="dynamic-workflow" element={<LegacyApprovalsRedirect />} />
                 <Route path="approvals" element={<LegacyApprovalsRedirect />} />
                 <Route path="customer-registration" element={<SampleShell />}>
                 <Route

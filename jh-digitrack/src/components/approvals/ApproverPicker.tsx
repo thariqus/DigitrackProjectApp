@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useApproverSearch } from "@/hooks/adhoc";
+import { cn } from "@/lib/utils";
 import type { EmployeeOption } from "@/types/adhoc";
 
 interface ApproverPickerProps {
@@ -18,11 +19,13 @@ interface ApproverPickerProps {
   describe?: string;
   /** Stay open after a pick, to add several people. */
   keepOpen?: boolean;
+  /** A small text button, for inside a level. */
+  compact?: boolean;
   disabled?: boolean;
 }
 
 /** Searches active employees on the server (name, employee code or email) and adds one. */
-export function ApproverPicker({ exclude, blocked = {}, onPick, label = "Add approver", describe, keepOpen, disabled }: ApproverPickerProps) {
+export function ApproverPicker({ exclude, blocked = {}, onPick, label = "Add approver", describe, keepOpen, compact, disabled }: ApproverPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -45,8 +48,9 @@ export function ApproverPicker({ exclude, blocked = {}, onPick, label = "Add app
       modal
     >
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm" disabled={disabled} aria-label={describe && `${label} ${describe}`}>
-          <UserPlus className="h-4 w-4" />
+        <Button type="button" variant={compact ? "ghost" : "outline"} size="sm" disabled={disabled} aria-label={describe && `${label} ${describe}`}
+          className={cn(compact && "h-6 gap-1 px-1.5 text-xs text-brand-600 hover:text-brand-700")}>
+          <UserPlus className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
           {label}
         </Button>
       </PopoverTrigger>

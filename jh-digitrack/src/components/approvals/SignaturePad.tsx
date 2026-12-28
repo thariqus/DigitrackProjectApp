@@ -150,7 +150,7 @@ export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
           <input ref={upload} type="file" accept="image/png,image/jpeg" className="hidden"
             onChange={(e) => { loadImage(e.target.files?.[0]); e.target.value = ""; }} />
           <Button type="button" variant="outline" size="sm" onClick={() => upload.current?.click()}>
-            <Upload className="h-4 w-4" /> Upload image
+            <Upload className="h-4 w-4" /> Upload sign
           </Button>
         </div>
       </div>

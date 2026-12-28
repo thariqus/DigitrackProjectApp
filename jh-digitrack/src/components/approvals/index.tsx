@@ -3,11 +3,13 @@ import { useSearchParams } from "react-router";
 import { Download, Inbox, PenLine, Plus, Send, Workflow } from "lucide-react";
 import { toast } from "sonner";
 
+import { NoAccess } from "@/components/NoAccess";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { downloadApprovals, useApprovalCounts, useMyRequests, useParticipation } from "@/hooks/adhoc";
+import { useHasDigiSignRole } from "@/hooks/userrole";
 import type { AdhocRequest, ParticipationScope } from "@/types/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
@@ -21,10 +23,10 @@ const ALL = "all";
 const STATUSES = ["Pending", "Approved", "Rejected", "Cancelled"];
 
 /**
- * Dynamic Workflow (ad-hoc approvals). Participation: requests waiting on me (or all I am part of).
+ * DigiSign (ad-hoc approvals). Participation: requests waiting on me (or all I am part of).
  * My Requests: what I raised. The selected request opens in a side panel (?request=ID).
  */
-const Approvals = () => {
+const DigiSign = () => {
   const [params, setParams] = useSearchParams();
   const view: View = params.get("view") === "mine" ? "mine" : "participation";
   const selected = params.get("request");
@@ -61,7 +63,7 @@ const Approvals = () => {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
             <Workflow className="h-6 w-6 text-primary" />
-            Dynamic Workflow
+            DigiSign
           </h1>
           <p className="text-sm text-muted-foreground">Raise a request, choose who approves it, and track every decision.</p>
         </div>
@@ -148,6 +150,13 @@ const Approvals = () => {
       />
     </div>
   );
+};
+
+/** DigiSign opens only for people with the JH Digi Sign role; the server checks it on every call too. */
+const Approvals = () => {
+  const { data: access, isLoading } = useHasDigiSignRole();
+  if (isLoading) return null;
+  return access?.message?.has_access ? <DigiSign /> : <NoAccess module="DigiSign" />;
 };
 
 export default Approvals;

@@ -16,6 +16,7 @@ from frappe.utils import cint, flt
 from jh_digitrack.api.adhoc_approval_export import build_workbook
 from jh_digitrack.api.adhoc_approval_pdf import build_pdf
 from jh_digitrack.api.adhoc_attachment import attach_drafts, list_attachments
+from jh_digitrack.api.helpers.adhoc_access import require_digisign_access, users_with_access
 from jh_digitrack.api.helpers.adhoc_flow import REQUEST, USER_MASTER, AdhocFlow, employee_of
 from jh_digitrack.api.helpers.adhoc_levels import clean_level_name, in_order, parse_levels
 from jh_digitrack.api.helpers.adhoc_notify import notify_after_change, snapshot
@@ -35,7 +36,7 @@ PARTICIPATION_SCOPES = ("pending", "all")
 
 @frappe.whitelist(methods=["GET"])
 def get_my_requests(status: str | None = None):
-	_require_login()
+	require_digisign_access()
 	filters = {"requester_user": frappe.session.user}
 	if status:
 		filters["status"] = status
@@ -45,7 +46,7 @@ def get_my_requests(status: str | None = None):
 
 @frappe.whitelist(methods=["GET"])
 def get_participation(scope: str = "pending"):
-	_require_login()
+	require_digisign_access()
 	if scope not in PARTICIPATION_SCOPES:
 		frappe.throw(_("Scope must be one of {0}.").format(", ".join(PARTICIPATION_SCOPES)))
 	rows = _participation_rows(scope)
@@ -67,7 +68,7 @@ def get_participation(scope: str = "pending"):
 @frappe.whitelist(methods=["GET"])
 def get_counts():
 	"""Badge numbers for the two tabs."""
-	_require_login()
+	require_digisign_access()
 	return {
 		"awaiting_me": len({r.parent for r in _participation_rows("pending")}),
 		"my_open": frappe.db.count(REQUEST, {"requester_user": frappe.session.user, "status": "Pending"}),
@@ -90,7 +91,7 @@ def create_request(subject: str, description: str, levels, has_amount=0, amount=
 	"""levels: [{name, approvers: [{employee, sign}]}], first level first.
 
 	Files are uploaded first (upload_draft) and attached here, so a request never goes out without them."""
-	_require_login()
+	require_digisign_access()
 	me = employee_of(frappe.session.user)
 	if not me:
 		frappe.throw(_("Your login is not linked to an employee record."))
@@ -179,12 +180,12 @@ def cancel(name: str, remarks: str | None = None):
 
 @frappe.whitelist(methods=["GET"])
 def search_approvers(search: str = ""):
-	"""Active employees with a login, except me. Matches name, employee code or email."""
-	_require_login()
+	"""Active employees who can open DigiSign, except me. Matches name, employee code or email."""
+	require_digisign_access()
 	like = f"%{(search or '').strip()}%"
 	return frappe.get_all(
 		USER_MASTER,
-		filters=[["active", "=", 1], ["user", "is", "set"], ["user", "!=", frappe.session.user]],
+		filters=[["active", "=", 1], ["user", "in", users_with_access() or [""]], ["user", "!=", frappe.session.user]],
 		or_filters={"full_name": ["like", like], "name": ["like", like], "email": ["like", like]},
 		fields=["name", "full_name", "designation_name", "department_name", "email"],
 		order_by="full_name asc",
@@ -195,7 +196,7 @@ def search_approvers(search: str = ""):
 @frappe.whitelist(methods=["GET"])
 def preview_order(approvers):
 	"""The given approvers in hierarchy order, with each one's rank and managers, for the form."""
-	_require_login()
+	require_digisign_access()
 	employees = _parse_list(approvers)
 	org = OrgHierarchy()
 	names = _names(set(employees) | {m for e in employees for m in org.chain(e)})
@@ -213,7 +214,7 @@ def preview_order(approvers):
 @frappe.whitelist(methods=["GET"])
 def my_reporting_line():
 	"""My managers, nearest first: a one-click starting list of approvers."""
-	_require_login()
+	require_digisign_access()
 	me = employee_of(frappe.session.user)
 	if not me:
 		return []
@@ -230,7 +231,7 @@ def my_reporting_line():
 @frappe.whitelist(methods=["GET"])
 def download(scope: str = "mine", name: str | None = None, status: str | None = None):
 	"""Excel of every approval step: one row per action, with request ID, who, when and remarks."""
-	_require_login()
+	require_digisign_access()
 	if name:
 		docs = [_flow_for_view(name).doc]
 		label = name
@@ -249,7 +250,7 @@ def download_pdf(name: str):
 	flow = _flow_for_view(name)
 	files = [f.file_name for f in list_attachments(flow)]
 	frappe.response.filename = f"{name}.pdf"
-	frappe.response.filecontent = build_pdf(flow.doc, files)
+	frappe.response.filecontent = build_pdf(flow.doc, files, flow.hidden_signers())
 	frappe.response.type = "pdf"
 
 
@@ -268,7 +269,7 @@ def _change(name: str, run):
 
 
 def _flow_for_view(name: str, for_update: bool = False) -> AdhocFlow:
-	_require_login()
+	require_digisign_access()
 	if not frappe.db.exists(REQUEST, name):
 		frappe.throw(_("Request {0} was not found.").format(name), frappe.DoesNotExistError)
 	# Approvers can act at the same moment (parallel); each must see what the other just saved.
@@ -281,7 +282,11 @@ def _flow_for_view(name: str, for_update: bool = False) -> AdhocFlow:
 def _detail(flow: AdhocFlow) -> dict:
 	doc = flow.doc
 	# The IP address stays in the record only; everyone on the request sees the rest.
-	approvers = [{**r.as_dict(), "signed_ip": None} for r in in_order(doc.approvers)]
+	hidden = flow.hidden_signers()
+	approvers = [
+		{**r.as_dict(), "signed_ip": None, "can_remove": flow.can_remove(r), **(_without_signature(r) if r.name in hidden else {})}
+		for r in in_order(doc.approvers)
+	]
 	is_open = doc.status == "Pending"
 	return {
 		**{f: doc.get(f) for f in LIST_FIELDS},
@@ -295,11 +300,16 @@ def _detail(flow: AdhocFlow) -> dict:
 		"can_act": flow.can_act(),
 		"my_turn": flow.my_turn(),
 		"can_add_approvers": is_open and (flow.is_requester() or flow.can_act()),
-		"can_remove_approvers": is_open and flow.is_requester(),
 		"can_set_must_sign": is_open and flow.is_requester(),
 		"can_resubmit": doc.status == "Rejected" and flow.is_requester(),
 		"can_cancel": doc.status in ("Pending", "Rejected") and flow.is_requester(),
 	}
+
+
+def _without_signature(row) -> dict:
+	"""Leaves only where the signature and comments are, so another signature is not put on top of them."""
+	comments = [{**c, "text": ""} for c in json.loads(row.signature_comments or "[]")]
+	return {"signature": None, "signature_hash": None, "signature_comments": json.dumps(comments)}
 
 
 def _participation_rows(scope: str) -> list:
@@ -433,8 +443,3 @@ def _parse_list(value) -> list[str]:
 
 def _clean(text: str | None) -> str:
 	return frappe.utils.sanitize_html((text or "").strip())
-
-
-def _require_login():
-	if frappe.session.user == "Guest":
-		frappe.throw(_("Please log in."), frappe.PermissionError)

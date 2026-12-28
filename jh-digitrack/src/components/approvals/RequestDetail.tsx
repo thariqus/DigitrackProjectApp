@@ -94,7 +94,7 @@ export function RequestDetail({ name, onClose, onResubmit }: RequestDetailProps)
             <RequestFacts request={request} />
             <section className="space-y-1.5">
               <h3 className="text-sm font-semibold">Description</h3>
-              <p className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-md border bg-slate-50/60 p-3 text-sm">
+              <p className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-md border bg-slate-50/60 p-3 text-sm">
                 {request.description}
               </p>
             </section>

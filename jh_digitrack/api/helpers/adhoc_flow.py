@@ -8,19 +8,23 @@ Rules
   resubmit (a new round that starts again at level 1, with any approvers) or cancel.
 - While the request is Pending, the requester, or the approver whose turn it is, can add approvers
   to an unfinished level or as a new last level. The requester can also rename a level, remove
-  approvers who have not acted yet, and change whether they must sign.
+  approvers who have not acted yet, and change whether they must sign. An approver can remove
+  the people they added themselves, until they submit their own decision.
 - Someone who holds an active JH Delegation from the approver can act for them, except the
   requester: nobody approves their own request.
-- The approver whose turn it is can reassign their step to someone who is not on the request yet.
+- The approver whose turn it is can reassign their step, with a reason, to someone who is not on the
+  request yet.
 - Files are fixed once someone approves. Only the approver whose turn it is can still add one;
   to change the rest, the request is rejected and resubmitted.
 - An approver who must sign places their signature on at least one attached PDF, Word or Excel file.
+- People in the same level do not see each other's signatures until the level is finished.
 """
 
 import frappe
 from frappe import _
 from frappe.utils import now_datetime
 
+from jh_digitrack.api.helpers.adhoc_access import has_digisign_access
 from jh_digitrack.api.helpers.delegation import resolve_effective_user
 from jh_digitrack.api.helpers.adhoc_levels import by_level, clean_level_name, in_order
 from jh_digitrack.api.helpers.adhoc_signature import RowSigner, has_pdf_to_sign
@@ -117,6 +121,8 @@ class AdhocFlow:
 
 	def reassign(self, employee: str, remarks: str | None):
 		"""Hand my turn to another employee, who then approves in my place."""
+		if not (remarks or "").strip():
+			frappe.throw(_("Give a reason for reassigning."))
 		row = self._require_turn()
 		info = approver_info(employee)
 		self._require_new_approver(info)
@@ -162,7 +168,6 @@ class AdhocFlow:
 		At least one approver must be left to act, so removing people can never
 		approve a request on its own.
 		"""
-		self._require_requester()
 		if self.doc.status != "Pending":
 			frappe.throw(_("Approvers can be removed only while the request is pending."))
 		rows = self._unfinished_level(level) if level else [self._open_row(row_name, _("they cannot be removed"))]
@@ -172,6 +177,8 @@ class AdhocFlow:
 		if sum(r.status in OPEN_ROW for r in self.doc.approvers) == len(rows):
 			frappe.throw(_("{0} is the last approver still to act. Add another approver before removing them.").format(
 				", ".join(r.approver_name for r in rows)))
+		if not all(self.can_remove(r) for r in rows):
+			frappe.throw(_("Only the requester, or the approver who added them and has not decided yet, can remove an approver."), frappe.PermissionError)
 		for row in rows:
 			self.doc.remove(row)
 			self._log("Approver Removed", row.level, row.approver_name)
@@ -250,6 +257,23 @@ class AdhocFlow:
 		if self.is_requester():
 			return not any(r.status == "Approved" for r in self.doc.approvers)
 		return bool(self._my_turn_row())
+
+	def can_remove(self, row) -> bool:
+		"""The requester, or the approver who added this person, until that approver decides."""
+		if self.doc.status != "Pending" or row.status not in OPEN_ROW:
+			return False
+		if self.is_requester():
+			return True
+		# A reassigned step also carries added_by, but it was handed over, not added.
+		return row.added_by == self.user and not row.reassigned_from and bool(self._my_turn_row())
+
+	def hidden_signers(self) -> set[str]:
+		"""Approver rows whose signature I may not see yet: others in my level, until it is finished."""
+		if self.doc.status != "Pending":
+			return set()
+		level = [r for r in self.doc.approvers if r.level == self.doc.current_level]
+		mine = {r.name for r in level if self._acts_for(r)}
+		return {r.name for r in level if r.name not in mine} if mine else set()
 
 	def has_signers_left(self) -> bool:
 		return any(r.sign_required and r.status in OPEN_ROW for r in self.doc.approvers)
@@ -401,4 +425,6 @@ def approver_info(employee: str):
 	emp.user = emp.user or (emp.email if emp.email and frappe.db.exists("User", emp.email) else None)
 	if not emp.user:
 		frappe.throw(_("{0} has no DigiTrack login, so they cannot approve.").format(emp.full_name or employee))
+	if not has_digisign_access(emp.user):
+		frappe.throw(_("{0} has no access to DigiSign, so they cannot approve. Please contact admin.").format(emp.full_name or employee))
 	return emp

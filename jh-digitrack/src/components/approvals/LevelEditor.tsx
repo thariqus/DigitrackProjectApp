@@ -1,5 +1,5 @@
 import { Fragment, useState, type DragEvent } from "react";
-import { ArrowDown, ArrowUp, Eraser, GitBranch, GripVertical, Loader2, MoveVertical, Network, PenLine, Plus, Send, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, GitBranch, GripVertical, Loader2, MoveVertical, Network, PenLine, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { errorMessage } from "@/utils/server-message";
 
 import { ApproverPicker } from "./ApproverPicker";
 import { everyone, newLevel, type DraftLevel, type PickedApprover } from "./levels";
-import { MAX_LEVEL_NAME, SignToggle } from "./LevelParts";
+import { SignToggle } from "./LevelParts";
 
 interface LevelEditorProps {
   value: DraftLevel[];
@@ -33,8 +33,8 @@ export function LevelEditor({ value: levels, onChange }: LevelEditorProps) {
     patch(level.id, { approvers: level.approvers.map((a) => (!employee || a.employee === employee ? { ...a, sign } : a)) });
 
   const add = (level: DraftLevel, person: PickedApprover) => {
-    // Someone added to a level where everyone signs signs too.
-    const sign = level.approvers.length > 0 && level.approvers.every((a) => a.sign);
+    // Everyone signs by default; a level where signing was switched off for all stays that way.
+    const sign = !level.approvers.length || level.approvers.some((a) => a.sign);
     patch(level.id, { approvers: [...level.approvers, { ...person, sign }] });
   };
 
@@ -67,7 +67,7 @@ export function LevelEditor({ value: levels, onChange }: LevelEditorProps) {
     const fresh = line.filter((m) => !codes.includes(m.employee));
     if (!line.length) toast.info("No reporting manager is set for you in HRMS.");
     else if (!fresh.length) toast.info("Your reporting line is already in the levels.");
-    else onChange([...levels.filter((l) => l.approvers.length || l.name), ...fresh.map((m) => newLevel([m]))]);
+    else onChange([...levels.filter((l) => l.approvers.length || l.name), ...fresh.map((m) => newLevel([{ ...m, sign: true }]))]);
   }, "Could not load your reporting line.");
 
   const arrange = () => run("order", async () => {
@@ -110,44 +110,32 @@ export function LevelEditor({ value: levels, onChange }: LevelEditorProps) {
       </div>
 
       <div className="min-h-48 flex-1 overflow-y-auto rounded-md border bg-brand-50/40 p-3">
-        <div className="mx-auto flex w-fit items-center gap-1.5 rounded-full bg-brand-600 px-3 py-1 text-xs font-medium text-white">
-          <Send className="h-3 w-3" /> You send the request
-        </div>
         <ol>
           {levels.map((level, index) => {
             const number = index + 1;
             const allSign = level.approvers.length > 0 && level.approvers.every((a) => a.sign);
             return (
               <Fragment key={level.id}>
-                <Connector label={index ? `after everyone in level ${index} approves` : undefined} />
+                {index > 0 && <Connector label={`after everyone in level ${index} approves`} />}
                 <li aria-label={`Level ${number}`} {...dropProps(level.id)}
                   className={cn("rounded-lg border border-brand-200 bg-white shadow-sm", dropOn === level.id && "border-brand-600 ring-2 ring-brand-300")}>
-                  <div className="flex items-center gap-2 border-b border-brand-100 bg-brand-50 px-3 py-2">
-                    <span className="shrink-0 rounded-full bg-brand-600 px-2 py-0.5 text-xs font-semibold text-white">Level {number}</span>
-                    <input value={level.name} maxLength={MAX_LEVEL_NAME} onChange={(e) => patch(level.id, { name: e.target.value })}
-                      aria-label={`Name of level ${number}`} placeholder="Name, e.g. Finance (optional)"
-                      className="min-w-0 flex-1 border-b border-transparent bg-transparent py-0.5 text-sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground hover:border-brand-200 focus:border-brand-600" />
-                    <IconButton label={`Move level ${number} up`} disabled={!index} onClick={() => swap(index, index - 1)}><ArrowUp /></IconButton>
-                    <IconButton label={`Move level ${number} down`} disabled={index === levels.length - 1} onClick={() => swap(index, index + 1)}><ArrowDown /></IconButton>
-                    <IconButton label={`Remove level ${number}`} disabled={levels.length === 1}
-                      onClick={() => onChange(levels.filter((l) => l !== level))}><Trash2 /></IconButton>
+                  <div className="flex items-center gap-1.5 rounded-t-lg border-b border-brand-100 bg-brand-50 py-1 pl-2 pr-1">
+                    <span className="shrink-0 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white">Level {number}</span>
+                    <span className="min-w-0 truncate text-xs text-muted-foreground">
+                      {[level.name, level.approvers.length > 0 && `${level.approvers.length} ${level.approvers.length > 1 ? "people" : "person"}`].filter(Boolean).join(" · ")}
+                    </span>
+                    <span className="ml-auto flex shrink-0 items-center">
+                      {level.approvers.length > 1 && (
+                        <SignToggle on={allSign} label={`Everyone in level ${number} must sign`} text="All must sign" onChange={(sign) => setSign(level, sign)} />
+                      )}
+                      <IconButton label={`Move level ${number} up`} disabled={!index} onClick={() => swap(index, index - 1)}><ArrowUp /></IconButton>
+                      <IconButton label={`Move level ${number} down`} disabled={index === levels.length - 1} onClick={() => swap(index, index + 1)}><ArrowDown /></IconButton>
+                      <IconButton label={`Remove level ${number}`} disabled={levels.length === 1}
+                        onClick={() => onChange(levels.filter((l) => l !== level))}><Trash2 /></IconButton>
+                    </span>
                   </div>
 
-                  {level.approvers.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 px-3 pt-2 text-xs text-muted-foreground">
-                      <span>{level.approvers.length > 1 ? `${level.approvers.length} people, asked at the same time` : "1 person"}</span>
-                      <span className="ml-auto flex items-center gap-1.5">
-                        <SignToggle on={allSign} label={`Everyone in level ${number} must sign`} text="All must sign" onChange={(sign) => setSign(level, sign)} />
-                        <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs hover:text-brand-600"
-                          aria-label={`Clear everyone in level ${number}`} title="Remove all people from this level"
-                          onClick={() => patch(level.id, { approvers: [] })}>
-                          <Eraser className="h-3.5 w-3.5" /> Clear all
-                        </Button>
-                      </span>
-                    </div>
-                  )}
-
-                  <ul className="space-y-1.5 p-3">
+                  <ul className="px-2 py-1">
                     {level.approvers.map((person) => (
                       <li key={person.employee} draggable
                         onDragStart={(e) => {
@@ -156,16 +144,15 @@ export function LevelEditor({ value: levels, onChange }: LevelEditorProps) {
                           e.dataTransfer.setData("text/plain", person.employee); // Firefox needs data to start a drag
                         }}
                         onDragEnd={() => { setDragged(null); setDropOn(null); }}
-                        className={cn("flex cursor-grab items-center gap-2 rounded-md border border-brand-100 bg-white px-2 py-1.5 active:cursor-grabbing", dragged === person.employee && "opacity-40")}>
-                        <GripVertical className="h-4 w-4 shrink-0 text-brand-300" aria-hidden />
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-medium" title={person.full_name}>{person.full_name}</div>
-                          <div className="truncate text-xs text-muted-foreground">{person.employee}</div>
+                        className={cn("flex h-8 cursor-grab items-center gap-1.5 rounded px-1 hover:bg-brand-50 active:cursor-grabbing", dragged === person.employee && "opacity-40")}>
+                        <GripVertical className="h-3.5 w-3.5 shrink-0 text-brand-300" aria-hidden />
+                        <div className="min-w-0 flex-1 truncate text-sm" title={`${person.full_name} (${person.employee})`}>
+                          {person.full_name} <span className="text-xs text-muted-foreground">{person.employee}</span>
                         </div>
                         <SignToggle on={!!person.sign} label={`${person.full_name} must sign`} onChange={(sign) => setSign(level, sign, person.employee)} />
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={`Move ${person.full_name} to another level`} title="Move to another level">
+                            <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" aria-label={`Move ${person.full_name} to another level`} title="Move to another level">
                               <MoveVertical className="h-3.5 w-3.5" />
                             </Button>
                           </DropdownMenuTrigger>
@@ -180,7 +167,7 @@ export function LevelEditor({ value: levels, onChange }: LevelEditorProps) {
                       </li>
                     ))}
                     <li>
-                      <ApproverPicker keepOpen label={level.approvers.length ? "Add person" : "Add people"} describe={`to level ${number}`} exclude={codes}
+                      <ApproverPicker compact keepOpen label="Add person" describe={`to level ${number}`} exclude={codes}
                         onPick={(e) => add(level, { employee: e.name, full_name: e.full_name })} />
                     </li>
                   </ul>
@@ -198,7 +185,7 @@ export function LevelEditor({ value: levels, onChange }: LevelEditorProps) {
         </div>
       </div>
       <p className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-        <PenLine className="h-3 w-3" /> A filled pen means the person must sign. Drag people between levels.
+        <PenLine className="h-3 w-3" /> Everyone signs by default. Click a pen to let someone approve without signing. Drag people between levels.
       </p>
     </div>
   );
@@ -217,7 +204,7 @@ function Connector({ label }: { label?: string }) {
 
 function IconButton({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 hover:text-brand-600 [&_svg]:h-3.5 [&_svg]:w-3.5" aria-label={label} title={label}
+    <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0 hover:text-brand-600 [&_svg]:h-3.5 [&_svg]:w-3.5" aria-label={label} title={label}
       disabled={disabled} onClick={onClick}>
       {children}
     </Button>
