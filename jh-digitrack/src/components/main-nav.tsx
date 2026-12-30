@@ -105,6 +105,20 @@ export function MainNav() {
             <span>Employee Lookup</span>
           </button>
 
+          <Link
+            to="digisign"
+            className={className(["digisign"])}
+            onClick={(e) => {
+              if (digiSignRole && !digiSignRole.message?.has_access) {
+                e.preventDefault();
+                alert("You have no access to DigiSign. Please contact admin.");
+              }
+            }}
+          >
+            <Workflow className="h-5 w-5" />
+            <span>DigiSign</span>
+          </Link>
+
           <DropdownMenu open={isAppsOpen} onOpenChange={setIsAppsOpen}>
             <DropdownMenuTrigger asChild>
               <button className="flex items-center gap-1.5 px-3 py-1.5 text-gray-600 transition-colors  hover:text-primary data-[state=open]:bg-white/70 data-[state=open]:text-primary data-[state=open]:shadow-sm data-[state=open]:backdrop-blur-md">
@@ -231,22 +245,6 @@ export function MainNav() {
                   </span>
                   <span className="text-xs font-medium text-gray-700">Idle Assets</span>
                 </Link>
-                <button
-                  onClick={() => {
-                    if (digiSignRole && !digiSignRole.message?.has_access) {
-                      alert("You have no access to DigiSign. Please contact admin.");
-                      return;
-                    }
-                    setIsAppsOpen(false);
-                    navigate("digisign");
-                  }}
-                  className="group flex items-center gap-2 rounded-xl p-1 text-center transition-all duration-200 hover:bg-white/50 hover:shadow-sm hover:backdrop-blur-md"
-                >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/15 text-primary shadow-inner shadow-primary/10 ring-1 ring-primary/25 border border-primary/20 backdrop-blur-md backdrop-saturate-150 transition-all duration-200 group-hover:scale-105 group-hover:bg-primary/25 group-hover:shadow-primary/20">
-                    <Workflow className="h-5 w-5" />
-                  </span>
-                  <span className="text-xs font-medium text-gray-700">DigiSign</span>
-                </button>
                 <div className="col-span-3 border-t border-gray-200"></div>
 
                 <Link
