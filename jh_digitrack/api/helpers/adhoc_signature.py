@@ -128,7 +128,7 @@ class RowSigner:
 	def _page(self, p, pdfs: dict) -> int:
 		"""The page of a signature or comment box, checked against the PDF it is on."""
 		if not isinstance(p, dict) or p.get("file") not in pdfs:
-			frappe.throw(_("A signature can be placed only on a PDF, Word or Excel file attached to this request."))
+			frappe.throw(_("A signature can be placed only on a PDF, Word, Excel, PNG or JPEG file attached to this request."))
 		page = p.get("page")
 		if not isinstance(page, int) or not 0 <= page < pdfs[p["file"]]["pages"]:
 			frappe.throw(_("That page does not exist in {0}.").format(pdfs[p["file"]]["file_name"]))
@@ -165,11 +165,15 @@ def signature_hash(request: str, row, files: list[dict]) -> str:
 	return hashlib.sha256("|".join(parts).encode()).hexdigest()
 
 
+def attached_names(request: str) -> list[str]:
+	return frappe.get_all("File", filters={"attached_to_doctype": REQUEST, "attached_to_name": request},
+		order_by="creation asc", pluck="name")
+
+
 def attached_files(request: str) -> list[dict]:
 	"""Every file on the request with its SHA-256, and the pages it can be signed on (0: none)."""
 	out = []
-	for name in frappe.get_all("File", filters={"attached_to_doctype": REQUEST, "attached_to_name": request},
-			order_by="creation asc", pluck="name"):
+	for name in attached_names(request):
 		file_doc = frappe.get_doc("File", name)
 		pdf = pdf_of(file_doc)
 		out.append({

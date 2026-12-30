@@ -6,8 +6,11 @@ import io
 import frappe
 from frappe.utils import format_datetime
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+
+from jh_digitrack.api.helpers.adhoc_text import to_plain
 
 HEADER_FILL = PatternFill("solid", fgColor="972E26")
 HEADER_FONT = Font(bold=True, color="FFFFFF")
@@ -43,7 +46,7 @@ def _summary_row(doc) -> list:
 		for r in sorted(doc.approvers, key=lambda r: r.level)
 	)
 	return [
-		doc.name, doc.subject, doc.description, doc.amount if doc.has_amount else None,
+		doc.name, to_plain(doc.subject), to_plain(doc.description), doc.amount if doc.has_amount else None,
 		doc.currency if doc.has_amount else None, doc.requester, doc.requester_name,
 		_dt(doc.requested_on), doc.status, doc.round, chain, _attachment_names(doc.name),
 	]
@@ -52,9 +55,9 @@ def _summary_row(doc) -> list:
 def _history_rows(doc) -> list[list]:
 	return [
 		[
-			doc.name, doc.subject, doc.requester, doc.requester_name, _dt(doc.requested_on),
+			doc.name, to_plain(doc.subject), doc.requester, doc.requester_name, _dt(doc.requested_on),
 			log.round, log.level or None, log.action, log.actor_employee, log.actor_name,
-			log.on_behalf_of, _dt(log.action_on), log.remarks,
+			log.on_behalf_of, _dt(log.action_on), to_plain(log.remarks),
 		]
 		for log in doc.logs
 	]
@@ -75,10 +78,13 @@ def _write(sheet, columns, rows):
 	for i, (_, width) in enumerate(columns, start=1):
 		sheet.column_dimensions[get_column_letter(i)].width = width
 	for row in rows:
-		sheet.append(row)
+		# Excel refuses control characters, which pasted text can carry.
+		sheet.append([ILLEGAL_CHARACTERS_RE.sub("", v) if isinstance(v, str) else v for v in row])
 	for row in sheet.iter_rows(min_row=2):
 		for cell in row:
 			cell.alignment = Alignment(vertical="top", wrap_text=True)
+			if cell.data_type == "f":
+				cell.data_type = "s"  # text starting with "=" stays text, never a formula
 	sheet.freeze_panes = "A2"
 
 

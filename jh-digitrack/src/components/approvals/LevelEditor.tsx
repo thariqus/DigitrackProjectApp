@@ -64,10 +64,14 @@ export function LevelEditor({ value: levels, onChange }: LevelEditorProps) {
 
   const addReportingLine = () => run("line", async () => {
     const line = await fetchReportingLine();
-    const fresh = line.filter((m) => !codes.includes(m.employee));
+    const fresh = line.filter((m) => !m.problem && !codes.includes(m.employee));
+    const leftOut = line.filter((m) => m.problem);
+    if (leftOut.length) toast.warning(`Left out: ${leftOut.map((m) => `${m.full_name} (${m.problem})`).join(", ")}.`);
     if (!line.length) toast.info("No reporting manager is set for you in HRMS.");
-    else if (!fresh.length) toast.info("Your reporting line is already in the levels.");
-    else onChange([...levels.filter((l) => l.approvers.length || l.name), ...fresh.map((m) => newLevel([{ ...m, sign: true }]))]);
+    else if (!fresh.length && !leftOut.length) toast.info("Your reporting line is already in the levels.");
+    if (fresh.length) {
+      onChange([...levels.filter((l) => l.approvers.length || l.name), ...fresh.map((m) => newLevel([{ employee: m.employee, full_name: m.full_name, sign: true }]))]);
+    }
   }, "Could not load your reporting line.");
 
   const arrange = () => run("order", async () => {

@@ -54,6 +54,23 @@ def resolve_effective_user(delegate: str, delegator: str, document=None) -> bool
 
     return False
 
+def active_delegates(delegator: str, document) -> list[str]:
+    """Users who may act for `delegator` on this document now (the same rules as resolve_effective_user)."""
+    today_date = getdate(today())
+    rows = frappe.get_all(
+        "JH Delegation",
+        filters={"delegator": delegator, "status": "Active"},
+        fields=["delegate", "delegation_type", "from_date", "to_date", "reference_doctype", "reference_name"],
+        ignore_permissions=True,
+    )
+    return list(dict.fromkeys(
+        r.delegate for r in rows
+        if r.delegation_type == "Permanent"
+        or (r.delegation_type == "Temporary" and r.from_date <= today_date <= r.to_date)
+        or (r.delegation_type == "Ad-Hoc" and (r.reference_doctype, r.reference_name) == (document.doctype, document.name))
+    ))
+
+
 def _adhoc_chain_traces_back(current_delegator: str, target_delegator: str, document) -> bool:
     """
     Walks an Ad-Hoc re-delegation chain backwards from `current_delegator`

@@ -17,7 +17,7 @@ const REASON: Record<AdhocApprover["status"], string> = {
 export function ReassignButton({ request }: { request: AdhocRequest }) {
   const [picked, setPicked] = useState<EmployeeOption | null>(null);
   const reassign = useReassign();
-  const blocked: Record<string, string> = { [request.requester]: "Raised this request" };
+  const blocked: Record<string, string> = {};
   request.approvers.forEach((a) => { blocked[a.approver] = REASON[a.status]; });
 
   const confirm = (reason: string) => picked && reassign.mutate({ name: request.name, employee: picked.name, remarks: reason }, {

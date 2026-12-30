@@ -8,6 +8,8 @@ import frappe
 from frappe.utils import fmt_money, format_datetime, now_datetime
 from frappe.utils.pdf import get_pdf
 
+from jh_digitrack.api.helpers.adhoc_text import to_plain
+
 TEMPLATE = "jh_digitrack/templates/adhoc_request_pdf.html"
 LOGO = ("public", "images", "jaleel holdings 1.png")
 
@@ -16,6 +18,7 @@ def build_pdf(doc, attachments: list[str], hidden_signers=frozenset()) -> bytes:
 	"""hidden_signers: approver rows whose signature the reader may not see yet."""
 	html = frappe.render_template(TEMPLATE, {
 		"doc": doc,
+		"plain": to_plain,
 		# Currency code, not symbol: "AED 4,200.00" reads the same for everyone.
 		"amount": f"{doc.currency or ''} {fmt_money(doc.amount, precision=2)}".strip() if doc.has_amount else "",
 		"approvers": _approver_rows(doc, hidden_signers),

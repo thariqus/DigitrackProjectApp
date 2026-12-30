@@ -7,8 +7,9 @@ from frappe import _
 from frappe.utils import cint, flt
 
 from jh_digitrack.api.helpers.adhoc_access import require_digisign_access
-from jh_digitrack.api.helpers.adhoc_flow import approver_info
+from jh_digitrack.api.helpers.adhoc_flow import approver_info, approver_problem
 from jh_digitrack.api.helpers.adhoc_levels import by_level, parse_levels
+from jh_digitrack.api.helpers.adhoc_text import to_plain, to_stored
 
 TEMPLATE = "JH Adhoc Request Template"
 
@@ -34,8 +35,8 @@ def save_template(template_name: str, levels, subject: str = "", description: st
 	doc.update({
 		"template_name": template_name,
 		"owner_user": frappe.session.user,
-		"subject": subject,
-		"description": description,
+		"subject": to_stored(subject),
+		"description": to_stored(description),
 		"has_amount": has_amount,
 		"amount": flt(amount) if has_amount else 0,
 		"currency": (currency or "AED") if has_amount else None,
@@ -62,13 +63,13 @@ def delete_template(name: str):
 
 
 def _as_dict(doc) -> dict:
-	"""The template, with approvers who are no longer active dropped and flagged."""
-	active = set(frappe.get_all("JH User Master", filters={"active": 1, "name": ["in", [r.approver for r in doc.approvers] or [""]]}, pluck="name"))
+	"""The template, with approvers who can no longer approve (left, login disabled, no DigiSign role) dropped and flagged."""
+	active = {r.approver for r in doc.approvers if not approver_problem(r.approver)}
 	return {
 		"name": doc.name,
 		"template_name": doc.template_name,
-		"subject": doc.subject or "",
-		"description": doc.description or "",
+		"subject": to_plain(doc.subject),
+		"description": to_plain(doc.description),
 		"has_amount": doc.has_amount,
 		"amount": doc.amount,
 		"currency": doc.currency,

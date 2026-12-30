@@ -46,7 +46,7 @@
 
 	<table class="facts">
 		<tr><td class="k">DigiTrack ID</td><td class="id">{{ doc.name }}</td></tr>
-		<tr><td class="k">Title</td><td class="subject">{{ (doc.subject) | e }}</td></tr>
+		<tr><td class="k">Title</td><td class="subject">{{ plain(doc.subject) | e }}</td></tr>
 		{% if doc.has_amount %}
 		<tr><td class="k">Amount</td><td class="amount">{{ amount }}</td></tr>
 		{% endif %}
@@ -58,7 +58,7 @@
 	</table>
 
 	<h2>Description</h2>
-	<div class="desc">{{ (doc.description) | e }}</div>
+	<div class="desc">{{ plain(doc.description) | e }}</div>
 
 	<h2>Approvers</h2>
 	<table class="grid">
@@ -88,7 +88,7 @@
 				{% if show_signatures %}
 				<td>{% if row.signature %}<img class="sig" src="{{ row.signature }}"><br><span class="muted small">Signed {{ fmt(row.signed_on) }}</span>{% endif %}</td>
 				{% endif %}
-				<td>{{ (row.remarks or "") | e }}</td>
+				<td>{{ plain(row.remarks) | e }}</td>
 			</tr>
 		{% endfor %}
 		</tbody>
@@ -127,7 +127,7 @@
 					{{ (log.actor_name) | e }}{% if log.actor_employee %} <span class="muted small">({{ log.actor_employee }})</span>{% endif %}
 					{% if log.on_behalf_of %}<br><span class="muted small">for {{ (log.on_behalf_of) | e }}</span>{% endif %}
 				</td>
-				<td>{{ (log.remarks or "") | e }}</td>
+				<td>{{ plain(log.remarks) | e }}</td>
 			</tr>
 		{% endfor %}
 		</tbody>

@@ -27,6 +27,3 @@ class JHAdhocRequestTemplate(Document):
 		approvers = [r.approver for r in self.approvers]
 		if len(approvers) != len(set(approvers)):
 			frappe.throw(_("An approver is listed twice."))
-		owner_emp = frappe.db.get_value("JH User Master", {"user": self.owner_user})
-		if owner_emp in approvers:
-			frappe.throw(_("You cannot be an approver on your own request."))

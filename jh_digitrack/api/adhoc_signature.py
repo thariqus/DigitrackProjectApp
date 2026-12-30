@@ -45,7 +45,7 @@ def download_signed_copy(name: str, file: str):
 	rows = [r for r in signed_rows_for(flow.doc, file) if r.name not in hidden]
 	if not rows:
 		frappe.throw(_("No one has signed {0} yet.").format(file_doc.file_name))
-	original = pdf_of(file_doc)  # Word and Excel files are signed as PDF pages
+	original = pdf_of(file_doc)  # Word, Excel and image files are signed as PDF pages
 	if not original:
 		frappe.throw(_("{0} cannot be shown as a PDF, so it has no signed copy.").format(file_doc.file_name))
 	page = _signature_page(flow.doc, file_doc, rows)

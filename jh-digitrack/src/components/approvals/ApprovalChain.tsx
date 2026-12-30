@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { Check, PenLine, Send, ShieldCheck, Trash2, X } from "lucide-react";
+import { Check, PenLine, Send, ShieldCheck, Trash2, TriangleAlert, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -112,6 +112,11 @@ function Person({ row, busy, onRemove, onSetMustSign }: { row: AdhocApprover; bu
           {row.approver}
           {row.reassigned_from && ` · reassigned from ${row.reassigned_from}`}
         </div>
+        {row.problem && (
+          <p role="status" className="mt-1 flex items-start gap-1 text-xs font-medium text-brand-700">
+            <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0" /> Cannot act now: {row.problem}. Remove them, or contact admin.
+          </p>
+        )}
         <Dates row={row} />
         <Signing row={row} disabled={busy} onChange={onSetMustSign} />
         {row.remarks && <p className="mt-1.5 whitespace-pre-wrap break-words rounded border border-brand-100 bg-brand-50 px-2 py-1 text-xs">{row.remarks}</p>}

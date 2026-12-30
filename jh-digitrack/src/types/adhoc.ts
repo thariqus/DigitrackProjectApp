@@ -32,6 +32,10 @@ export interface AdhocApprover {
   approver: string;
   approver_name: string;
   status: ApproverStatus;
+  /** Login of the approver; not mine when I act for them. */
+  approver_user: string;
+  /** Requester only: why this person cannot act now, e.g. they lost their DigiSign access. */
+  problem: string | null;
   /** When the request reached this approver. */
   received_on: string | null;
   /** 1 when the requester asked this approver to sign. */
@@ -113,6 +117,8 @@ export interface LevelInput {
 /** A request to send, with its files already uploaded (File names). */
 export interface RequestSubmission extends RequestInput {
   files: string[];
+  /** Resubmitting only: attached files to leave out of the new round. */
+  removedFiles?: string[];
 }
 
 export type ParticipationScope = "pending" | "all";
@@ -125,7 +131,7 @@ export interface AdhocAttachment {
   creation: string;
   can_remove: boolean;
   is_pdf: boolean;
-  /** Pages it can be previewed and signed on: PDF, Word and Excel files (0 for other files). */
+  /** Pages it can be previewed and signed on: PDF, Word, Excel, PNG and JPEG files (0 for other files). */
   pages: number;
   /** Approvers who signed this file, in level order. */
   signed_by: string[];
@@ -163,6 +169,6 @@ export interface AdhocTemplate {
   currency: string | null;
   signature_required: 0 | 1;
   levels: { name: string; approvers: { employee: string; full_name: string; sign: boolean }[] }[];
-  /** Approvers who left; dropped from the template when it is used. */
+  /** Approvers who left or lost access; dropped from the template when it is used. */
   inactive_approvers: string[];
 }

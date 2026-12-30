@@ -9,7 +9,7 @@ import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/comp
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { uploadDraft, useCreateRequest, useResubmitRequest } from "@/hooks/adhoc";
+import { uploadDraft, useCreateRequest, useCurrencies, useResubmitRequest } from "@/hooks/adhoc";
 import type { AdhocRequest, AdhocTemplate, RequestInput } from "@/types/adhoc";
 import { errorMessage } from "@/utils/server-message";
 
@@ -17,6 +17,7 @@ import { AttachmentChooser } from "./Attachments";
 import { LevelEditor } from "./LevelEditor";
 import { everyone, groupByLevel, newLevel, toLevelInput, type DraftLevel } from "./levels";
 import { SaveTemplateButton, TemplatePicker } from "./TemplateControls";
+import { useCloseGuard } from "./useCloseGuard";
 
 interface RequestFormProps {
   open: boolean;
@@ -69,20 +70,22 @@ const toInput = (v: FormValues): RequestInput => ({
   levels: toLevelInput(v.levels),
 });
 
-/** Why signing cannot start: other files (images, CSV, PowerPoint) do not count. */
+/** Why signing cannot start: other files (CSV, PowerPoint) do not count. */
 function signingProblem(pdfCount: number, others: string[]) {
   if (pdfCount) return null;
-  if (!others.length) return "Approvers sign by default: attach the PDF, Word or Excel file to sign, or switch off signing with the pen.";
-  return `Approvers sign on a PDF, Word or Excel file, and ${others.join(", ")} cannot be signed. Attach one of those, or do not ask anyone to sign.`;
+  if (!others.length) return "Approvers sign by default: attach the PDF, Word, Excel, PNG or JPEG file to sign, or switch off signing with the pen.";
+  return `Approvers sign on a PDF, Word, Excel, PNG or JPEG file, and ${others.join(", ")} cannot be signed. Attach one of those, or do not ask anyone to sign.`;
 }
 
-/** Files approvers can sign on; Word and Excel files are shown to them as PDF pages. */
-const SIGNABLE = /\.(pdf|docx?|xlsx?)$/i;
+/** Files approvers can sign on; Word, Excel and image files are shown to them as PDF pages. */
+const SIGNABLE = /\.(pdf|docx?|xlsx?|png|jpe?g)$/i;
 
-function problemOf(v: FormValues, pdfCount: number, others: string[]) {
+function problemOf(v: FormValues, pdfCount: number, others: string[], currencies: string[]) {
   if (!v.subject.trim()) return "Enter a subject.";
   if (!v.description.trim()) return "Describe the request.";
   if (v.hasAmount && !(Number(v.amount) > 0)) return "Enter an amount greater than zero.";
+  const currency = v.currency.trim().toUpperCase() || DEFAULT_CURRENCY;
+  if (v.hasAmount && currencies.length && !currencies.includes(currency)) return `${currency} is not a currency code. Choose one from the list, e.g. AED or USD.`;
   if (!everyone(v.levels).length) return "Add at least one approver.";
   const empty = v.levels.findIndex((l) => !l.approvers.length);
   if (empty >= 0) return `Level ${empty + 1} has no approvers. Add someone, or remove the level.`;
@@ -94,6 +97,9 @@ function problemOf(v: FormValues, pdfCount: number, others: string[]) {
 export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFormProps) {
   const [values, setValues] = useState<FormValues>(blank);
   const [files, setFiles] = useState<File[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
+  // The form as it was opened, to tell whether anything was typed.
+  const [opened, setOpened] = useState("");
   const [template, setTemplate] = useState<string>("");
   const [uploading, setUploading] = useState(false);
   const create = useCreateRequest();
@@ -101,12 +107,14 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   const saving = create.isPending || resubmit.isPending || uploading;
   const set = (patch: Partial<FormValues>) => setValues((v) => ({ ...v, ...patch }));
   const signing = everyone(values.levels).some((a) => a.sign);
-  // Files already on a resubmitted request count too.
-  const pdfCount = files.filter((f) => SIGNABLE.test(f.name)).length + (request?.attachments.filter((a) => a.pages > 0).length ?? 0);
+  const { data: currencies = [] } = useCurrencies(open && values.hasAmount);
+  // Files already on a resubmitted request count too, unless they are left out.
+  const attached = request?.attachments.filter((a) => !removed.includes(a.name)) ?? [];
+  const pdfCount = files.filter((f) => SIGNABLE.test(f.name)).length + attached.filter((a) => a.pages > 0).length;
   // Files that cannot carry a signature: chosen files of other types, and attached ones that do not open.
   const otherFiles = [
     ...files.filter((f) => !SIGNABLE.test(f.name)).map((f) => f.name),
-    ...(request?.attachments.filter((a) => !a.pages).map((a) => a.file_name) ?? []),
+    ...attached.filter((a) => !a.pages).map((a) => a.file_name),
   ];
   // Uploaded files, so sending again after an error does not upload them twice.
   const uploaded = useRef(new Map<File, string>());
@@ -114,17 +122,26 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   // Fill the form each time it opens: blank for new, the request's values for resubmit.
   useEffect(() => {
     if (!open) return;
-    setValues(request ? fromRequest(request) : blank());
+    const start = request ? fromRequest(request) : blank();
+    setValues(start);
+    setOpened(JSON.stringify(toInput(start)));
     setFiles([]);
+    setRemoved([]);
     uploaded.current.clear();
     setTemplate("");
   }, [open, request]);
+
+  const dirty = files.length > 0 || removed.length > 0 || JSON.stringify(toInput(values)) !== opened;
+  const { requestClose, guard } = useCloseGuard({
+    dirty, busy: saving, onOpenChange,
+    title: "Close without sending?", message: "What you filled in will be lost.",
+  });
 
   const applyTemplate = (t: AdhocTemplate) => {
     setValues(fromTemplate(t));
     setTemplate(t.template_name);
     if (t.inactive_approvers.length) {
-      toast.warning(`Left out approvers who are no longer active: ${t.inactive_approvers.join(", ")}.`);
+      toast.warning(`Left out approvers who left or cannot open DigiSign: ${t.inactive_approvers.join(", ")}.`);
     }
   };
 
@@ -148,7 +165,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   };
 
   const submit = async () => {
-    const problem = problemOf(values, pdfCount, otherFiles);
+    const problem = problemOf(values, pdfCount, otherFiles, currencies);
     if (problem) return toast.error(problem);
     let uploads: string[];
     try {
@@ -156,14 +173,14 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
     } catch (e) {
       return toast.error(`${(e as Error).message} The request was not sent.`);
     }
-    const input = { ...toInput(values), files: uploads };
+    const input = { ...toInput(values), files: uploads, removedFiles: removed };
     const handlers = { onSuccess: finish, onError: (e: unknown) => toast.error(errorMessage(e, "Could not send the request.")) };
     if (request) resubmit.mutate({ name: request.name, input }, handlers);
     else create.mutate(input, handlers);
   };
 
   return (
-    <Sheet open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
+    <Sheet open={open} onOpenChange={requestClose}>
       <SheetContent className="w-full gap-0 px-5 sm:max-w-6xl" aria-describedby={undefined}>
         <SheetHeader className="shrink-0 flex-row items-start justify-between gap-3 border-b px-0 pb-3">
           <div className="min-w-0">
@@ -199,15 +216,16 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
               </label>
               {values.hasAmount && (
                 <div className="flex items-center gap-2">
-                  <Input aria-label="Currency" value={values.currency} maxLength={3} onChange={(e) => set({ currency: e.target.value })}
-                    className="w-16 uppercase" />
+                  <Input aria-label="Currency" list="adhoc-currencies" value={values.currency} maxLength={3} onChange={(e) => set({ currency: e.target.value.toUpperCase() })}
+                    onFocus={(e) => e.target.select()} className="w-20 uppercase" />
+                  <datalist id="adhoc-currencies">{currencies.map((c) => <option key={c} value={c} />)}</datalist>
                   <Input aria-label="Amount" type="number" inputMode="decimal" min={0} step="0.01" value={values.amount}
                     placeholder="0" onFocus={(e) => e.target.select()} onChange={(e) => set({ amount: e.target.value })}
                     className="w-40 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
                 </div>
               )}
             </div>
-            <AttachmentChooser files={files} onChange={setFiles} />
+            <AttachmentChooser files={files} onChange={setFiles} attached={attached} onRemoveAttached={(f) => setRemoved((r) => [...r, f.name])} />
             {signing && (
               <p className={cn("text-xs", pdfCount ? "text-muted-foreground" : "text-[#972e26]")}>
                 {signingProblem(pdfCount, otherFiles) ?? "Approvers marked with the pen sign one of these files to approve."}
@@ -231,6 +249,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
             {uploading ? "Uploading files..." : request ? "Resubmit" : "Send for approval"}
           </Button>
         </div>
+        {guard}
       </SheetContent>
     </Sheet>
   );

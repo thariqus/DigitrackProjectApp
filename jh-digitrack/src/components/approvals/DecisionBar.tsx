@@ -33,12 +33,15 @@ function signingNote(request: AdhocRequest, turn: AdhocApprover) {
 /** Open the review page to approve, sign or reject; or hand the step to someone else. */
 function DecisionForm({ request, turn }: { request: AdhocRequest; turn: AdhocApprover }) {
   const [reviewing, setReviewing] = useState(false);
+  const { data: me } = useCurrentJhUser();
+  const actsForSomeone = !!me && me.name !== turn.approver;
   return (
     <section aria-label="Your decision" className="shrink-0 space-y-2 border-t-2 border-t-[#972e26] bg-white p-4 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-sm font-semibold">
           Your decision · Level {turn.level} of {groupByLevel(request.approvers).length}{turn.level_name && ` · ${turn.level_name}`}
         </h3>
+        {actsForSomeone && <p className="text-xs font-medium text-[#972e26]">On behalf of {turn.approver_name}</p>}
         <p role="status" className={cn("flex items-center gap-1.5 text-xs", turn.sign_required ? "font-medium text-[#972e26]" : "text-muted-foreground")}>
           <PenLine className="h-3.5 w-3.5" /> {signingNote(request, turn)}
         </p>
