@@ -10,24 +10,29 @@ Rules
   to an unfinished level or as a new last level. The requester can also rename a level, remove
   approvers who have not acted yet, and change whether they must sign. An approver can remove
   the people they added themselves, until they submit their own decision.
+- The requester can be an approver too, and then acts on their own step like anyone else.
 - Someone who holds an active JH Delegation from the approver can act for them, except the
-  requester: nobody approves their own request.
+  requester: on their own request they act only on their own step.
 - The approver whose turn it is can reassign their step, with a reason, to someone who is not on the
   request yet.
+- The requester can leave files out when resubmitting, whoever attached them.
 - Files are fixed once someone approves. Only the approver whose turn it is can still add one;
   to change the rest, the request is rejected and resubmitted.
-- An approver who must sign places their signature on at least one attached PDF, Word or Excel file.
-- People in the same level do not see each other's signatures until the level is finished.
+- An approver who must sign places their signature on at least one attached PDF, Word, Excel, PNG or JPEG file.
+- People in the same level do not see each other's signatures until the level is finished; nor does
+  someone who handed their step in that level to another person.
+- An approval counts only for the files the approver had open: if they changed meanwhile, it is refused.
+- Someone who is an approver and also a delegate in the same level acts for themselves first.
 """
 
 import frappe
 from frappe import _
 from frappe.utils import now_datetime
 
-from jh_digitrack.api.helpers.adhoc_access import has_digisign_access
+from jh_digitrack.api.helpers.adhoc_access import login_problem
 from jh_digitrack.api.helpers.delegation import resolve_effective_user
 from jh_digitrack.api.helpers.adhoc_levels import by_level, clean_level_name, in_order
-from jh_digitrack.api.helpers.adhoc_signature import RowSigner, has_pdf_to_sign
+from jh_digitrack.api.helpers.adhoc_signature import RowSigner, attached_names, has_pdf_to_sign
 
 REQUEST = "JH Adhoc Request"
 USER_MASTER = "JH User Master"
@@ -56,12 +61,14 @@ class AdhocFlow:
 		self._log("Requested", level=0)
 		self._open_turns()
 
-	def approve(self, remarks: str | None, signature: str | None = None, placements=None, comments=None):
+	def approve(self, remarks: str | None, signature: str | None = None, placements=None, comments=None, files_seen: list[str] | None = None):
 		row = self._require_turn()
+		if files_seen is not None and set(files_seen) != set(attached_names(self.doc.name)):
+			frappe.throw(_("The files on this request changed while you were reviewing it. Check them again, then approve."))
 		if row.sign_required and not signature:
 			frappe.throw(_("You must sign this request to approve it."))
 		if row.sign_required and not has_pdf_to_sign(self.doc.name):
-			frappe.throw(_("There is no PDF, Word or Excel file to sign. Ask the requester to attach one, or reject the request so they can add it."))
+			frappe.throw(_("There is no PDF, Word, Excel, PNG or JPEG file to sign. Ask the requester to attach one, or reject the request so they can add it."))
 		self._close_row(row, "Approved", remarks)
 		if signature:
 			placed = RowSigner(self.doc, row, self.user).sign(signature, placements, comments)
@@ -152,8 +159,6 @@ class AdhocFlow:
 
 	def _require_new_approver(self, info):
 		"""Nobody may hold two steps, so a reassigned step cannot go to someone already on the request."""
-		if info.user == self.doc.requester_user:
-			frappe.throw(_("{0} raised this request, so they cannot approve it.").format(info.full_name))
 		listed = next((r for r in self.doc.approvers if info.name == r.approver or info.user == r.approver_user), None)
 		if not listed:
 			return
@@ -205,7 +210,7 @@ class AdhocFlow:
 
 	def require_pdf_to_sign(self):
 		if self.has_signers_left() and not has_pdf_to_sign(self.doc.name):
-			frappe.throw(_("Approvers sign on a PDF, Word or Excel file, and this request has none that opens. Attach one, or do not ask anyone to sign."))
+			frappe.throw(_("Approvers sign on a PDF, Word, Excel, PNG or JPEG file, and this request has none that opens. Attach one, or do not ask anyone to sign."))
 
 	def record_attachment(self, action: str, file_name: str):
 		"""Log an attachment change in the history; the File itself is saved by the caller."""
@@ -254,8 +259,8 @@ class AdhocFlow:
 			return self.is_requester()
 		if self.doc.status != "Pending":
 			return False
-		if self.is_requester():
-			return not any(r.status == "Approved" for r in self.doc.approvers)
+		if self.is_requester() and not any(r.status == "Approved" for r in self.doc.approvers):
+			return True
 		return bool(self._my_turn_row())
 
 	def can_remove(self, row) -> bool:
@@ -273,19 +278,28 @@ class AdhocFlow:
 			return set()
 		level = [r for r in self.doc.approvers if r.level == self.doc.current_level]
 		mine = {r.name for r in level if self._acts_for(r)}
-		return {r.name for r in level if r.name not in mine} if mine else set()
+		if not mine and not self._handed_over_in(self.doc.current_level):
+			return set()
+		return {r.name for r in level if r.name not in mine}
+
+	def _handed_over_in(self, level: int) -> bool:
+		"""I reassigned my step in this level, in this round."""
+		return any(log.actor == self.user and log.action == "Reassigned" and log.level == level and log.round == self.doc.round
+			for log in self.doc.logs)
 
 	def has_signers_left(self) -> bool:
 		return any(r.sign_required and r.status in OPEN_ROW for r in self.doc.approvers)
 
 	def _my_turn_row(self):
-		return next((r for r in self.doc.approvers if r.status == "Pending" and self._acts_for(r)), None)
+		"""My own step first, then one I hold for someone else."""
+		mine = [r for r in self.doc.approvers if r.status == "Pending" and self._acts_for(r)]
+		return next((r for r in mine if r.approver_user == self.user), mine[0] if mine else None)
 
 	def _acts_for(self, row) -> bool:
-		if self.is_requester():
-			return False  # a delegation must not let someone approve their own request
 		if row.approver_user == self.user:
 			return True
+		if self.is_requester():
+			return False  # on my own request, a delegation must not let me take someone else's step
 		return resolve_effective_user(self.user, row.approver_user, self.doc)
 
 	def _require_turn(self):
@@ -310,11 +324,10 @@ class AdhocFlow:
 				self._append_approver(member["employee"], number, level["name"], member["sign"])
 
 	def _append_approver(self, employee: str, level: int, level_name: str, sign):
-		if any(r.approver == employee and r.status in OPEN_ROW for r in self.doc.approvers):
-			frappe.throw(_("{0} is already an approver on this request.").format(employee))
 		info = approver_info(employee)
-		if info.user == self.doc.requester_user:
-			frappe.throw(_("You cannot approve your own request."))
+		# By login too: one person may have two employee codes.
+		if any(info.name == r.approver or info.user == r.approver_user for r in self.doc.approvers):
+			frappe.throw(_("{0} is already an approver on this request.").format(info.full_name or employee))
 		return self.doc.append("approvers", {
 			"level": level,
 			"level_name": level_name,
@@ -425,6 +438,18 @@ def approver_info(employee: str):
 	emp.user = emp.user or (emp.email if emp.email and frappe.db.exists("User", emp.email) else None)
 	if not emp.user:
 		frappe.throw(_("{0} has no DigiTrack login, so they cannot approve.").format(emp.full_name or employee))
-	if not has_digisign_access(emp.user):
-		frappe.throw(_("{0} has no access to DigiSign, so they cannot approve. Please contact admin.").format(emp.full_name or employee))
+	problem = login_problem(emp.user)
+	if problem:
+		frappe.throw(_("{0} cannot approve: {1}. Please contact admin.").format(emp.full_name or employee, problem))
 	return emp
+
+
+def approver_problem(employee: str, user: str | None = None) -> str | None:
+	"""Why this employee cannot act on a request now; None when they can. user: the login already on the request."""
+	emp = frappe.db.get_value(USER_MASTER, {"name": employee, "active": 1}, ["user", "email"], as_dict=True)
+	if not emp:
+		return _("they are not an active employee")
+	user = user or emp.user or emp.email
+	if not user or not frappe.db.exists("User", user):
+		return _("they have no DigiTrack login")
+	return login_problem(user)

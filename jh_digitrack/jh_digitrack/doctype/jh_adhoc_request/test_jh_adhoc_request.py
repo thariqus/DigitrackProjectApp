@@ -10,12 +10,14 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 from werkzeug.datastructures import FileStorage
 
 from jh_digitrack.api import adhoc_approval, adhoc_attachment, adhoc_signature, adhoc_template
+from jh_digitrack.api.adhoc_approval_export import build_workbook
+from jh_digitrack.api.helpers import pdf_view
 from jh_digitrack.api.helpers.adhoc_access import DIGISIGN_ROLE
 from jh_digitrack.patches import adhoc_parallel_to_levels
 
@@ -68,6 +70,12 @@ def xlsx(text: str) -> bytes:
 	book.active["A1"] = text
 	out = io.BytesIO()
 	book.save(out)
+	return out.getvalue()
+
+
+def picture(kind: str, mode: str, **options) -> bytes:
+	out = io.BytesIO()
+	Image.new(mode, (120, 60), 30000 if mode == "I;16" else "navy").save(out, format=kind, **options)
 	return out.getvalue()
 
 
@@ -263,6 +271,36 @@ class TestJHAdhocRequest(FrappeTestCase):
 		self.assertFalse(detail.can_act)
 		self.assertNotIn(detail.name, [r.name for r in adhoc_approval.get_participation()])
 		self.assertRaises(frappe.PermissionError, adhoc_approval.act, detail.name, "approve")
+
+	def test_requester_can_approve_and_sign_their_own_step(self):
+		file = self.draft()
+		detail = self.send(((FIRST,), (REQUESTER,)), signers=[REQUESTER], files=[file])
+		self.assertFalse(detail.can_act)
+		self.assertEqual(adhoc_approval.get_participation(), [])
+		self.act_as(FIRST, detail.name)
+		frappe.set_user(REQUESTER)
+		self.assertEqual([(r.name, r.on_behalf_of) for r in adhoc_approval.get_participation()], [(detail.name, "")])
+		self.assertEqual(adhoc_approval.get_counts()["awaiting_me"], 1)
+		self.assertTrue(adhoc_approval.get_request(detail.name)["can_attach"])
+		self.assertEqual(self.sign_as(REQUESTER, detail.name, file).status, "Approved")
+
+	def test_requester_as_approver_still_cannot_act_for_others(self):
+		self.delegate(FIRST, REQUESTER)
+		name = self.send(((REQUESTER, FIRST),)).name
+		detail = self.act_as(REQUESTER, name)
+		self.assertEqual((self.statuses(detail), detail.can_act), (["Approved", "Pending"], False))
+		self.assertRaises(frappe.PermissionError, adhoc_approval.act, name, "approve")
+
+	def test_requester_can_be_found_added_and_reassigned_to(self):
+		self.assertIn(CODES[REQUESTER], [e.name for e in adhoc_approval.search_approvers("ADHOC")])
+		name = self.send().name
+		self.assertEqual(self.reassign(FIRST, name, REQUESTER)["approvers"][0]["approver"], CODES[REQUESTER])
+		self.assertEqual(self.act_as(REQUESTER, name).current_level, 2)
+		frappe.set_user(REQUESTER)
+		template = adhoc_template.save_template("With me", as_levels(((REQUESTER,),)))
+		self.assertEqual(template["levels"][0]["approvers"][0]["employee"], CODES[REQUESTER])
+		other = self.send().name
+		self.assertEqual(adhoc_approval.add_approvers(other, [CODES[REQUESTER]])["approvers"][-1]["approver"], CODES[REQUESTER])
 
 	def test_other_delegate_can_still_approve(self):
 		frappe.get_doc({
@@ -513,7 +551,6 @@ class TestJHAdhocRequest(FrappeTestCase):
 	def test_cannot_reassign_to_someone_on_the_request(self):
 		name = self.send().name
 		self.assertRaisesRegex(frappe.ValidationError, "already an approver", self.reassign, FIRST, name, SECOND)
-		self.assertRaisesRegex(frappe.ValidationError, "raised this request", self.reassign, FIRST, name, REQUESTER)
 		self.act_as(FIRST, name)
 		self.assertRaisesRegex(frappe.ValidationError, "already approved", self.reassign, SECOND, name, FIRST)
 
@@ -570,3 +607,215 @@ class TestJHAdhocRequest(FrappeTestCase):
 			adhoc_attachment.view_pdf(name, file)
 			run.assert_not_called()
 		self.assertIn("Budget 2027", PdfReader(io.BytesIO(frappe.response.filecontent)).pages[0].extract_text())
+
+	def test_png_and_jpeg_can_be_signed_and_have_a_signed_pdf(self):
+		for file_name, kind, mode in (("scan.png", "PNG", "RGBA"), ("photo.JPG", "JPEG", "RGB"), ("grey.png", "PNG", "I;16")):
+			with self.subTest(file_name):
+				frappe.set_user(REQUESTER)
+				file = self.draft(file_name, picture(kind, mode))
+				detail = self.send(signers=[FIRST], files=[file])
+				self.assertEqual(detail.attachments[0].pages, 1)
+				self.sign_as(FIRST, detail.name, file)
+				adhoc_signature.download_signed_copy(detail.name, file)
+				self.assertEqual(frappe.response.filename, file_name.rsplit(".", 1)[0] + " - signed.pdf")
+				first_page = PdfReader(io.BytesIO(frappe.response.filecontent)).pages[0]
+				self.assertIn(f"Emp ID: {CODES[FIRST]}", first_page.extract_text())
+				self.assertAlmostEqual(float(first_page.mediabox.width), 842, delta=2)  # A4, landscape
+
+	def test_sideways_photo_and_transparent_image_convert_upright_on_white(self):
+		sideways = Image.Exif()
+		sideways[0x0112] = 6
+		page = PdfReader(io.BytesIO(pdf_view._image_to_pdf(picture("JPEG", "RGB", exif=sideways)))).pages[0]
+		self.assertGreater(page.mediabox.height, page.mediabox.width)
+		self.assertEqual(pdf_view._on_white(Image.new("RGBA", (2, 2), (0, 0, 0, 0))).getpixel((0, 0)), (255, 255, 255))
+		self.assertEqual(pdf_view._on_white(Image.new("I;16", (2, 2), 32768)).getpixel((0, 0)), (128, 128, 128))
+
+	def test_damaged_image_cannot_be_signed(self):
+		file = self.draft("broken.png", b"\x89PNG\r\n\x1a\n" + frappe.generate_hash().encode())
+		self.assertRaisesRegex(frappe.ValidationError, "none that opens", self.send, signers=[FIRST], files=[file])
+
+	# Files while deciding, and when resubmitting
+
+	def test_approval_is_refused_when_the_files_changed_meanwhile(self):
+		file = self.draft()
+		name = self.send(files=[file]).name
+		upload(adhoc_attachment.upload_attachment, "second.pdf", pdf(width=300), name=name)
+		self.assertRaisesRegex(frappe.ValidationError, "files on this request changed", self.act_as, FIRST, name, files_seen=json.dumps([file]))
+		seen = [a["name"] for a in adhoc_approval.get_request(name)["attachments"]]
+		self.assertEqual(self.act_as(FIRST, name, files_seen=json.dumps(seen)).approvers[0]["status"], "Approved")
+
+	def test_resubmit_leaves_out_files_whoever_attached_them(self):
+		mine = self.draft()
+		name = self.send(files=[mine]).name
+		frappe.set_user(FIRST)
+		theirs = upload(adhoc_attachment.upload_attachment, "note.pdf", pdf(width=300), name=name)[1]["name"]
+		self.act_as(FIRST, name)
+		self.act_as(SECOND, name, "reject", remarks="Wrong files")
+		frappe.set_user(REQUESTER)
+		new = self.draft("right.pdf", pdf(width=400))
+		detail = adhoc_approval.resubmit(name, "Laptop", "Again", levels=as_levels(ONE_BY_ONE), files=[new], removed_files=[mine, theirs])
+		self.assertEqual([a["name"] for a in detail["attachments"]], [new])
+		self.assertFalse(frappe.db.exists("File", mine) or frappe.db.exists("File", theirs))
+		self.assertEqual([log["action"] for log in detail["logs"]].count("Attachment Removed"), 2)
+
+	def test_resubmit_cannot_drop_the_only_file_to_sign_or_a_file_of_another_request(self):
+		file = self.draft()
+		name = self.send(signers=(FIRST,), files=[file]).name
+		self.act_as(FIRST, name, "reject", remarks="No")
+		frappe.set_user(REQUESTER)
+		other = self.draft("other.pdf", pdf(width=350))
+		self.send(files=[other])
+		args = (name, "Laptop", "Again")
+		levels = as_levels(ONE_BY_ONE, signers=(FIRST,))
+		self.assertRaises(frappe.DoesNotExistError, adhoc_approval.resubmit, *args, levels=levels, removed_files=[other])
+		self.assertRaises(frappe.ValidationError, adhoc_approval.resubmit, *args, levels=levels, removed_files=[file])
+		self.assertTrue(frappe.db.exists("File", file))
+
+	def test_failed_conversion_is_not_repeated_on_every_refresh(self):
+		with patch("jh_digitrack.api.helpers.pdf_view._convert", return_value=None) as convert:
+			name = self.send(files=[self.draft("broken.docx", docx(frappe.generate_hash()))]).name
+			for _ in range(3):
+				adhoc_approval.get_request(name)
+		self.assertEqual(convert.call_count, 1)
+
+	# Delegates and handing over
+
+	def delegate(self, delegator, to):
+		doc = frappe.new_doc("JH Delegation")
+		doc.update({"delegator": delegator, "delegate": to, "delegation_type": "Permanent", "status": "Active"})
+		doc.name = f"TEST-{CODES[delegator]}-{CODES[to]}"
+		doc.db_insert()
+
+	def recipients(self, subject: str) -> list[str]:
+		"""Everyone mailed with a subject that starts like this."""
+		out = []
+		for call in self.mail.call_args_list:
+			if call.args[2].startswith(subject):
+				out += call.args[1] if isinstance(call.args[1], list) else [call.args[1]]
+		return sorted(out)
+
+	def test_delegate_is_asked_too_but_not_without_access(self):
+		self.delegate(FIRST, THIRD)
+		self.delegate(FIRST, REQUESTER)
+		self.delegate(FIRST, FOURTH)
+		frappe.db.delete("Has Role", {"parent": FOURTH})
+		frappe.clear_cache(user=FOURTH)
+		self.send()
+		self.assertEqual(self.recipients("Approval needed"), [FIRST, THIRD])
+
+	def test_own_step_comes_before_a_delegated_one(self):
+		self.delegate(FIRST, SECOND)
+		name = self.send(TOGETHER).name
+		self.assertEqual(self.statuses(self.act_as(SECOND, name)), ["Pending", "Approved"])
+		detail = self.act_as(SECOND, name)
+		self.assertEqual(detail.status, "Approved")
+		self.assertTrue(detail.logs[-1]["on_behalf_of"].startswith(CODES[FIRST]))
+
+	def test_reassigning_by_a_delegate_tells_the_approver_and_the_requester(self):
+		self.delegate(FIRST, FOURTH)
+		name = self.send().name
+		self.mail.reset_mock()
+		frappe.set_user(FOURTH)
+		adhoc_approval.reassign(name, CODES[THIRD], "On leave")
+		self.assertEqual(self.recipients("Reassigned"), [REQUESTER, FIRST])
+		self.assertEqual(self.recipients("Approval needed"), [THIRD])
+
+	def test_who_handed_over_does_not_see_the_level_signatures_yet(self):
+		file = self.draft()
+		name = self.send(((FIRST, SECOND), (THIRD,)), signers=(FIRST, SECOND), files=[file]).name
+		self.sign_as(FIRST, name, file)
+		frappe.set_user(SECOND)
+		adhoc_approval.reassign(name, CODES[FOURTH], "On leave")
+		self.assertIsNone(adhoc_approval.get_request(name)["approvers"][0]["signature"])
+		frappe.set_user(REQUESTER)
+		self.assertTrue(adhoc_approval.get_request(name)["approvers"][0]["signature"])
+
+	def test_asked_approvers_are_told_about_removal_and_cancelling(self):
+		detail = self.send(TOGETHER)
+		self.mail.reset_mock()
+		adhoc_approval.remove_approver(detail.name, detail.approvers[1]["name"])
+		self.assertEqual(self.recipients("No longer needed"), [SECOND])
+		adhoc_approval.cancel(detail.name)
+		self.assertEqual(self.recipients("Cancelled"), [FIRST])
+
+	def test_approvers_are_told_at_the_end_only_when_asked(self):
+		levels = ((FIRST, REQUESTER), (SECOND,), (THIRD,))
+		for notify, told in ((0, []), (1, [FIRST, SECOND])):
+			self.mail.reset_mock()
+			frappe.set_user(REQUESTER)
+			name = adhoc_approval.create_request("Laptop", "Replacement", as_levels(levels), notify_approvers=notify)["name"]
+			for user in (FIRST, REQUESTER, SECOND):
+				self.act_as(user, name)
+			self.assertEqual(self.recipients("Fully approved"), [])
+			if notify:
+				# Loses access after approving the last step: not told, the link would not open.
+				with patch("jh_digitrack.api.helpers.adhoc_notify.login_problem", side_effect=lambda u: u == THIRD):
+					self.act_as(THIRD, name)
+			else:
+				self.act_as(THIRD, name)
+			self.assertEqual(self.recipients("Fully approved"), told)
+			self.assertEqual(self.recipients("Your request was approved"), [REQUESTER])
+
+	def test_resubmit_keeps_or_changes_telling_the_approvers(self):
+		name = adhoc_approval.create_request("Laptop", "Replacement", as_levels(ONE_BY_ONE), notify_approvers=1)["name"]
+		self.act_as(FIRST, name, "reject", remarks="No")
+		self.assertEqual(self.recipients("Fully approved"), [])
+		frappe.set_user(REQUESTER)
+		self.assertEqual(adhoc_approval.resubmit(name, "Laptop", "Again")["notify_approvers"], 1)
+		self.act_as(FIRST, name, "reject", remarks="No")
+		frappe.set_user(REQUESTER)
+		self.assertEqual(adhoc_approval.resubmit(name, "Laptop", "Again", notify_approvers=0)["notify_approvers"], 0)
+
+	# Who can be an approver
+
+	def test_disabled_login_cannot_be_chosen(self):
+		frappe.db.set_value("User", FIRST, "enabled", 0)
+		self.assertNotIn(CODES[FIRST], [e.name for e in adhoc_approval.search_approvers("ADHOC")])
+		self.assertRaisesRegex(frappe.ValidationError, "login is disabled", self.send)
+
+	def test_same_login_with_two_codes_is_one_approver(self):
+		employee = frappe.new_doc("JH User Master")
+		employee.update({"employee_code": "ADHOCDUP", "full_name": "Dup", "email": "dup@example.com", "user": FIRST, "active": 1})
+		employee.name = "ADHOCDUP"
+		employee.db_insert()
+		levels = [{"name": "", "approvers": [{"employee": CODES[FIRST], "sign": 0}, {"employee": "ADHOCDUP", "sign": 0}]}]
+		self.assertRaisesRegex(frappe.ValidationError, "already an approver", adhoc_approval.create_request, "a", "b", levels)
+
+	def test_requester_and_templates_show_who_lost_access(self):
+		adhoc_template.save_template("mine", as_levels(ONE_BY_ONE))
+		name = self.send().name
+		frappe.db.delete("Has Role", {"parent": FIRST})
+		frappe.clear_cache(user=FIRST)
+		problems = [r["problem"] for r in adhoc_approval.get_request(name)["approvers"]]
+		self.assertIn("no access", problems[0])
+		self.assertIsNone(problems[1])
+		self.assertEqual(adhoc_template.list_templates()[0]["inactive_approvers"], [CODES[FIRST]])
+
+	def test_digitrack_admin_reads_but_does_not_change_a_request(self):
+		name = self.send().name
+		frappe.set_user("Administrator")
+		frappe.get_doc("User", FOURTH).add_roles("JH Digitrack Admin")
+		frappe.set_user(FOURTH)
+		self.assertEqual(adhoc_approval.get_request(name)["name"], name)
+		doc = frappe.get_doc("JH Adhoc Request", name)
+		doc.status = "Approved"
+		self.assertRaises(frappe.PermissionError, doc.save)
+		self.assertRaises(frappe.PermissionError, frappe.delete_doc, "JH Adhoc Request", name)
+
+	# Text
+
+	def test_text_is_kept_as_typed(self):
+		text = "R&D from <Vendor> & <b>co</b>, a < b, &lt; stays"
+		detail = adhoc_approval.create_request("Buy <item>", text, as_levels(ONE_BY_ONE))
+		self.assertEqual((detail["subject"], detail["description"]), ("Buy <item>", text))
+		self.assertNotIn("<", frappe.db.get_value("JH Adhoc Request", detail["name"], "description"))
+		detail = self.act_as(FIRST, detail["name"], "reject", remarks=text)
+		self.assertEqual((detail.approvers[0]["remarks"], detail.logs[-1]["remarks"]), (text, text))
+		self.assertEqual(self.mail.call_args.args[2], f"Your request was rejected: Buy <item> ({detail.name})")
+		self.assertNotIn("<Vendor>", self.mail.call_args.args[3])
+
+	def test_excel_survives_formulas_and_control_characters(self):
+		detail = adhoc_approval.create_request("=1+1", "pasted\x0btext", as_levels(ONE_BY_ONE))
+		book = load_workbook(io.BytesIO(build_workbook([frappe.get_doc("JH Adhoc Request", detail["name"])])))
+		row = book["Requests"][2]
+		self.assertEqual((row[1].value, row[1].data_type, row[2].value), ("=1+1", "s", "pastedtext"))

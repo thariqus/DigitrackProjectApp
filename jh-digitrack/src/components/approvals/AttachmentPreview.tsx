@@ -13,7 +13,7 @@ import { PdfScroller } from "./PdfScroller";
 
 const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
 const extension = (name: string) => name.split(".").pop()!.toLowerCase();
-/** PDF, Word and Excel files show as PDF pages. */
+/** PDF, Word, Excel and image files show as PDF pages; an image that does not convert shows as it is. */
 const isPdf = (file: AdhocAttachment) => file.pages > 0;
 const canPreview = (file: AdhocAttachment) => isPdf(file) || extension(file.file_name) in IMAGE_TYPES || extension(file.file_name) === "csv";
 
@@ -22,7 +22,7 @@ interface PreviewProps {
   file: AdhocAttachment;
 }
 
-/** The attachment itself: PDF, Word or Excel pages with the signatures so far, image or CSV. Other types can only be downloaded. */
+/** The attachment itself: its pages with the signatures so far, or CSV text. Other types can only be downloaded. */
 export function FileContent({ request, file, onExpand }: PreviewProps & { onExpand?: () => void }) {
   const { data: bytes, error } = useAttachmentBytes(request.name, file.name, { enabled: canPreview(file), asPdf: isPdf(file) });
 

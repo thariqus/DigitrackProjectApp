@@ -30,8 +30,6 @@ class JHAdhocRequest(Document):
 	def _validate_approvers(self):
 		seen = set()
 		for row in self.approvers:
-			if row.approver_user == self.requester_user:
-				frappe.throw(_("You cannot approve your own request."))
 			if row.approver in seen:
 				frappe.throw(_("{0} is listed twice as an approver.").format(row.approver_name))
 			seen.add(row.approver)

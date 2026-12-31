@@ -27,7 +27,7 @@ def upload_draft():
 	"""Upload a file for a request that is not sent yet; attach_drafts links it when it is."""
 	require_digisign_access()
 	file_doc = _store_upload()
-	pdf_of(file_doc)  # convert a Word or Excel file now, so the request opens fast
+	pdf_of(file_doc)  # convert a Word, Excel or image file now, so the request opens fast
 	return {"name": file_doc.name, "file_name": file_doc.file_name}
 
 
@@ -38,14 +38,14 @@ def upload_attachment(name: str):
 		frappe.throw(_("You cannot add attachments to this request now."), frappe.PermissionError)
 	_check_file_count(flow, adding=1)
 	file_doc = _store_upload({"attached_to_doctype": REQUEST, "attached_to_name": name})
-	pdf_of(file_doc)  # convert a Word or Excel file now, so the request opens fast
+	pdf_of(file_doc)  # convert a Word, Excel or image file now, so the request opens fast
 	flow.record_attachment("Attachment Added", file_doc.file_name)
 	return list_attachments(flow)
 
 
 @frappe.whitelist(methods=["GET"])
 def view_pdf(name: str, file: str):
-	"""The attachment as a PDF, for the preview and for signing: Word and Excel files are converted."""
+	"""The attachment as a PDF, for the preview and for signing: Word, Excel and image files are converted."""
 	_flow(name)
 	file_doc = _attached_file(name, file)
 	pdf = pdf_of(file_doc)
@@ -69,6 +69,19 @@ def attach_drafts(flow: AdhocFlow, files: list[str]):
 		file_doc.update({"attached_to_doctype": REQUEST, "attached_to_name": flow.doc.name})
 		file_doc.save(ignore_permissions=True)
 		flow.record_attachment("Attachment Added", file_doc.file_name)
+
+
+def drop_attachments(flow: AdhocFlow, files: list[str]) -> list:
+	"""Take files off a request that is being resubmitted, whoever attached them.
+
+	Returns the File documents, unlinked but not deleted: deleting removes them from disk, which
+	a rollback cannot undo, so the caller deletes them when nothing else can fail.
+	"""
+	dropped = [_attached_file(flow.doc.name, file) for file in dict.fromkeys(files)]
+	for file_doc in dropped:
+		file_doc.db_set({"attached_to_doctype": None, "attached_to_name": None})
+		flow.record_attachment("Attachment Removed", file_doc.file_name)
+	return dropped
 
 
 @frappe.whitelist(methods=["POST"])

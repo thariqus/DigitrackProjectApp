@@ -20,5 +20,16 @@ def require_digisign_access():
 
 
 def users_with_access() -> list[str]:
-	return frappe.get_all(
+	"""Enabled logins that can open DigiSign."""
+	users = frappe.get_all(
 		"Has Role", filters={"parenttype": "User", "role": ["in", ACCESS_ROLES]}, pluck="parent", distinct=True)
+	return frappe.get_all("User", filters={"name": ["in", users or [""]], "enabled": 1}, pluck="name")
+
+
+def login_problem(user: str) -> str | None:
+	"""Why this login cannot act on a request now; None when it can."""
+	if not frappe.db.get_value("User", user, "enabled"):
+		return _("their login is disabled")
+	if not has_digisign_access(user):
+		return _("they have no access to DigiSign")
+	return None

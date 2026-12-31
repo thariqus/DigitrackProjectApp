@@ -15,11 +15,12 @@ from frappe.utils import cint, flt
 
 from jh_digitrack.api.adhoc_approval_export import build_workbook
 from jh_digitrack.api.adhoc_approval_pdf import build_pdf
-from jh_digitrack.api.adhoc_attachment import attach_drafts, list_attachments
+from jh_digitrack.api.adhoc_attachment import attach_drafts, drop_attachments, list_attachments
 from jh_digitrack.api.helpers.adhoc_access import require_digisign_access, users_with_access
-from jh_digitrack.api.helpers.adhoc_flow import REQUEST, USER_MASTER, AdhocFlow, employee_of
+from jh_digitrack.api.helpers.adhoc_flow import OPEN_ROW, REQUEST, USER_MASTER, AdhocFlow, approver_problem, employee_of
 from jh_digitrack.api.helpers.adhoc_levels import clean_level_name, in_order, parse_levels
 from jh_digitrack.api.helpers.adhoc_notify import notify_after_change, snapshot
+from jh_digitrack.api.helpers.adhoc_text import to_plain, to_stored
 from jh_digitrack.api.helpers.org_hierarchy import OrgHierarchy
 
 LIST_FIELDS = [
@@ -87,8 +88,9 @@ def get_request(name: str):
 
 
 @frappe.whitelist(methods=["POST"])
-def create_request(subject: str, description: str, levels, has_amount=0, amount=None, currency=None, files=None):
+def create_request(subject: str, description: str, levels, has_amount=0, amount=None, currency=None, files=None, notify_approvers=0):
 	"""levels: [{name, approvers: [{employee, sign}]}], first level first.
+	notify_approvers: email every approver once the whole request is approved.
 
 	Files are uploaded first (upload_draft) and attached here, so a request never goes out without them."""
 	require_digisign_access()
@@ -100,6 +102,7 @@ def create_request(subject: str, description: str, levels, has_amount=0, amount=
 		"requester": me.name,
 		"requester_name": me.full_name,
 		"requester_user": frappe.session.user,
+		"notify_approvers": cint(notify_approvers),
 		**_content(subject, description, has_amount, amount, currency),
 	})
 	flow = AdhocFlow(doc)
@@ -112,12 +115,15 @@ def create_request(subject: str, description: str, levels, has_amount=0, amount=
 
 
 @frappe.whitelist(methods=["POST"])
-def act(name: str, action: str, remarks: str | None = None, signature: str | None = None, placements=None, comments=None):
-	"""Approve or reject at my level. Approving may carry my signature, where it goes on each PDF, and my comments there."""
+def act(name: str, action: str, remarks: str | None = None, signature: str | None = None, placements=None, comments=None, files_seen=None):
+	"""Approve or reject at my level. Approving may carry my signature, where it goes on each PDF, and my comments there.
+
+	files_seen: the attachments I had open; approving is refused when they are not the ones on the request now."""
 	if action == "approve":
-		return _change(name, lambda flow: flow.approve(_clean(remarks), signature, placements, comments))
+		seen = _parse_list(files_seen) if files_seen is not None else None
+		return _change(name, lambda flow: flow.approve(to_stored(remarks), signature, placements, comments, seen))
 	if action == "reject":
-		return _change(name, lambda flow: flow.reject(_clean(remarks)))
+		return _change(name, lambda flow: flow.reject(to_stored(remarks)))
 	frappe.throw(_("Action must be approve or reject."))
 
 
@@ -136,7 +142,7 @@ def rename_level(name: str, level, level_name: str = ""):
 @frappe.whitelist(methods=["POST"])
 def reassign(name: str, employee: str, remarks: str | None = None):
 	"""Hand my turn to another employee who is not on the request yet."""
-	return _change(name, lambda flow: flow.reassign(employee, _clean(remarks)))
+	return _change(name, lambda flow: flow.reassign(employee, to_stored(remarks)))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -158,19 +164,29 @@ def set_must_sign(name: str, row_name: str | None = None, must_sign=0, level=Non
 
 
 @frappe.whitelist(methods=["POST"])
-def resubmit(name: str, subject: str, description: str, has_amount=0, amount=None, currency=None, levels=None, files=None):
-	"""Without levels, the same approvers are asked again."""
+def resubmit(name: str, subject: str, description: str, has_amount=0, amount=None, currency=None, levels=None, files=None,
+		removed_files=None, notify_approvers=None):
+	"""Without levels, the same approvers are asked again; without notify_approvers, that choice stays. removed_files: attachments to leave out of the new round."""
+	dropped = []
+	changes = _content(subject, description, has_amount, amount, currency)
+	if notify_approvers is not None:
+		changes["notify_approvers"] = cint(notify_approvers)
+
 	def run(flow):
-		flow.resubmit(_content(subject, description, has_amount, amount, currency), parse_levels(levels) if levels else None)
+		flow.resubmit(changes, parse_levels(levels) if levels else None)
+		dropped.extend(drop_attachments(flow, _parse_list(removed_files) if removed_files else []))
 		attach_drafts(flow, _parse_list(files) if files else [])
 		flow.require_pdf_to_sign()
 
-	return _change(name, run)
+	detail = _change(name, run)
+	for file_doc in dropped:
+		file_doc.delete(ignore_permissions=True)
+	return detail
 
 
 @frappe.whitelist(methods=["POST"])
 def cancel(name: str, remarks: str | None = None):
-	return _change(name, lambda flow: flow.cancel(_clean(remarks)))
+	return _change(name, lambda flow: flow.cancel(to_stored(remarks)))
 
 
 # ---------------------------------------------------------------------------
@@ -180,12 +196,12 @@ def cancel(name: str, remarks: str | None = None):
 
 @frappe.whitelist(methods=["GET"])
 def search_approvers(search: str = ""):
-	"""Active employees who can open DigiSign, except me. Matches name, employee code or email."""
+	"""Active employees who can open DigiSign, me included. Matches name, employee code or email."""
 	require_digisign_access()
 	like = f"%{(search or '').strip()}%"
 	return frappe.get_all(
 		USER_MASTER,
-		filters=[["active", "=", 1], ["user", "in", users_with_access() or [""]], ["user", "!=", frappe.session.user]],
+		filters=[["active", "=", 1], ["user", "in", users_with_access() or [""]]],
 		or_filters={"full_name": ["like", like], "name": ["like", like], "email": ["like", like]},
 		fields=["name", "full_name", "designation_name", "department_name", "email"],
 		order_by="full_name asc",
@@ -220,7 +236,15 @@ def my_reporting_line():
 		return []
 	chain = OrgHierarchy().chain(me.name)
 	names = _names(set(chain))
-	return [{"employee": e, "full_name": names.get(e, e)} for e in chain]
+	# problem: why a manager cannot be an approver; the form leaves them out and says so.
+	return [{"employee": e, "full_name": names.get(e, e), "problem": approver_problem(e)} for e in chain]
+
+
+@frappe.whitelist(methods=["GET"])
+def list_currencies():
+	"""Every currency code an amount can be in."""
+	require_digisign_access()
+	return frappe.get_all("Currency", pluck="name", order_by="name asc")
 
 
 # ---------------------------------------------------------------------------
@@ -283,17 +307,23 @@ def _detail(flow: AdhocFlow) -> dict:
 	doc = flow.doc
 	# The IP address stays in the record only; everyone on the request sees the rest.
 	hidden = flow.hidden_signers()
+	warn = flow.is_requester() and doc.status == "Pending"
 	approvers = [
-		{**r.as_dict(), "signed_ip": None, "can_remove": flow.can_remove(r), **(_without_signature(r) if r.name in hidden else {})}
+		{**r.as_dict(), "remarks": to_plain(r.remarks), "signed_ip": None, "can_remove": flow.can_remove(r),
+			# Only the requester: they can remove the person, or ask admin.
+			"problem": approver_problem(r.approver, r.approver_user) if warn and r.status in OPEN_ROW else None,
+			**(_without_signature(r) if r.name in hidden else {})}
 		for r in in_order(doc.approvers)
 	]
 	is_open = doc.status == "Pending"
 	return {
 		**{f: doc.get(f) for f in LIST_FIELDS},
-		"description": doc.description,
+		"subject": to_plain(doc.subject),
+		"description": to_plain(doc.description),
 		"signature_required": doc.signature_required,
+		"notify_approvers": doc.notify_approvers,
 		"approvers": approvers,
-		"logs": [r.as_dict() for r in doc.logs],
+		"logs": [{**r.as_dict(), "remarks": to_plain(r.remarks)} for r in doc.logs],
 		"attachments": list_attachments(flow),
 		"can_attach": flow.can_attach(),
 		"is_requester": flow.is_requester(),
@@ -324,9 +354,9 @@ def _participation_rows(scope: str) -> list:
 		rows += _reassigned_rows(me, {r.parent for r in rows})
 	for r in rows:
 		r.on_behalf_of = r.approver_name if r.approver_user != me else ""
-	# A delegation never lets me act on my own request, so it is not waiting for me.
+	# On my own request a delegation gives me no turn: only my own step counts.
 	mine = set(frappe.get_all(REQUEST, filters={"requester_user": me, "name": ["in", [r.parent for r in rows] or [""]]}, pluck="name"))
-	return [r for r in rows if r.parent not in mine]
+	return [r for r in rows if r.approver_user == me or r.parent not in mine]
 
 
 def _approver_rows(filters: dict, scope: str) -> list:
@@ -398,6 +428,7 @@ def _with_level_counts(rows: list) -> list:
 	):
 		approvers[a.parent].append(a)
 	for r in rows:
+		r.subject = to_plain(r.subject)
 		current = [a.status for a in approvers[r.name] if a.level == r.current_level]
 		r.update({
 			"total_levels": len({a.level for a in approvers[r.name]}),
@@ -409,8 +440,8 @@ def _with_level_counts(rows: list) -> list:
 def _content(subject, description, has_amount, amount, currency) -> dict:
 	has_amount = cint(has_amount)
 	return {
-		"subject": _clean(subject),
-		"description": _clean(description),
+		"subject": to_stored(subject),
+		"description": to_stored(description),
 		"has_amount": has_amount,
 		"amount": flt(amount) if has_amount else 0,
 		"currency": (currency or "AED") if has_amount else None,
@@ -439,7 +470,3 @@ def _parse_list(value) -> list[str]:
 	if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
 		frappe.throw(_("The value must be a list of names."))
 	return value
-
-
-def _clean(text: str | None) -> str:
-	return frappe.utils.sanitize_html((text or "").strip())

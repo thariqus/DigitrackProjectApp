@@ -46,8 +46,16 @@ function AttachButton({ onFiles, disabled, label = "Attach files" }: { onFiles: 
   );
 }
 
+interface AttachmentChooserProps {
+  files: File[];
+  onChange: (files: File[]) => void;
+  /** Files already on a request being resubmitted, and how to leave one out. */
+  attached?: AdhocAttachment[];
+  onRemoveAttached?: (file: AdhocAttachment) => void;
+}
+
 /** Files chosen in the request form; they upload once the request is saved. */
-export function AttachmentChooser({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+export function AttachmentChooser({ files, onChange, attached = [], onRemoveAttached }: AttachmentChooserProps) {
   const add = (more: File[]) => onChange([...files, ...more.filter((m) => !files.some((f) => f.name === m.name && f.size === m.size))]);
   return (
     <div className="flex flex-col gap-1.5">
@@ -55,8 +63,18 @@ export function AttachmentChooser({ files, onChange }: { files: File[]; onChange
         <AttachButton onFiles={add} />
         <span className="text-xs text-muted-foreground">{HINT}</span>
       </div>
-      {files.length > 0 && (
+      {files.length + attached.length > 0 && (
         <ul className="flex flex-wrap gap-2">
+          {attached.map((file) => (
+            <li key={file.name} className="flex max-w-full items-center gap-1 rounded-md border bg-slate-50 px-2 py-1 text-xs">
+              <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <span className="truncate">{file.file_name}</span>
+              <span className="shrink-0 text-muted-foreground">attached</span>
+              <button type="button" aria-label={`Remove ${file.file_name}`} onClick={() => onRemoveAttached?.(file)}>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </li>
+          ))}
           {files.map((file) => (
             <li key={`${file.name}-${file.size}`} className="flex max-w-full items-center gap-1 rounded-md border bg-slate-50 px-2 py-1 text-xs">
               <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />

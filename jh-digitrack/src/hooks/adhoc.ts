@@ -74,7 +74,11 @@ export const useApproverSearch = (search: string) =>
 export const fetchHierarchyOrder = (employees: string[]) =>
   get<OrderedApprover[]>("preview_order", { approvers: JSON.stringify(employees) });
 
-export const fetchReportingLine = () => get<{ employee: string; full_name: string }[]>("my_reporting_line");
+/** problem: why that manager cannot be an approver. */
+export const fetchReportingLine = () => get<{ employee: string; full_name: string; problem: string | null }[]>("my_reporting_line");
+
+export const useCurrencies = (enabled: boolean) =>
+  useQuery({ queryKey: ["adhoc-currencies"], queryFn: () => get<string[]>("list_currencies"), enabled, staleTime: Infinity });
 
 const toPayload = (input: RequestInput) => ({
   subject: input.subject,
@@ -85,7 +89,12 @@ const toPayload = (input: RequestInput) => ({
   levels: JSON.stringify(input.levels),
 });
 
-const toSubmission = ({ files, ...input }: RequestSubmission) => ({ ...toPayload(input), files: JSON.stringify(files) });
+const toSubmission = ({ files, removedFiles, notifyApprovers, ...input }: RequestSubmission) => ({
+  ...toPayload(input),
+  files: JSON.stringify(files),
+  notify_approvers: notifyApprovers ? 1 : 0,
+  ...(removedFiles?.length ? { removed_files: JSON.stringify(removedFiles) } : {}),
+});
 
 /** Every change returns the fresh request; store it and refresh the lists and counts. */
 function useRequestMutation<V>(run: (vars: V) => Promise<AdhocRequest>) {
@@ -113,6 +122,8 @@ interface ActVars {
   name: string;
   action: "approve" | "reject";
   remarks: string;
+  /** Approving: the attachments I had open, so changed files are never approved unseen. */
+  filesSeen?: string[];
   /** Approving a request that needs signing: my signature and where it goes on each PDF. */
   signature?: string;
   placements?: SignaturePlacement[];
@@ -120,11 +131,12 @@ interface ActVars {
 }
 
 export const useActOnRequest = () =>
-  useRequestMutation(({ name, action, remarks, signature, placements = [], comments = [] }: ActVars) =>
+  useRequestMutation(({ name, action, remarks, filesSeen, signature, placements = [], comments = [] }: ActVars) =>
     post("act", {
       name,
       action,
       remarks,
+      ...(filesSeen ? { files_seen: JSON.stringify(filesSeen) } : {}),
       ...(signature ? {
         signature,
         placements: JSON.stringify(placements.map(({ file, page, x, y, w, h }) => ({ file, page, x, y, w, h }))),
