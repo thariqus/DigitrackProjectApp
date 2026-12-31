@@ -22,5 +22,11 @@ export default defineConfig({
     outDir: "../jh_digitrack/public/jh-digitrack",
     emptyOutDir: true,
     target: "es2015",
+    rollupOptions: {
+      output: {
+        // Many nginx servers send .mjs as a download, and browsers then refuse to run the PDF viewer's worker.
+        assetFileNames: ({ name }) => (name?.endsWith(".mjs") ? "assets/[name]-[hash].js" : "assets/[name]-[hash][extname]"),
+      },
+    },
   },
 });
