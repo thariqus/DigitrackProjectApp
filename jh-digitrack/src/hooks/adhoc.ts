@@ -89,9 +89,10 @@ const toPayload = (input: RequestInput) => ({
   levels: JSON.stringify(input.levels),
 });
 
-const toSubmission = ({ files, removedFiles, ...input }: RequestSubmission) => ({
+const toSubmission = ({ files, removedFiles, notifyApprovers, ...input }: RequestSubmission) => ({
   ...toPayload(input),
   files: JSON.stringify(files),
+  notify_approvers: notifyApprovers ? 1 : 0,
   ...(removedFiles?.length ? { removed_files: JSON.stringify(removedFiles) } : {}),
 });
 

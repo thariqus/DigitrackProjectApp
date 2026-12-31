@@ -738,6 +738,34 @@ class TestJHAdhocRequest(FrappeTestCase):
 		adhoc_approval.cancel(detail.name)
 		self.assertEqual(self.recipients("Cancelled"), [FIRST])
 
+	def test_approvers_are_told_at_the_end_only_when_asked(self):
+		levels = ((FIRST, REQUESTER), (SECOND,), (THIRD,))
+		for notify, told in ((0, []), (1, [FIRST, SECOND])):
+			self.mail.reset_mock()
+			frappe.set_user(REQUESTER)
+			name = adhoc_approval.create_request("Laptop", "Replacement", as_levels(levels), notify_approvers=notify)["name"]
+			for user in (FIRST, REQUESTER, SECOND):
+				self.act_as(user, name)
+			self.assertEqual(self.recipients("Fully approved"), [])
+			if notify:
+				# Loses access after approving the last step: not told, the link would not open.
+				with patch("jh_digitrack.api.helpers.adhoc_notify.login_problem", side_effect=lambda u: u == THIRD):
+					self.act_as(THIRD, name)
+			else:
+				self.act_as(THIRD, name)
+			self.assertEqual(self.recipients("Fully approved"), told)
+			self.assertEqual(self.recipients("Your request was approved"), [REQUESTER])
+
+	def test_resubmit_keeps_or_changes_telling_the_approvers(self):
+		name = adhoc_approval.create_request("Laptop", "Replacement", as_levels(ONE_BY_ONE), notify_approvers=1)["name"]
+		self.act_as(FIRST, name, "reject", remarks="No")
+		self.assertEqual(self.recipients("Fully approved"), [])
+		frappe.set_user(REQUESTER)
+		self.assertEqual(adhoc_approval.resubmit(name, "Laptop", "Again")["notify_approvers"], 1)
+		self.act_as(FIRST, name, "reject", remarks="No")
+		frappe.set_user(REQUESTER)
+		self.assertEqual(adhoc_approval.resubmit(name, "Laptop", "Again", notify_approvers=0)["notify_approvers"], 0)
+
 	# Who can be an approver
 
 	def test_disabled_login_cannot_be_chosen(self):

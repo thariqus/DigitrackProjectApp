@@ -98,6 +98,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
   const [values, setValues] = useState<FormValues>(blank);
   const [files, setFiles] = useState<File[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
+  const [notifyApprovers, setNotifyApprovers] = useState(false);
   // The form as it was opened, to tell whether anything was typed.
   const [opened, setOpened] = useState("");
   const [template, setTemplate] = useState<string>("");
@@ -127,11 +128,12 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
     setOpened(JSON.stringify(toInput(start)));
     setFiles([]);
     setRemoved([]);
+    setNotifyApprovers(!!request?.notify_approvers);
     uploaded.current.clear();
     setTemplate("");
   }, [open, request]);
 
-  const dirty = files.length > 0 || removed.length > 0 || JSON.stringify(toInput(values)) !== opened;
+  const dirty = files.length > 0 || removed.length > 0 || notifyApprovers !== !!request?.notify_approvers || JSON.stringify(toInput(values)) !== opened;
   const { requestClose, guard } = useCloseGuard({
     dirty, busy: saving, onOpenChange,
     title: "Close without sending?", message: "What you filled in will be lost.",
@@ -173,7 +175,7 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
     } catch (e) {
       return toast.error(`${(e as Error).message} The request was not sent.`);
     }
-    const input = { ...toInput(values), files: uploads, removedFiles: removed };
+    const input = { ...toInput(values), files: uploads, removedFiles: removed, notifyApprovers };
     const handlers = { onSuccess: finish, onError: (e: unknown) => toast.error(errorMessage(e, "Could not send the request.")) };
     if (request) resubmit.mutate({ name: request.name, input }, handlers);
     else create.mutate(input, handlers);
@@ -239,6 +241,10 @@ export function RequestForm({ open, onOpenChange, request, onSaved }: RequestFor
               <p className="text-xs text-muted-foreground">People in a level are asked at the same time. The next level is asked once all of them approve.</p>
             </div>
             <LevelEditor value={values.levels} onChange={(levels) => set({ levels })} />
+            <label className="flex shrink-0 cursor-pointer items-center gap-2 border-t pt-2 text-xs text-muted-foreground">
+              <input type="checkbox" className="h-3 w-3 accent-[#972e26]" checked={notifyApprovers} onChange={(e) => setNotifyApprovers(e.target.checked)} />
+              Email all approvers when the request is fully approved
+            </label>
           </section>
         </div>
 

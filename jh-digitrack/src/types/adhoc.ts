@@ -70,6 +70,8 @@ export interface AdhocLog {
 export interface AdhocRequest extends Omit<AdhocListRow, "total_levels" | "level_size" | "level_approved"> {
   description: string;
   signature_required: 0 | 1;
+  /** Email every approver once the whole request is approved. */
+  notify_approvers: 0 | 1;
   approvers: AdhocApprover[];
   logs: AdhocLog[];
   attachments: AdhocAttachment[];
@@ -117,6 +119,8 @@ export interface LevelInput {
 /** A request to send, with its files already uploaded (File names). */
 export interface RequestSubmission extends RequestInput {
   files: string[];
+  /** Email every approver once the whole request is approved. */
+  notifyApprovers: boolean;
   /** Resubmitting only: attached files to leave out of the new round. */
   removedFiles?: string[];
 }

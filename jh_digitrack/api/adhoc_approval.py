@@ -88,8 +88,9 @@ def get_request(name: str):
 
 
 @frappe.whitelist(methods=["POST"])
-def create_request(subject: str, description: str, levels, has_amount=0, amount=None, currency=None, files=None):
+def create_request(subject: str, description: str, levels, has_amount=0, amount=None, currency=None, files=None, notify_approvers=0):
 	"""levels: [{name, approvers: [{employee, sign}]}], first level first.
+	notify_approvers: email every approver once the whole request is approved.
 
 	Files are uploaded first (upload_draft) and attached here, so a request never goes out without them."""
 	require_digisign_access()
@@ -101,6 +102,7 @@ def create_request(subject: str, description: str, levels, has_amount=0, amount=
 		"requester": me.name,
 		"requester_name": me.full_name,
 		"requester_user": frappe.session.user,
+		"notify_approvers": cint(notify_approvers),
 		**_content(subject, description, has_amount, amount, currency),
 	})
 	flow = AdhocFlow(doc)
@@ -163,12 +165,15 @@ def set_must_sign(name: str, row_name: str | None = None, must_sign=0, level=Non
 
 @frappe.whitelist(methods=["POST"])
 def resubmit(name: str, subject: str, description: str, has_amount=0, amount=None, currency=None, levels=None, files=None,
-		removed_files=None):
-	"""Without levels, the same approvers are asked again. removed_files: attachments to leave out of the new round."""
+		removed_files=None, notify_approvers=None):
+	"""Without levels, the same approvers are asked again; without notify_approvers, that choice stays. removed_files: attachments to leave out of the new round."""
 	dropped = []
+	changes = _content(subject, description, has_amount, amount, currency)
+	if notify_approvers is not None:
+		changes["notify_approvers"] = cint(notify_approvers)
 
 	def run(flow):
-		flow.resubmit(_content(subject, description, has_amount, amount, currency), parse_levels(levels) if levels else None)
+		flow.resubmit(changes, parse_levels(levels) if levels else None)
 		dropped.extend(drop_attachments(flow, _parse_list(removed_files) if removed_files else []))
 		attach_drafts(flow, _parse_list(files) if files else [])
 		flow.require_pdf_to_sign()
@@ -316,6 +321,7 @@ def _detail(flow: AdhocFlow) -> dict:
 		"subject": to_plain(doc.subject),
 		"description": to_plain(doc.description),
 		"signature_required": doc.signature_required,
+		"notify_approvers": doc.notify_approvers,
 		"approvers": approvers,
 		"logs": [{**r.as_dict(), "remarks": to_plain(r.remarks)} for r in doc.logs],
 		"attachments": list_attachments(flow),

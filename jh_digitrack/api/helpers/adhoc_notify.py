@@ -6,6 +6,7 @@
   their step over.
 - Requester: when a step is reassigned, when a whole level has approved ("approved by X and Y, now with Z"), and at the end
   (approved or rejected).
+- Every approver: when the whole request is approved, if the requester ticked it.
 Each change is judged from a snapshot taken before it, so an action sends only what it caused.
 """
 
@@ -50,6 +51,8 @@ def notify_after_change(doc, before: Snapshot | None):
 	after = snapshot(doc)
 	if doc.status in ("Approved", "Rejected") and before.status != doc.status:
 		_notify_requester_closed(doc)
+		if doc.status == "Approved" and doc.notify_approvers:
+			_notify_approvers_done(doc)
 		return
 	if doc.status == "Cancelled" and before.status != "Cancelled":
 		_notify_not_needed(doc, before.pending, "Cancelled", "cancelled this request. You no longer need to act on it", link=True)
@@ -133,6 +136,16 @@ def _notify_requester_closed(doc):
 	subject = f"Your request was {doc.status.lower()}: {to_plain(doc.subject)} ({doc.name})"
 	intro = f"Your request was <b>{doc.status.lower()}</b>{who}.{reason}"
 	send_notification_email(doc.name, doc.requester_user, subject, _body(doc, intro))
+
+
+def _notify_approvers_done(doc):
+	# The requester has their own email, and without access the link would not open.
+	recipients = sorted(
+		user for user in {r.approver_user for r in doc.approvers} - {doc.requester_user} if not login_problem(user))
+	if recipients:
+		subject = f"Fully approved: {to_plain(doc.subject)} ({doc.name})"
+		intro = f"All approvers have approved this request from {escape_html(doc.requester_name)}. No further action is needed."
+		send_notification_email(doc.name, recipients, subject, _body(doc, intro))
 
 
 def _turn_note(doc) -> str:
